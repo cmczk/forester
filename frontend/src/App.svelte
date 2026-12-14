@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { Window } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
   import PopupMenu from './PopupMenu.svelte';
@@ -13,9 +14,13 @@
   ] as const;
   type ProjectAction = typeof projectActions[number]['value'];
 
+  const appTitle = 'Forester';
   let defaultDirectory = $state('');
   let recent = $state<Project[]>([]);
   let current = $state<OpenedProject | null>(null);
+  let projectDirty = $state(false);
+  let windowTitle = $derived(current && projectDirty ? `*${appTitle}` : appTitle);
+  let windowTitleUpdate = Promise.resolve();
   let loading = $state(true);
   let busy = $state(false);
   let recentError = $state('');
@@ -32,6 +37,14 @@
   let deleteTarget = $state<Project | null>(null);
   let deleteDialog: HTMLDialogElement;
   let deleteError = $state('');
+
+  $effect(() => {
+    const title = windowTitle;
+    document.title = title;
+    windowTitleUpdate = windowTitleUpdate
+      .then(() => Window.SetTitle(title))
+      .catch((error) => console.error('Не удалось изменить заголовок окна', error));
+  });
 
   onMount(async () => {
     try {
@@ -195,6 +208,7 @@
   }
 
   async function showProject(opened: OpenedProject) {
+    projectDirty = false;
     current = opened;
     await loadRecent();
   }
@@ -209,7 +223,7 @@
 </script>
 
 {#if current}
-  <ProjectWorkspace opened={current} onClose={closeProject} />
+  <ProjectWorkspace opened={current} onClose={closeProject} onDirtyChange={(dirty) => { projectDirty = dirty; }} />
 {:else}
   <main>
     <div class="page-heading">

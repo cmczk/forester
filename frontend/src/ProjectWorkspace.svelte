@@ -5,9 +5,10 @@
   import type { Book } from '../bindings/changeme/internal/project';
   import BookEditor from './BookEditor.svelte';
 
-  let { opened, onClose }: {
+  let { opened, onClose, onDirtyChange }: {
     opened: OpenedProject;
     onClose: (quit: boolean) => Promise<void>;
+    onDirtyChange: (dirty: boolean) => void;
   } = $props();
 
   const project = untrack(() => opened);
@@ -32,6 +33,8 @@
   let titleEdit = $state<{ book: Book; draft: string }>();
   let titleInput = $state<HTMLInputElement>();
   let titleButton = $state<HTMLButtonElement>();
+
+  $effect(() => { onDirtyChange(dirty); });
 
   onMount(() => {
     const unsubscribe = Events.On('forester:close-requested', () => void leave(true));
@@ -224,10 +227,8 @@
             </button>
           {/if}
         </h1>
-        <div class="book-actions">
-          <button class="primary" type="button" onclick={save} disabled={!dirty || saving || leaving}>Сохранить</button>
-          <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
-        </div>
+        <button class="primary book-save" type="button" onclick={save} disabled={!dirty || saving || leaving}>Сохранить</button>
+        <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
         {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
       </header>
@@ -363,9 +364,8 @@
   .book-title-measure, .book-title-input { padding: 4px 8px; border: 1px solid transparent; }
   .book-title-measure { display: block; padding-right: 10px; overflow: hidden; white-space: pre; visibility: hidden; }
   .book-title-input { position: absolute; inset: 0; height: 100%; border-color: var(--border-hover); }
-  .book-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-  .book-actions button { min-height: 34px; padding: 6px 10px; font-size: .8rem; }
-  .save-status { min-width: 92px; color: var(--muted); font-size: .77rem; }
+  .book-save { min-height: 34px; padding: 6px 10px; font-size: .8rem; }
+  .save-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .book-header .error { width: 100%; margin: 0; }
   .writing-panel { overflow: auto; }
 
