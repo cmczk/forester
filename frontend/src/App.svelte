@@ -1,106 +1,184 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
-  import {Events, WML} from "@wailsio/runtime";
-  import {GreetService} from "../bindings/changeme";
+  import { onMount, tick } from 'svelte';
+  import { ProjectService, type OpenedProject, type Project } from '../bindings/changeme';
 
-  const wailsVersion = "v3.0.0";
+  let defaultDirectory = $state('');
+  let recent = $state<Project[]>([]);
+  let current = $state<OpenedProject | null>(null);
+  let loading = $state(true);
+  let busy = $state(false);
+  let recentError = $state('');
+  let openError = $state('');
+  let createError = $state('');
+  let title = $state('');
+  let directory = $state('');
+  let dialog: HTMLDialogElement;
+  let heading = $state<HTMLHeadingElement>();
 
-  let name: string = $state('');
-  let time: string = $state('Listening for Time event...');
-
-  let titleNameEl: HTMLElement;
-  let toastEl: HTMLElement;
-  let resultEl: HTMLElement;
-  let toastTimer: ReturnType<typeof setTimeout>;
-
-  onMount(() => {
-    Events.On('time', (v: any) => {
-      // On a narrow screen the full RFC1123 stamp is too wide for the footer, so
-      // show just the clock time there (matching the CSS breakpoint).
-      const full = v.data;
-      const compact = (full.match(/\d{1,2}:\d{2}:\d{2}/) || [full])[0];
-      time = window.matchMedia('(max-width: 640px)').matches ? compact : full;
-    });
-    // Wire up data-wml-openURL links (logos + footer "Docs" link).
-    WML.Reload();
+  onMount(async () => {
+    try {
+      defaultDirectory = await ProjectService.DefaultDirectory();
+      await loadRecent();
+    } catch (error) {
+      recentError = errorMessage(error);
+    } finally {
+      loading = false;
+    }
   });
 
-  // Crossfade the framework word in the heading ("Wails + Svelte") to the name
-  // the user entered ("Wails + <name>"): the old word fades out while the new one
-  // fades in over the same spot.
-  function swapTitleName(name: string): void {
-    const current = titleNameEl.querySelector('.title-name-text:not(.is-outgoing)');
-    if (!current || current.textContent === name) {
-      return;
+  async function loadRecent() {
+    try {
+      recent = (await ProjectService.RecentProjects()) ?? [];
+      recentError = '';
+    } catch (error) {
+      recentError = errorMessage(error);
     }
-    const incoming = document.createElement('span');
-    incoming.className = 'title-name-text is-entering';
-    incoming.textContent = name;
-    current.classList.add('is-outgoing');
-    titleNameEl.appendChild(incoming);
-    // Force a reflow so the transitions run from the starting state.
-    void incoming.offsetWidth;
-    incoming.classList.remove('is-entering');
-    current.classList.add('is-leaving');
-    current.addEventListener('transitionend', () => current.remove(), {once: true});
   }
 
-  // Pop the toast with the message Go returned, then auto-dismiss it.
-  function showToast(message: string): void {
-    resultEl.innerText = message;
-    toastEl.classList.add('is-visible');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('is-visible'), 4000);
+  function errorMessage(error: unknown) {
+    return error instanceof Error ? error.message : String(error);
   }
 
-  const doGreet = (): void => {
-    let n = name || 'anonymous';
-    swapTitleName(n);
-    GreetService.Greet(n).then(showToast).catch(console.error);
+  function showCreate() {
+    openError = '';
+    createError = '';
+    title = '';
+    directory = defaultDirectory;
+    dialog.showModal();
+  }
+
+  async function chooseDirectory() {
+    busy = true;
+    createError = '';
+    try {
+      const selected = await ProjectService.SelectDirectory(directory);
+      if (selected) directory = selected;
+    } catch (error) {
+      createError = errorMessage(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function createProject(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    createError = '';
+    try {
+      const opened = await ProjectService.Create(title, directory);
+      dialog.close();
+      await showProject(opened);
+    } catch (error) {
+      createError = errorMessage(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function openProject(path?: string) {
+    busy = true;
+    openError = '';
+    try {
+      const selected = path ?? await ProjectService.SelectProject();
+      if (selected) await showProject(await ProjectService.Open(selected));
+    } catch (error) {
+      openError = errorMessage(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function showProject(opened: OpenedProject) {
+    current = opened;
+    await tick();
+    heading?.focus();
+    await loadRecent();
+  }
+
+  async function showStart() {
+    current = null;
+    await tick();
+    heading?.focus();
   }
 </script>
 
-<main class="container">
-  <header class="brand">
-    <span class="brand-mark" data-wml-openURL="https://v3.wails.io">
-      <img src="/wails.png" class="brand-logo" alt="Wails logo"/>
-    </span>
-    <span class="brand-badge" data-wml-openURL="https://svelte.dev">
-      <img src="/svelte.svg" alt="Svelte logo"/>
-    </span>
-  </header>
+<header class="topbar">
+  <div class="topbar-content">
+    <span class="brand-mark" aria-hidden="true"><span></span></span>
+    <span class="wordmark">Forester</span>
+  </div>
+</header>
 
-  <h1 class="title"><span class="title-accent">Wails +</span> <span class="title-name" bind:this={titleNameEl}><span class="title-name-text">Svelte</span></span></h1>
-  <p class="subtitle">Build beautiful cross-platform apps with Go and Svelte.</p>
-
-  <div class="greet">
-    <div class="input-box">
-      <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      <input aria-label="input" class="input" bind:value={name} type="text" placeholder="Your name" autocomplete="off"/>
-      <button aria-label="greet-btn" class="btn" onclick={doGreet}>Greet
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+<main>
+  {#if current}
+    <button class="back" type="button" onclick={showStart}>
+      <span aria-hidden="true">←</span> К проектам
+    </button>
+    <div class="project-details">
+      <span class="project-icon" aria-hidden="true"><span class="file-icon"></span></span>
+      <h1 bind:this={heading} tabindex="-1">{current.project.title}</h1>
+      <p class="project-path">{current.project.path}</p>
+    </div>
+    {#if current.warning}<p class="error" role="alert">{current.warning}</p>{/if}
+  {:else}
+    <div class="page-heading">
+      <h1 bind:this={heading} tabindex="-1">Проекты</h1>
+      <button class="secondary" type="button" onclick={() => openProject()} disabled={loading || busy}>
+        Открыть файл…
       </button>
     </div>
-  </div>
+
+    <section aria-labelledby="recent-projects">
+      <h2 id="recent-projects">Недавние проекты</h2>
+      {#if openError}<p class="error" role="alert">{openError}</p>{/if}
+      {#if recentError}<p class="error" role="alert">{recentError}</p>{/if}
+      <ul class="project-grid" role="list">
+        <li>
+          <button class="project-card create-card" type="button" onclick={showCreate} disabled={loading || busy}>
+            <span class="project-icon" aria-hidden="true"><span class="plus-icon"></span></span>
+            <span class="card-title">Создать проект</span>
+          </button>
+        </li>
+        {#each recent as project (project.path)}
+          <li>
+            <button class="project-card" type="button" onclick={() => openProject(project.path)} disabled={busy}>
+              <span class="project-icon" aria-hidden="true"><span class="file-icon"></span></span>
+              <span class="card-content">
+                <span class="card-title" title={project.title}>{project.title}</span>
+                <span class="card-path" title={project.path}>{project.path}</span>
+              </span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+      {#if loading}
+        <p class="empty" role="status">Загрузка проектов…</p>
+      {:else if recent.length === 0 && !recentError}
+        <p class="empty">Пока нет открытых проектов</p>
+      {/if}
+    </section>
+  {/if}
 </main>
 
-<hr class="footer-divider"/>
-<footer class="footer">
-  <span class="footer-version">{wailsVersion}</span>
-  <span class="footer-time">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-    <span>{time}</span>
-  </span>
-  <a class="footer-docs" data-wml-openURL="https://v3.wails.io" aria-label="Wails documentation">Docs
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-  </a>
-</footer>
+<dialog bind:this={dialog} aria-labelledby="create-title" oncancel={(event) => { if (busy) event.preventDefault(); }}>
+  <form onsubmit={createProject}>
+    <h2 id="create-title">Создать проект</h2>
+    <label for="project-title">Название проекта</label>
+    <input id="project-title" type="text" bind:value={title} autocomplete="off" required />
 
-<div class="toast" bind:this={toastEl} role="status" aria-live="polite">
-  <span class="toast-label">From Go</span>
-  <span aria-label="result" class="toast-msg" bind:this={resultEl}></span>
-</div>
+    <label for="project-directory">Папка проекта</label>
+    <div class="directory-field">
+      <input id="project-directory" type="text" value={directory} title={directory} readonly />
+      <button class="secondary" type="button" onclick={chooseDirectory} disabled={busy} aria-label="Выбрать папку проекта">
+        Выбрать…
+      </button>
+    </div>
 
-<style>
-  /* Put your standard CSS here */
-</style>
+    {#if createError}<p class="error" role="alert">{createError}</p>{/if}
+    <div class="dialog-actions">
+      <button class="secondary" type="button" onclick={() => dialog.close()} disabled={busy}>Отмена</button>
+      <button class="primary" type="submit" disabled={busy || !title.trim() || !directory}>Создать</button>
+    </div>
+  </form>
+</dialog>
