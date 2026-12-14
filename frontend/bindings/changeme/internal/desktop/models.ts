@@ -11,3 +11,9 @@ export interface OpenedProject {
     "revision": string;
     "warning": string;
 }
+
+export interface RenamedProject {
+    "project": project$0.Project;
+    "recent": project$0.Project[] | null;
+    "warning": string;
+}

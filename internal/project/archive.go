@@ -56,7 +56,7 @@ type projectManifest struct {
 	Books         []bookEntry `json:"books"`
 }
 
-func Create(title, directory string) (Document, error) {
+func Create(title, directory string, createDirectory bool) (Document, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return Document{}, errors.New("введите название проекта")
@@ -64,6 +64,11 @@ func Create(title, directory string) (Document, error) {
 	directory = filepath.Clean(directory)
 	if !filepath.IsAbs(directory) {
 		return Document{}, errors.New("укажите абсолютный путь к папке проекта")
+	}
+	if !createDirectory {
+		if err := checkProjectDirectory(directory); err != nil {
+			return Document{}, err
+		}
 	}
 
 	books := []Book{initialBook()}
@@ -75,8 +80,10 @@ func Create(title, directory string) (Document, error) {
 	if err := writeProjectArchive(&archive, metadata, books, nil); err != nil {
 		return Document{}, fmt.Errorf("не удалось подготовить файл проекта: %w", err)
 	}
-	if err := os.MkdirAll(directory, 0755); err != nil {
-		return Document{}, fmt.Errorf("не удалось создать папку проекта: %w", err)
+	if createDirectory {
+		if err := os.MkdirAll(directory, 0755); err != nil {
+			return Document{}, fmt.Errorf("не удалось создать папку проекта: %w", err)
+		}
 	}
 
 	path := filepath.Join(directory, projectFilename(title))
@@ -97,6 +104,20 @@ func Create(title, directory string) (Document, error) {
 		Books:    books,
 		Revision: metadata.Revision,
 	}, nil
+}
+
+func checkProjectDirectory(directory string) error {
+	info, err := os.Stat(directory)
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.New("указанная папка проекта не существует")
+	}
+	if err != nil {
+		return fmt.Errorf("не удалось проверить папку проекта: %w", err)
+	}
+	if !info.IsDir() {
+		return errors.New("указанный путь ведёт к файлу. Укажите папку проекта")
+	}
+	return nil
 }
 
 func initialBook() Book {

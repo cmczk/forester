@@ -25,12 +25,24 @@ export function DefaultDirectory(): $CancellablePromise<string> {
     return $Call.ByID(3413268894);
 }
 
+export function Delete(path: string): $CancellablePromise<string> {
+    return $Call.ByID(1486049061, path);
+}
+
 export function Open(path: string): $CancellablePromise<$models.OpenedProject> {
     return $Call.ByID(1642196898, path);
 }
 
 export function RecentProjects(): $CancellablePromise<project$0.Project[] | null> {
     return $Call.ByID(3481682891);
+}
+
+export function Rename(path: string, title: string): $CancellablePromise<$models.RenamedProject> {
+    return $Call.ByID(2683650852, path, title);
+}
+
+export function Reveal(path: string): $CancellablePromise<void> {
+    return $Call.ByID(3417649663, path);
 }
 
 export function Save(path: string, revision: string, books: project$0.Book[] | null): $CancellablePromise<string> {

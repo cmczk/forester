@@ -34,9 +34,8 @@ main { max-width: var(--page-width); margin: 0 auto; padding: 54px var(--page-gu
 }
 h1 { margin: 0; font-size: clamp(2.2rem, 6vw, 3rem); line-height: 1.12; letter-spacing: -.05em; }
 h1:focus { outline: none; }
-section h2 { margin: 0 0 12px; color: var(--muted); font-size: .875rem; font-weight: 650; }
 
-.primary, .secondary {
+.primary, .secondary, .danger {
     border: 1px solid var(--border);
     padding: 9px 14px;
     min-height: 42px;
@@ -48,6 +47,8 @@ section h2 { margin: 0 0 12px; color: var(--muted); font-size: .875rem; font-wei
 .secondary:hover:enabled { background: var(--surface-hover); border-color: var(--border-hover); }
 .primary { color: #17241a; background: var(--accent); border-color: var(--accent); }
 .primary:hover:enabled { background: var(--accent-hover); border-color: var(--accent-hover); }
+.danger { color: #fff3f0; background: #882f29; border-color: #882f29; }
+.danger:hover:enabled { background: #a53d33; border-color: #a53d33; }
 
 .project-grid {
     display: grid;
@@ -123,6 +124,8 @@ dialog {
 }
 dialog::backdrop { background: #080d0abd; }
 dialog h2 { margin: 0 0 24px; font-size: 1.45rem; letter-spacing: -.025em; }
+#delete-title, .delete-path { overflow-wrap: anywhere; }
+.delete-path { color: var(--muted); font-size: .875rem; }
 label { display: block; margin: 16px 0 7px; font-size: .875rem; font-weight: 650; }
 input {
     width: 100%;
@@ -133,7 +136,6 @@ input {
     color: inherit;
     background: var(--inset);
 }
-input[readonly] { color: var(--muted); text-overflow: ellipsis; }
 .directory-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 .error {

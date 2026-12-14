@@ -1,9 +1,12 @@
 package desktop
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -28,6 +31,12 @@ type OpenedProject struct {
 	Warning  string          `json:"warning"`
 }
 
+type RenamedProject struct {
+	Project project.Project   `json:"project"`
+	Recent  []project.Project `json:"recent"`
+	Warning string            `json:"warning"`
+}
+
 func newProjectService(defaultDirectory, recentPath string) *ProjectService {
 	return &ProjectService{defaultDirectory: defaultDirectory, recent: recent.NewStore(recentPath)}
 }
@@ -45,6 +54,13 @@ func (s *ProjectService) RecentProjects() ([]project.Project, error) {
 }
 
 func (s *ProjectService) SelectDirectory(directory string) (string, error) {
+	directory, err := expandHomeDirectory(directory)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(directory) {
+		directory = s.defaultDirectory
+	}
 	return application.Get().Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
 		Title:                "Выберите папку проекта",
 		ButtonText:           "Выбрать",
@@ -67,11 +83,30 @@ func (s *ProjectService) SelectProject() (string, error) {
 }
 
 func (s *ProjectService) Create(title, directory string) (OpenedProject, error) {
-	document, err := project.Create(title, directory)
+	useDefaultDirectory := directory == ""
+	if useDefaultDirectory {
+		directory = s.defaultDirectory
+	}
+	directory, err := expandHomeDirectory(directory)
+	if err != nil {
+		return OpenedProject{}, err
+	}
+	document, err := project.Create(title, directory, useDefaultDirectory)
 	if err != nil {
 		return OpenedProject{}, err
 	}
 	return s.remember(document), nil
+}
+
+func expandHomeDirectory(directory string) (string, error) {
+	if directory != "~" && !strings.HasPrefix(directory, "~/") && !strings.HasPrefix(directory, "~"+string(filepath.Separator)) {
+		return directory, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("не удалось определить домашнюю папку: %w", err)
+	}
+	return filepath.Join(home, directory[1:]), nil
 }
 
 func (s *ProjectService) Open(path string) (OpenedProject, error) {
@@ -90,6 +125,91 @@ func (s *ProjectService) Save(path, revision string, books []project.Book) (stri
 		return "", fmt.Errorf("не удалось сохранить проект: %w", err)
 	}
 	return updated, nil
+}
+
+func (s *ProjectService) Reveal(path string) error {
+	if err := project.ValidatePath(path); err != nil {
+		return err
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.New("файл проекта не найден")
+	}
+	if err != nil {
+		return fmt.Errorf("не удалось проверить файл проекта: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("по этому пути нет файла проекта")
+	}
+	if err := showProjectInFileManager(path); err != nil {
+		return fmt.Errorf("не удалось открыть папку проекта: %w", err)
+	}
+	return nil
+}
+
+func (s *ProjectService) Delete(path string) (string, error) {
+	if err := project.ValidatePath(path); err != nil {
+		return "", err
+	}
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+
+	removed := false
+	err := s.recent.Update(func(projects []project.Project) ([]project.Project, error) {
+		index, err := recentProjectIndex(projects, path)
+		if err != nil {
+			return nil, err
+		}
+		if err := project.Delete(path); err != nil {
+			return nil, fmt.Errorf("не удалось удалить файл проекта: %w", err)
+		}
+		removed = true
+		return slices.Delete(projects, index, index+1), nil
+	})
+	if err != nil && removed {
+		return fmt.Sprintf("Файла больше нет на диске. Не удалось обновить список недавних проектов: %v", err), nil
+	}
+	return "", err
+}
+
+func (s *ProjectService) Rename(path, title string) (RenamedProject, error) {
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+
+	var result RenamedProject
+	err := s.recent.Update(func(projects []project.Project) ([]project.Project, error) {
+		index, err := recentProjectIndex(projects, path)
+		if err != nil {
+			return nil, err
+		}
+		renamed, err := project.Rename(path, title)
+		if err != nil {
+			return nil, fmt.Errorf("не удалось переименовать проект: %w", err)
+		}
+		updated := make([]project.Project, 0, len(projects))
+		for i, item := range projects {
+			if i == index {
+				updated = append(updated, renamed)
+			} else if item.Path != renamed.Path {
+				updated = append(updated, item)
+			}
+		}
+		result = RenamedProject{Project: renamed, Recent: updated}
+		return updated, nil
+	})
+	if err != nil && result.Recent != nil {
+		result.Warning = fmt.Sprintf("Проект переименован. Не удалось обновить список недавних проектов: %v", err)
+		return result, nil
+	}
+	return result, err
+}
+
+func recentProjectIndex(projects []project.Project, path string) (int, error) {
+	index := slices.IndexFunc(projects, func(item project.Project) bool { return item.Path == path })
+	if index < 0 {
+		return -1, errors.New("проекта уже нет в списке недавних")
+	}
+	return index, nil
 }
 
 func (s *ProjectService) CloseProject(quit bool) {

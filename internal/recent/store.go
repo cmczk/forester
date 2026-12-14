@@ -3,6 +3,7 @@ package recent
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,20 +39,34 @@ func (r *Store) List() ([]project.Project, error) {
 }
 
 func (r *Store) Remember(item project.Project) error {
+	return r.Update(func(projects []project.Project) ([]project.Project, error) {
+		projects = slices.DeleteFunc(projects, func(entry project.Project) bool {
+			return entry.Path == item.Path
+		})
+		projects = append([]project.Project{item}, projects...)
+		if len(projects) > recentProjectLimit {
+			projects = projects[:recentProjectLimit]
+		}
+		return projects, nil
+	})
+}
+
+func (r *Store) Update(change func([]project.Project) ([]project.Project, error)) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	projects, err := r.List()
 	if err != nil {
+		return fmt.Errorf("не удалось прочитать список недавних проектов: %w", err)
+	}
+	updated, err := change(projects)
+	if err != nil {
 		return err
 	}
-	projects = slices.DeleteFunc(projects, func(recent project.Project) bool {
-		return recent.Path == item.Path
-	})
-	projects = append([]project.Project{item}, projects...)
-	if len(projects) > recentProjectLimit {
-		projects = projects[:recentProjectLimit]
-	}
+	return r.write(updated)
+}
+
+func (r *Store) write(projects []project.Project) error {
 	data, err := json.MarshalIndent(projects, "", "  ")
 	if err != nil {
 		return err

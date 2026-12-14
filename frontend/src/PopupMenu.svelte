@@ -4,7 +4,7 @@
   let { id, label, items, origin, anchor, selected, onChoose, onDismiss }: {
     id: string;
     label: string;
-    items: readonly { value: Value; label: string }[];
+    items: readonly { value: Value; label: string; destructive?: boolean }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
     selected?: Value;
@@ -67,7 +67,7 @@
   style:left={`${position.left}px`} style:top={`${position.top}px`} style:visibility={positioned ? 'visible' : 'hidden'}>
   {#each items as item (item.value)}
     <button type="button" role={selected === undefined ? 'menuitem' : 'menuitemradio'} tabindex="-1"
-      aria-checked={selected === undefined ? undefined : selected === item.value}
+      aria-checked={selected === undefined ? undefined : selected === item.value} class:destructive={item.destructive}
       onclick={() => onChoose(item.value)}>
       {item.label}
       {#if selected === item.value}<span aria-hidden="true">✓</span>{/if}
@@ -103,4 +103,5 @@
   button:hover, button:focus-visible { background: var(--surface-hover); }
   button[aria-checked='true'] { color: var(--accent); background: var(--surface-hover); }
   button:focus-visible { outline-offset: -2px; }
+  .destructive { color: #f5b8af; }
 </style>

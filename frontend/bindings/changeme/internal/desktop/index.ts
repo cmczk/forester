@@ -7,5 +7,6 @@ export {
 };
 
 export type {
-    OpenedProject
+    OpenedProject,
+    RenamedProject
 } from "./models.js";

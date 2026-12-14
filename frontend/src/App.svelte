@@ -2,7 +2,16 @@
   import { onMount, tick } from 'svelte';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
+  import PopupMenu from './PopupMenu.svelte';
   import ProjectWorkspace from './ProjectWorkspace.svelte';
+
+  const projectActions = [
+    { value: 'open', label: 'Открыть проект' },
+    { value: 'reveal', label: 'Показать в папке' },
+    { value: 'rename', label: 'Переименовать проект…' },
+    { value: 'delete', label: 'Удалить проект…', destructive: true },
+  ] as const;
+  type ProjectAction = typeof projectActions[number]['value'];
 
   let defaultDirectory = $state('');
   let recent = $state<Project[]>([]);
@@ -10,12 +19,19 @@
   let loading = $state(true);
   let busy = $state(false);
   let recentError = $state('');
-  let openError = $state('');
-  let createError = $state('');
+  let projectError = $state('');
+  let formError = $state('');
   let title = $state('');
   let directory = $state('');
+  let useDefaultDirectory = $state(true);
+  let renameTarget = $state<Project | null>(null);
   let dialog: HTMLDialogElement;
+  let titleInput: HTMLInputElement;
   let heading = $state<HTMLHeadingElement>();
+  let contextMenu = $state.raw<{ project: Project; trigger: HTMLButtonElement; x: number; y: number } | null>(null);
+  let deleteTarget = $state<Project | null>(null);
+  let deleteDialog: HTMLDialogElement;
+  let deleteError = $state('');
 
   onMount(async () => {
     try {
@@ -42,50 +58,137 @@
   }
 
   function showCreate() {
-    openError = '';
-    createError = '';
+    projectError = '';
+    formError = '';
+    renameTarget = null;
     title = '';
     directory = defaultDirectory;
+    useDefaultDirectory = true;
     dialog.showModal();
   }
 
   async function chooseDirectory() {
     busy = true;
-    createError = '';
+    formError = '';
     try {
       const selected = await ProjectService.SelectDirectory(directory);
-      if (selected) directory = selected;
+      if (selected) {
+        directory = selected;
+        useDefaultDirectory = false;
+      }
     } catch (error) {
-      createError = errorMessage(error);
+      formError = errorMessage(error);
     } finally {
       busy = false;
     }
   }
 
-  async function createProject(event: SubmitEvent) {
+  async function submitProject(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     busy = true;
-    createError = '';
+    formError = '';
     try {
-      const opened = await ProjectService.Create(title, directory);
-      dialog.close();
-      await showProject(opened);
+      if (renameTarget) {
+        const path = renameTarget.path;
+        const renamed = await ProjectService.Rename(path, title);
+        recent = renamed.recent ?? [];
+        projectError = renamed.warning;
+        dialog.close();
+        await tick();
+        heading?.focus();
+      } else {
+        const opened = await ProjectService.Create(title, useDefaultDirectory ? '' : directory);
+        dialog.close();
+        await showProject(opened);
+      }
     } catch (error) {
-      createError = errorMessage(error);
+      formError = errorMessage(error);
     } finally {
       busy = false;
     }
   }
 
   async function openProject(path?: string) {
+    if (busy) return;
     busy = true;
-    openError = '';
+    projectError = '';
     try {
       const selected = path ?? await ProjectService.SelectProject();
       if (selected) await showProject(await ProjectService.Open(selected));
     } catch (error) {
-      openError = errorMessage(error);
+      projectError = errorMessage(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function showContextMenu(project: Project, trigger: HTMLButtonElement, point?: MouseEvent) {
+    if (busy) return;
+    const rect = trigger.getBoundingClientRect();
+    const atPointer = point && (point.clientX !== 0 || point.clientY !== 0);
+    contextMenu = { project, trigger, x: atPointer ? point.clientX : rect.left, y: atPointer ? point.clientY : rect.bottom };
+  }
+
+  function dismissContextMenu(restoreFocus: boolean) {
+    const trigger = contextMenu?.trigger;
+    contextMenu = null;
+    if (restoreFocus) trigger?.focus({ preventScroll: true });
+  }
+
+  async function chooseProjectAction(action: ProjectAction) {
+    const project = contextMenu?.project;
+    if (!project || busy) return;
+    dismissContextMenu(true);
+
+    switch (action) {
+      case 'open':
+        await openProject(project.path);
+        break;
+      case 'reveal':
+        busy = true;
+        projectError = '';
+        try {
+          await ProjectService.Reveal(project.path);
+        } catch (error) {
+          projectError = errorMessage(error);
+        } finally {
+          busy = false;
+        }
+        break;
+      case 'rename':
+        projectError = '';
+        formError = '';
+        renameTarget = project;
+        title = project.title;
+        await tick();
+        dialog.showModal();
+        titleInput.select();
+        break;
+      case 'delete':
+        projectError = '';
+        deleteError = '';
+        deleteTarget = project;
+        await tick();
+        deleteDialog.showModal();
+        break;
+    }
+  }
+
+  async function deleteProject(event: SubmitEvent) {
+    event.preventDefault();
+    if (!deleteTarget || busy) return;
+    const { path } = deleteTarget;
+    busy = true;
+    deleteError = '';
+    try {
+      projectError = await ProjectService.Delete(path);
+      recent = recent.filter((project) => project.path !== path);
+      deleteDialog.close();
+      await tick();
+      heading?.focus();
+    } catch (error) {
+      deleteError = errorMessage(error);
     } finally {
       busy = false;
     }
@@ -116,9 +219,8 @@
       </button>
     </div>
 
-    <section aria-labelledby="recent-projects">
-      <h2 id="recent-projects">Недавние проекты</h2>
-      {#if openError}<p class="error" role="alert">{openError}</p>{/if}
+    <section aria-label="Недавние проекты">
+      {#if projectError}<p class="error" role="alert">{projectError}</p>{/if}
       {#if recentError}<p class="error" role="alert">{recentError}</p>{/if}
       <ul class="project-grid" role="list">
         <li>
@@ -129,7 +231,19 @@
         </li>
         {#each recent as project (project.path)}
           <li>
-            <button class="project-card" type="button" onclick={() => openProject(project.path)} disabled={busy}>
+            <button class="project-card" type="button" onclick={() => openProject(project.path)} disabled={busy}
+              aria-haspopup="menu" aria-expanded={contextMenu?.project.path === project.path}
+              aria-controls={contextMenu?.project.path === project.path ? 'project-context-menu' : undefined}
+              oncontextmenu={(event) => {
+                event.preventDefault();
+                showContextMenu(project, event.currentTarget, event);
+              }}
+              onkeydown={(event) => {
+                if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                  event.preventDefault();
+                  showContextMenu(project, event.currentTarget);
+                }
+              }}>
               <span class="project-icon" aria-hidden="true"><span class="file-icon"></span></span>
               <span class="card-content">
                 <span class="card-title" title={project.title}>{project.title}</span>
@@ -141,31 +255,58 @@
       </ul>
       {#if loading}
         <p class="empty" role="status">Загрузка проектов…</p>
-      {:else if recent.length === 0 && !recentError}
-        <p class="empty">Пока нет открытых проектов</p>
       {/if}
     </section>
   </main>
+  {#if contextMenu}
+    {#key contextMenu}
+      <PopupMenu id="project-context-menu" label="Действия с проектом" items={projectActions} origin={contextMenu}
+        onChoose={chooseProjectAction} onDismiss={dismissContextMenu} />
+    {/key}
+  {/if}
 {/if}
 
-<dialog bind:this={dialog} aria-labelledby="create-title" oncancel={(event) => { if (busy) event.preventDefault(); }}>
-  <form onsubmit={createProject}>
-    <h2 id="create-title">Создать проект</h2>
+<dialog bind:this={dialog} aria-labelledby="project-form-title" oncancel={(event) => { if (busy) event.preventDefault(); }}>
+  <form onsubmit={submitProject}>
+    <h2 id="project-form-title">{renameTarget ? 'Переименовать проект' : 'Создать проект'}</h2>
     <label for="project-title">Название проекта</label>
-    <input id="project-title" type="text" bind:value={title} autocomplete="off" required />
+    <input id="project-title" type="text" bind:this={titleInput} bind:value={title} autocomplete="off" required disabled={busy}
+      aria-describedby={renameTarget && formError ? 'project-form-error' : undefined} oninput={() => { formError = ''; }} />
 
-    <label for="project-directory">Папка проекта</label>
-    <div class="directory-field">
-      <input id="project-directory" type="text" value={directory} title={directory} readonly />
-      <button class="secondary" type="button" onclick={chooseDirectory} disabled={busy} aria-label="Выбрать папку проекта">
-        Выбрать…
-      </button>
-    </div>
+    {#if !renameTarget}
+      <label for="project-directory">Папка проекта</label>
+      <div class="directory-field">
+        <input id="project-directory" type="text" bind:value={directory} title={directory}
+          autocomplete="off" autocapitalize="off" spellcheck="false" required disabled={busy}
+          aria-describedby={formError ? 'project-form-error' : undefined}
+          oninput={() => { useDefaultDirectory = false; formError = ''; }} />
+        <button class="secondary" type="button" onclick={chooseDirectory} disabled={busy} aria-label="Выбрать папку проекта">
+          Выбрать…
+        </button>
+      </div>
+    {/if}
 
-    {#if createError}<p class="error" role="alert">{createError}</p>{/if}
+    {#if formError}<p id="project-form-error" class="error" role="alert">{formError}</p>{/if}
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => dialog.close()} disabled={busy}>Отмена</button>
-      <button class="primary" type="submit" disabled={busy || !title.trim() || !directory}>Создать</button>
+      <button class="primary" type="submit"
+        disabled={busy || !title.trim() || (!renameTarget && !directory.trim())}>
+        {renameTarget ? 'Переименовать' : 'Создать'}
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<dialog bind:this={deleteDialog} aria-labelledby="delete-title" aria-describedby="delete-description"
+  oncancel={(event) => { if (busy) event.preventDefault(); }}>
+  <form onsubmit={deleteProject}>
+    <h2 id="delete-title">Удалить проект «{deleteTarget?.title}»?</h2>
+    <p id="delete-description">Файл будет безвозвратно удалён с диска.</p>
+    <p class="delete-path">{deleteTarget?.path}</p>
+    {#if deleteError}<p class="error" role="alert">{deleteError}</p>{/if}
+    <div class="dialog-actions">
+      <button class="secondary" type="button" onclick={() => deleteDialog.close()} disabled={busy}>Отмена</button>
+      <button class="danger" type="submit" disabled={busy}>Удалить</button>
     </div>
   </form>
 </dialog>

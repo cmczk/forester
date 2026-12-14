@@ -76,7 +76,7 @@ func TestLegacyProjectKeepsSharedFilesWhenBooksAreSaved(t *testing.T) {
 }
 
 func TestSaveRejectsStaleProjectRevision(t *testing.T) {
-	project, err := Create("Мир", t.TempDir())
+	project, err := Create("Мир", t.TempDir(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
