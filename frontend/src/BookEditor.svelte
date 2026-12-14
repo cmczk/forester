@@ -22,7 +22,7 @@
   ] as const;
   type ParagraphStyle = typeof paragraphStyles[number]['value'];
   type Menu = 'paragraph' | 'font';
-  const defaultFont = { value: '', label: 'По умолчанию' };
+  const defaultFont = { value: '', label: 'Inter' };
   const genericFamilies = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui']);
 
   let style = $state<ParagraphStyle>('paragraph');
@@ -30,14 +30,14 @@
   let openMenu = $state<{ type: Menu; origin: { x: number; y: number } } | null>(null);
   let styleTrigger = $state<HTMLButtonElement>();
   let fontTrigger = $state<HTMLButtonElement>();
-  let fontFamily = $state<string>();
+  let fontFamily = $state<string | undefined>(defaultFont.value);
   let fonts = $state.raw<{ value: string; label: string }[] | null>(null);
   let fontStatus = $state('');
   let loadingFonts = false;
   let fontItems = $derived([defaultFont, ...(fonts ?? [])]);
-  let familyName = $derived(fontFamily?.replace(/^(?:"([^"]*)"|'([^']*)')$/, '$1$2'));
+  let familyName = $derived(fontFamily && unquoteFontFamily(fontFamily));
   let selectedFont = $derived(fontItems.find(({ value, label }) => value === fontFamily || (value && label.toLowerCase() === familyName?.toLowerCase())));
-  let fontLabel = $derived(selectedFont?.value ? selectedFont.label : familyName ?? 'Разные шрифты');
+  let fontLabel = $derived(selectedFont?.label ?? familyName ?? 'Разные шрифты');
   let canUndo = $state(false);
   let canRedo = $state(false);
   let activeFormats = $state<string[]>([]);
@@ -85,8 +85,12 @@
   function getFontFamily(editor: Editor): string | undefined {
     const { doc, selection, storedMarks, schema } = editor.state;
     const textStyle = schema.marks.textStyle;
+    const familyOf = (marks: NonNullable<typeof storedMarks>): string => {
+      const family: string = textStyle.isInSet(marks)?.attrs.fontFamily ?? defaultFont.value;
+      return unquoteFontFamily(family).toLowerCase() === defaultFont.label.toLowerCase() ? defaultFont.value : family;
+    };
     if (selection.empty) {
-      return textStyle.isInSet(storedMarks ?? selection.$from.marks())?.attrs.fontFamily ?? '';
+      return familyOf(storedMarks ?? selection.$from.marks());
     }
 
     let family: string | undefined;
@@ -94,12 +98,16 @@
     doc.nodesBetween(selection.from, selection.to, (node) => {
       if (mixed) return false;
       if (node.isText) {
-        const value = textStyle.isInSet(node.marks)?.attrs.fontFamily ?? '';
+        const value = familyOf(node.marks);
         mixed = family !== undefined && family !== value;
         family = value;
       }
     });
-    return mixed ? undefined : family ?? '';
+    return mixed ? undefined : family ?? defaultFont.value;
+  }
+
+  function unquoteFontFamily(family: string): string {
+    return family.replace(/^(?:"([^"]*)"|'([^']*)')$/, '$1$2');
   }
 
   function cssFontFamily(family: string): string {
@@ -113,7 +121,10 @@
     fontStatus = 'Загрузка шрифтов…';
     try {
       const families = await FontService.SystemFonts();
-      fonts = (families ?? []).sort((a, b) => a.localeCompare(b)).map((label) => ({ value: cssFontFamily(label), label }));
+      fonts = (families ?? [])
+        .filter((label) => label.toLowerCase() !== defaultFont.label.toLowerCase())
+        .sort((a, b) => a.localeCompare(b))
+        .map((label) => ({ value: cssFontFamily(label), label }));
       fontStatus = '';
     } catch {
       fontStatus = 'Не удалось загрузить системные шрифты';
@@ -176,10 +187,10 @@
   </button>
   <button type="button" class="style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
     aria-expanded={openMenu?.type === 'font'} aria-controls={openMenu?.type === 'font' ? 'font-menu' : undefined}
-    aria-label={`Шрифт — ${fontLabel || defaultFont.label}`} title={fontLabel || defaultFont.label} disabled={disabled || !editor}
+    aria-label={`Шрифт — ${fontLabel}`} title={fontLabel} disabled={disabled || !editor}
     onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('font', event.currentTarget)}
     onkeydown={(event) => openWithArrow(event, 'font', event.currentTarget)}>
-    <span class="font-label">{fontLabel || 'Шрифт'}</span><span class="style-caret" aria-hidden="true"></span>
+    <span class="font-label">{fontLabel}</span><span class="style-caret" aria-hidden="true"></span>
   </button>
   <div class="tool-group" role="group" aria-label="Форматирование текста">
     {#each formats as format (format.type)}
@@ -270,7 +281,7 @@
     padding: clamp(24px, 5vw, 64px) clamp(20px, 6vw, 72px);
     outline: none;
     overflow-wrap: anywhere;
-    font: 1.18rem/1.7 Georgia, 'Times New Roman', serif;
+    font: 1.18rem/1.7 Inter, sans-serif;
   }
   .writing-page:focus-within { border-color: var(--border-hover); }
   .writing-page :global(.tiptap > :first-child) { margin-top: 0; }
