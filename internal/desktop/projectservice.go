@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 
 	"changeme/internal/project"
 	"changeme/internal/recent"
@@ -15,11 +17,15 @@ type ProjectService struct {
 	defaultDirectory string
 	recent           *recent.Store
 	window           application.Window
+	archiveMu        sync.Mutex
+	projectOpen      atomic.Bool
 }
 
 type OpenedProject struct {
-	Project project.Project `json:"project"`
-	Warning string          `json:"warning"`
+	Project  project.Project `json:"project"`
+	Books    []project.Book  `json:"books"`
+	Revision string          `json:"revision"`
+	Warning  string          `json:"warning"`
 }
 
 func newProjectService(defaultDirectory, recentPath string) *ProjectService {
@@ -61,27 +67,53 @@ func (s *ProjectService) SelectProject() (string, error) {
 }
 
 func (s *ProjectService) Create(title, directory string) (OpenedProject, error) {
-	item, err := project.Create(title, directory)
+	document, err := project.Create(title, directory)
 	if err != nil {
 		return OpenedProject{}, err
 	}
-	return s.remember(item), nil
+	return s.remember(document), nil
 }
 
 func (s *ProjectService) Open(path string) (OpenedProject, error) {
-	item, err := project.Open(path)
+	document, err := project.Open(path)
 	if err != nil {
 		return OpenedProject{}, err
 	}
-	return s.remember(item), nil
+	return s.remember(document), nil
 }
 
-func (s *ProjectService) remember(item project.Project) OpenedProject {
-	result := OpenedProject{Project: item}
-	if err := s.recent.Remember(item); err != nil {
-		result.Warning = fmt.Sprintf("не удалось сохранить список недавних проектов: %v", err)
+func (s *ProjectService) Save(path, revision string, books []project.Book) (string, error) {
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+	updated, err := project.Save(path, revision, books)
+	if err != nil {
+		return "", fmt.Errorf("не удалось сохранить проект: %w", err)
 	}
-	return result
+	return updated, nil
+}
+
+func (s *ProjectService) CloseProject(quit bool) {
+	s.projectOpen.Store(false)
+	if quit {
+		application.Get().Quit()
+	}
+}
+
+func (s *ProjectService) canQuit() bool {
+	if !s.projectOpen.Load() {
+		return true
+	}
+	application.Get().Event.Emit("forester:close-requested")
+	return false
+}
+
+func (s *ProjectService) remember(document project.Document) OpenedProject {
+	s.projectOpen.Store(true)
+	opened := OpenedProject{Project: document.Project, Books: document.Books, Revision: document.Revision}
+	if err := s.recent.Remember(document.Project); err != nil {
+		opened.Warning = fmt.Sprintf("не удалось сохранить список недавних проектов: %v", err)
+	}
+	return opened
 }
 
 func existingDirectory(path string) string {

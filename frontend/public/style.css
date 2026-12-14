@@ -23,32 +23,6 @@ button { cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
 :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-.topbar { border-bottom: 1px solid var(--border); }
-.topbar-content {
-    max-width: var(--page-width);
-    min-height: 68px;
-    margin: 0 auto;
-    padding: 0 var(--page-gutter);
-    display: flex;
-    align-items: center;
-    gap: 11px;
-}
-.brand-mark {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    color: var(--accent);
-    background: #2b3f30;
-}
-.brand-mark span {
-    width: 15px;
-    height: 19px;
-    background: currentColor;
-    clip-path: polygon(50% 0, 82% 45%, 70% 45%, 100% 83%, 60% 83%, 60% 100%, 40% 100%, 40% 83%, 0 83%, 30% 45%, 18% 45%);
-}
-.wordmark { font-weight: 720; font-size: 19px; letter-spacing: -.025em; }
-
 main { max-width: var(--page-width); margin: 0 auto; padding: 54px var(--page-gutter) 48px; }
 .page-heading {
     display: flex;
@@ -131,15 +105,12 @@ section h2 { margin: 0 0 12px; color: var(--muted); font-size: .875rem; font-wei
 .card-content { display: grid; gap: 5px; width: 100%; }
 .card-content span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-title { font-weight: 650; }
-.card-path, .project-path, .empty { color: var(--muted); font-size: .875rem; }
+.card-path, .empty { color: var(--muted); font-size: .875rem; }
 .empty { margin: 16px 0 0; }
 
 .back { padding: 2px 0; border: 0; color: var(--accent); background: transparent; font-weight: 650; }
 .back:hover { text-decoration: underline; }
 .back span { margin-right: 5px; }
-.project-details { max-width: 720px; margin-top: 26px; padding: 26px; border: 1px solid var(--border); background: var(--surface); }
-.project-details h1 { margin-top: 14px; overflow-wrap: anywhere; }
-.project-path { margin: 10px 0 0; overflow-wrap: anywhere; }
 
 dialog {
     width: min(460px, calc(100% - 32px));

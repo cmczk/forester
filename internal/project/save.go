@@ -1,0 +1,141 @@
+package project
+
+import (
+	"archive/zip"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+)
+
+var ErrChanged = errors.New("файл проекта изменился на диске. Откройте актуальную версию, чтобы продолжить работу с ней")
+
+type editableProjectArchive struct {
+	path     string
+	file     *os.File
+	info     os.FileInfo
+	archive  *zip.Reader
+	entries  map[string]*zip.File
+	manifest projectManifest
+}
+
+func openEditableProjectArchive(path string) (_ *editableProjectArchive, err error) {
+	if err := ValidatePath(path); err != nil {
+		return nil, err
+	}
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	source, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = source.Close()
+		}
+	}()
+	info, err := source.Stat()
+	if err != nil {
+		return nil, err
+	}
+	archive, err := zip.NewReader(source, info.Size())
+	if err != nil {
+		return nil, err
+	}
+	entries, err := indexArchive(archive)
+	if err != nil {
+		return nil, err
+	}
+	manifest, err := readManifest(entries)
+	if err != nil {
+		return nil, err
+	}
+	return &editableProjectArchive{path: path, file: source, info: info, archive: archive, entries: entries, manifest: manifest}, nil
+}
+
+func Save(path, revision string, books []Book) (string, error) {
+	source, err := openEditableProjectArchive(path)
+	if err != nil {
+		return "", err
+	}
+	defer source.file.Close()
+	previous := source.manifest
+	if previous.Revision != revision {
+		return "", ErrChanged
+	}
+	metadata, err := makeManifest(previous.Title, books)
+	if err != nil {
+		return "", err
+	}
+	delete(source.entries, manifestName)
+	for _, book := range previous.Books {
+		delete(source.entries, book.filename())
+	}
+	for _, book := range metadata.Books {
+		if source.entries[book.filename()] != nil {
+			return "", fmt.Errorf("путь %q уже занят в архиве", book.filename())
+		}
+	}
+	var extra []*zip.File
+	for _, entry := range source.archive.File {
+		if source.entries[entry.Name] != nil {
+			extra = append(extra, entry)
+		}
+	}
+	if err := source.replace(func(out io.Writer) error {
+		return writeProjectArchive(out, metadata, books, extra)
+	}); err != nil {
+		return "", err
+	}
+	return metadata.Revision, nil
+}
+
+func (source *editableProjectArchive) replace(write func(io.Writer) error) error {
+	staged, err := source.stage(write)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(staged)
+	return os.Rename(staged, source.path)
+}
+
+func (source *editableProjectArchive) stage(write func(io.Writer) error) (_ string, err error) {
+	temp, err := os.CreateTemp(filepath.Dir(source.path), ".forester-*.fst")
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		_ = temp.Close()
+		if err != nil {
+			_ = os.Remove(temp.Name())
+		}
+	}()
+	if err := temp.Chmod(source.info.Mode().Perm()); err != nil {
+		return "", err
+	}
+	if err := write(temp); err != nil {
+		return "", err
+	}
+	if err := errors.Join(temp.Sync(), temp.Close(), source.file.Close()); err != nil {
+		return "", err
+	}
+	if err := source.checkUnchanged(); err != nil {
+		return "", err
+	}
+	return temp.Name(), nil
+}
+
+func (source *editableProjectArchive) checkUnchanged() error {
+	currentInfo, err := os.Stat(source.path)
+	if err != nil {
+		return err
+	}
+	info := source.info
+	if !os.SameFile(info, currentInfo) || info.Size() != currentInfo.Size() || !info.ModTime().Equal(currentInfo.ModTime()) {
+		return ErrChanged
+	}
+	return nil
+}

@@ -1,0 +1,325 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import { Events } from '@wailsio/runtime';
+  import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
+  import type { Book } from '../bindings/changeme/internal/project';
+  import BookEditor from './BookEditor.svelte';
+
+  let { opened, onClose }: {
+    opened: OpenedProject;
+    onClose: (quit: boolean) => Promise<void>;
+  } = $props();
+
+  const project = untrack(() => opened);
+  let books = $state<Book[]>(project.books ?? []);
+  let activeID = $state(project.books?.[0]?.id ?? '');
+  let activeBook = $derived(books.find((book) => book.id === activeID));
+  let revision = project.revision;
+  let edits = $state(0);
+  let savedEdits = $state(0);
+  let dirty = $derived(edits !== savedEdits);
+  let saving = $state(false);
+  let saveError = $state('');
+  let saveTimer: ReturnType<typeof setTimeout>;
+  let inFlight: Promise<boolean> | undefined;
+  let leaving = $state(false);
+  let quitAfterDiscard = false;
+
+  let panel = $state<HTMLDivElement>();
+  let titleDialog: HTMLDialogElement;
+  let discardDialog: HTMLDialogElement;
+  let bookTitle = $state('');
+  let renaming = $state(false);
+
+  onMount(() => {
+    const unsubscribe = Events.On('forester:close-requested', () => void leave(true));
+    return () => {
+      unsubscribe();
+      clearTimeout(saveTimer);
+    };
+  });
+
+  function recordEdit() {
+    edits += 1;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void save(), 450);
+  }
+
+  function editBook(id: string, html: string) {
+    const book = books.find((book) => book.id === id);
+    if (book && book.html !== html) {
+      book.html = html;
+      recordEdit();
+    }
+  }
+
+  function save() {
+    clearTimeout(saveTimer);
+    inFlight ??= savePending().finally(() => { inFlight = undefined; });
+    return inFlight;
+  }
+
+  async function savePending() {
+    if (!dirty) return true;
+    saving = true;
+    saveError = '';
+    try {
+      while (dirty) {
+        const savingEdits = edits;
+        revision = await ProjectService.Save(project.project.path, revision, $state.snapshot(books));
+        savedEdits = savingEdits;
+      }
+      return true;
+    } catch (error) {
+      saveError = error instanceof Error ? error.message : String(error);
+      return false;
+    } finally {
+      saving = false;
+    }
+  }
+
+  function selectBook(id: string) {
+    if (activeID === id) return;
+    activeID = id;
+    if (panel) panel.scrollTop = 0;
+  }
+
+  function navigateBooks(event: KeyboardEvent, index: number) {
+    let target: number;
+    switch (event.key) {
+      case 'ArrowDown': target = (index + 1) % books.length; break;
+      case 'ArrowUp': target = (index + books.length - 1) % books.length; break;
+      case 'Home': target = 0; break;
+      case 'End': target = books.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    selectBook(books[target].id);
+    document.getElementById(`book-tab-${books[target].id}`)?.focus();
+  }
+
+  function showTitleDialog(rename: boolean) {
+    renaming = rename;
+    bookTitle = rename ? activeBook?.title ?? '' : '';
+    titleDialog.showModal();
+  }
+
+  function submitBookTitle(event: SubmitEvent) {
+    event.preventDefault();
+    const title = bookTitle.trim();
+    if (!title) return;
+    if (renaming && activeBook) {
+      if (activeBook.title !== title) {
+        activeBook.title = title;
+        recordEdit();
+      }
+    } else {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+      books.push({ id, title, html: '' });
+      selectBook(id);
+      recordEdit();
+    }
+    titleDialog.close();
+  }
+
+  async function leave(quit: boolean) {
+    if (leaving || discardDialog.open) return;
+    leaving = true;
+    try {
+      if (await save()) {
+        await onClose(quit);
+      } else {
+        quitAfterDiscard = quit;
+        discardDialog.showModal();
+      }
+    } finally {
+      leaving = false;
+    }
+  }
+
+  async function discardAndLeave() {
+    clearTimeout(saveTimer);
+    discardDialog.close();
+    await onClose(quitAfterDiscard);
+  }
+
+  function useSaveShortcut(event: KeyboardEvent) {
+    if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS') {
+      event.preventDefault();
+      if (!leaving && !discardDialog.open) void save();
+    }
+  }
+</script>
+
+<svelte:window onkeydown={useSaveShortcut} />
+
+<div class="workspace">
+  <aside class="sidebar" aria-label="Проект">
+    <button class="back" type="button" onclick={() => leave(false)} disabled={leaving}>
+      <span aria-hidden="true">←</span> К проектам
+    </button>
+    <p class="project-name" title={project.project.path}>{project.project.title}</p>
+
+    <details open>
+      <summary id="books-heading"><span class="book-disclosure" aria-hidden="true"></span>Книги</summary>
+      <div class="book-tabs" role="tablist" aria-labelledby="books-heading" aria-orientation="vertical">
+        {#each books as book, index (book.id)}
+          <button type="button" role="tab" id={`book-tab-${book.id}`} aria-controls="book-text"
+            aria-selected={book.id === activeID} tabindex={book.id === activeID ? 0 : -1} disabled={leaving}
+            onclick={() => selectBook(book.id)} onkeydown={(event) => navigateBooks(event, index)} title={book.title}>
+            <span class="file-icon" aria-hidden="true"></span><span>{book.title}</span>
+          </button>
+        {/each}
+      </div>
+      <button class="new-book" type="button" onclick={() => showTitleDialog(false)} disabled={leaving}>
+        <span aria-hidden="true">+</span> Добавить книгу
+      </button>
+    </details>
+  </aside>
+
+  {#if activeBook}
+    <main class="writing-area">
+      <header class="book-header">
+        <h1 title={activeBook.title}>{activeBook.title}</h1>
+        <div class="book-actions">
+          <button class="secondary" type="button" onclick={() => showTitleDialog(true)} disabled={leaving}>Переименовать</button>
+          <button class="primary" type="button" onclick={save} disabled={!dirty || saving || leaving}>Сохранить</button>
+          <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
+        </div>
+        {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
+        {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
+      </header>
+      <div class="writing-panel" id="book-text" role="tabpanel" aria-labelledby={`book-tab-${activeBook.id}`} bind:this={panel}>
+        {#key activeBook.id}
+          {@const book = activeBook}
+          <BookEditor html={book.html} onChange={(html) => editBook(book.id, html)} disabled={leaving} />
+        {/key}
+      </div>
+    </main>
+  {/if}
+</div>
+
+<dialog bind:this={titleDialog} aria-labelledby="book-dialog-title">
+  <form onsubmit={submitBookTitle}>
+    <h2 id="book-dialog-title">{renaming ? 'Переименовать книгу' : 'Добавить книгу'}</h2>
+    <label for="book-title">Название книги</label>
+    <input id="book-title" type="text" bind:value={bookTitle} autocomplete="off" required />
+    <div class="dialog-actions">
+      <button class="secondary" type="button" onclick={() => titleDialog.close()}>Отмена</button>
+      <button class="primary" type="submit" disabled={!bookTitle.trim()}>{renaming ? 'Переименовать' : 'Добавить'}</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog bind:this={discardDialog} aria-labelledby="discard-title">
+  <h2 id="discard-title">Изменения не сохранены</h2>
+  <p>{saveError}</p>
+  <div class="dialog-actions">
+    <button class="secondary" type="button" onclick={() => discardDialog.close()}>Вернуться в редактор</button>
+    <button class="secondary" type="button" onclick={discardAndLeave}>Закрыть без сохранения</button>
+  </div>
+</dialog>
+
+<style>
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(195px, 250px) minmax(0, 1fr);
+    height: 100dvh;
+  }
+  .sidebar {
+    min-width: 0;
+    padding: 22px 16px;
+    overflow: auto;
+    border-right: 1px solid var(--border);
+    background: var(--inset);
+  }
+  .project-name { margin: 20px 0 30px; overflow-wrap: anywhere; font-weight: 720; }
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 12px;
+    list-style: none;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 680;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .book-disclosure {
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border: 1px solid var(--border-hover);
+    color: var(--accent);
+  }
+  .book-disclosure::before, .book-disclosure::after {
+    content: '';
+    grid-area: 1 / 1;
+    width: 7px;
+    height: 1px;
+    background: currentColor;
+  }
+  .book-disclosure::after { transform: rotate(90deg); }
+  details[open] .book-disclosure { background: var(--surface-hover); }
+  details[open] .book-disclosure::after { display: none; }
+  .book-tabs { display: grid; gap: 3px; margin-left: 8px; border-left: 1px solid var(--border); }
+  .book-tabs button, .new-book {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 38px;
+    padding: 7px 10px;
+    border: 0;
+    color: var(--muted);
+    background: transparent;
+    text-align: left;
+    font-size: 0.875rem;
+  }
+  .book-tabs button[aria-selected='true'] {
+    box-shadow: inset 2px 0 var(--accent);
+    color: var(--accent);
+    background: var(--surface-hover);
+  }
+  .book-tabs button:hover:enabled, .new-book:hover:enabled { color: var(--accent); background: var(--surface-hover); }
+  .book-tabs button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .book-tabs .file-icon { flex: 0 0 14px; }
+  .new-book { width: 100%; margin-top: 8px; color: var(--accent); font-weight: 620; }
+  .new-book span { font-size: 1.15rem; }
+  .writing-area {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+  }
+  .book-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    padding: 14px clamp(16px, 3vw, 36px);
+    border-bottom: 1px solid var(--border);
+  }
+  .book-header h1 { font-size: 1.3rem; letter-spacing: -.025em; overflow-wrap: anywhere; }
+  .book-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .book-actions button { min-height: 34px; padding: 6px 10px; font-size: .8rem; }
+  .save-status { min-width: 92px; color: var(--muted); font-size: .77rem; }
+  .book-header .error { width: 100%; margin: 0; }
+  .writing-panel { overflow: auto; }
+
+  @media (max-width: 680px) {
+    .workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    .sidebar { max-height: 36vh; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--border); }
+    .project-name { display: inline; margin: 0 0 0 12px; }
+    details { margin-top: 10px; }
+    .book-tabs { display: flex; flex-wrap: wrap; }
+    .book-tabs button { max-width: 100%; min-height: 32px; }
+    .new-book { min-height: 30px; margin-top: 4px; }
+  }
+</style>

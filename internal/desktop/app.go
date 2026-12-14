@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 func Run(assets fs.FS) error {
@@ -22,6 +23,7 @@ func Run(assets fs.FS) error {
 	app := application.New(application.Options{
 		Name:        "Forester",
 		Description: "Приложение для создателей миров",
+		ShouldQuit:  projects.canQuit,
 		Services: []application.Service{
 			application.NewService(projects),
 		},
@@ -44,5 +46,11 @@ func Run(assets fs.FS) error {
 		URL:              "/",
 		Windows:          application.WindowsWindow{Theme: application.Dark},
 	})
+	projects.window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		if !projects.canQuit() {
+			event.Cancel()
+		}
+	})
+
 	return app.Run()
 }

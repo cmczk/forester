@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
+  import ProjectWorkspace from './ProjectWorkspace.svelte';
 
   let defaultDirectory = $state('');
   let recent = $state<Project[]>([]);
@@ -92,37 +93,22 @@
 
   async function showProject(opened: OpenedProject) {
     current = opened;
-    await tick();
-    heading?.focus();
     await loadRecent();
   }
 
-  async function showStart() {
+  async function closeProject(quit: boolean) {
+    await ProjectService.CloseProject(quit);
+    if (quit) return;
     current = null;
     await tick();
     heading?.focus();
   }
 </script>
 
-<header class="topbar">
-  <div class="topbar-content">
-    <span class="brand-mark" aria-hidden="true"><span></span></span>
-    <span class="wordmark">Forester</span>
-  </div>
-</header>
-
-<main>
-  {#if current}
-    <button class="back" type="button" onclick={showStart}>
-      <span aria-hidden="true">←</span> К проектам
-    </button>
-    <div class="project-details">
-      <span class="project-icon" aria-hidden="true"><span class="file-icon"></span></span>
-      <h1 bind:this={heading} tabindex="-1">{current.project.title}</h1>
-      <p class="project-path">{current.project.path}</p>
-    </div>
-    {#if current.warning}<p class="error" role="alert">{current.warning}</p>{/if}
-  {:else}
+{#if current}
+  <ProjectWorkspace opened={current} onClose={closeProject} />
+{:else}
+  <main>
     <div class="page-heading">
       <h1 bind:this={heading} tabindex="-1">Проекты</h1>
       <button class="secondary" type="button" onclick={() => openProject()} disabled={loading || busy}>
@@ -159,8 +145,8 @@
         <p class="empty">Пока нет открытых проектов</p>
       {/if}
     </section>
-  {/if}
-</main>
+  </main>
+{/if}
 
 <dialog bind:this={dialog} aria-labelledby="create-title" oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <form onsubmit={createProject}>

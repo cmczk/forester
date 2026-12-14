@@ -13,6 +13,10 @@ import * as project$0 from "../project/models.js";
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+export function CloseProject(quit: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1574034871, quit);
+}
+
 export function Create(title: string, directory: string): $CancellablePromise<$models.OpenedProject> {
     return $Call.ByID(3521617614, title, directory);
 }
@@ -27,6 +31,10 @@ export function Open(path: string): $CancellablePromise<$models.OpenedProject> {
 
 export function RecentProjects(): $CancellablePromise<project$0.Project[] | null> {
     return $Call.ByID(3481682891);
+}
+
+export function Save(path: string, revision: string, books: project$0.Book[] | null): $CancellablePromise<string> {
+    return $Call.ByID(542733607, path, revision, books);
 }
 
 export function SelectDirectory(directory: string): $CancellablePromise<string> {
