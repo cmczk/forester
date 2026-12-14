@@ -26,6 +26,7 @@ func Run(assets fs.FS) error {
 		ShouldQuit:  projects.canQuit,
 		Services: []application.Service{
 			application.NewService(projects),
+			application.NewService(&FontService{}),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

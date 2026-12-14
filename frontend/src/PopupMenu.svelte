@@ -1,22 +1,28 @@
 <script lang="ts" generics="Value extends string | number">
   import { onMount, tick } from 'svelte';
 
-  let { id, label, items, origin, anchor, selected, onChoose, onDismiss }: {
+  let { id, label, items, origin, anchor, selected, searchLabel, status, onChoose, onDismiss }: {
     id: string;
     label: string;
     items: readonly { value: Value; label: string; destructive?: boolean }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
     selected?: Value;
+    searchLabel?: string;
+    status?: string;
     onChoose: (value: Value) => void;
     onDismiss: (restoreFocus: boolean) => void;
   } = $props();
 
   let menu: HTMLDivElement;
+  let searchInput = $state<HTMLInputElement>();
+  let query = $state('');
+  let searchText = $derived(query.trim().toLocaleLowerCase());
+  let filteredItems = $derived(searchText ? items.filter((item) => item.label.toLocaleLowerCase().includes(searchText)) : items);
   let position = $state({ left: 8, top: 8 });
   let positioned = $state(false);
 
-  onMount(async () => {
+  function positionMenu() {
     const margin = 8;
     const height = menu.offsetHeight;
     const anchorTop = anchor?.getBoundingClientRect().top;
@@ -29,8 +35,16 @@
       top: Math.max(margin, Math.min(top, window.innerHeight - height - margin)),
     };
     positioned = true;
-    await tick();
-    (menu?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? menu?.querySelector('button'))?.focus({ preventScroll: true });
+  }
+
+  onMount(() => {
+    positionMenu();
+    const observer = new ResizeObserver(positionMenu);
+    observer.observe(menu);
+    void tick().then(() => {
+      (searchInput ?? menu?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? menu?.querySelector('button'))?.focus({ preventScroll: true });
+    });
+    return () => observer.disconnect();
   });
 
   function dismissOutside(event: PointerEvent) {
@@ -40,13 +54,28 @@
   }
 
   function navigate(event: KeyboardEvent) {
+    if (event.isComposing) return;
     if (event.key === 'Escape' || event.key === 'Tab') {
       if (event.key === 'Escape') event.preventDefault();
       onDismiss(true);
       return;
     }
     const items = Array.from(menu.querySelectorAll('button'));
+    if (searchLabel && event.target === searchInput) {
+      if (event.key === 'Enter' && searchText && filteredItems[0]) {
+        event.preventDefault();
+        onChoose(filteredItems[0].value);
+        return;
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    }
     const current = items.findIndex((item) => item === document.activeElement);
+    if (searchLabel && current === 0 && event.key === 'ArrowUp') {
+      event.preventDefault();
+      searchInput?.focus();
+      return;
+    }
+    if (items.length === 0) return;
     let next: number;
     switch (event.key) {
       case 'ArrowDown': next = (current + 1) % items.length; break;
@@ -57,22 +86,31 @@
     }
     event.preventDefault();
     items[next]?.focus({ preventScroll: true });
+    if (searchLabel) items[next]?.scrollIntoView({ block: 'nearest' });
   }
 </script>
 
 <svelte:window onpointerdown={dismissOutside} onkeydown={navigate} onresize={() => onDismiss(false)}
   onscroll={() => onDismiss(false)} onblur={() => onDismiss(false)} />
 
-<div class="popup-menu" {id} role="menu" aria-label={label} bind:this={menu}
+<div class="popup-menu" class:searchable={searchLabel} {id} role={searchLabel ? 'dialog' : 'menu'} aria-label={label} bind:this={menu}
   style:left={`${position.left}px`} style:top={`${position.top}px`} style:visibility={positioned ? 'visible' : 'hidden'}>
-  {#each items as item (item.value)}
-    <button type="button" role={selected === undefined ? 'menuitem' : 'menuitemradio'} tabindex="-1"
-      aria-checked={selected === undefined ? undefined : selected === item.value} class:destructive={item.destructive}
-      onclick={() => onChoose(item.value)}>
-      {item.label}
-      {#if selected === item.value}<span aria-hidden="true">✓</span>{/if}
-    </button>
-  {/each}
+  {#if searchLabel}
+    <input type="search" aria-label={searchLabel} placeholder={searchLabel} bind:this={searchInput} bind:value={query} />
+  {/if}
+  <div class="popup-items" role={searchLabel ? 'menu' : undefined} aria-label={searchLabel ? label : undefined}>
+    {#each filteredItems as item (item.value)}
+      <button type="button" role={selected === undefined ? 'menuitem' : 'menuitemradio'} tabindex="-1"
+        aria-checked={selected === undefined ? undefined : selected === item.value} class:destructive={item.destructive}
+        onclick={() => onChoose(item.value)}>
+        {item.label}
+        {#if selected === item.value}<span aria-hidden="true">✓</span>{/if}
+      </button>
+    {/each}
+  </div>
+  {#if searchLabel && (status || filteredItems.length === 0)}
+    <p role="status">{status || 'Шрифты не найдены'}</p>
+  {/if}
 </div>
 
 <style>
@@ -86,6 +124,35 @@
     border: 1px solid var(--border);
     background: var(--surface);
     box-shadow: 0 8px 26px #0007;
+  }
+  .searchable {
+    display: flex;
+    flex-direction: column;
+    width: min(250px, calc(100vw - 16px));
+    max-height: min(360px, calc(100dvh - 16px));
+    overflow: hidden;
+  }
+  .searchable .popup-items {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  input {
+    flex-shrink: 0;
+    min-width: 0;
+    height: 36px;
+    margin-bottom: 4px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    color: inherit;
+    background: var(--inset);
+    font: inherit;
+    font-size: .875rem;
+  }
+  p {
+    margin: 0;
+    padding: 7px 10px;
+    color: var(--muted);
+    font-size: .875rem;
   }
   button {
     display: flex;

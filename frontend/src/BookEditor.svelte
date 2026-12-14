@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Editor } from '@tiptap/core';
+  import { FontFamily, TextStyle } from '@tiptap/extension-text-style';
   import StarterKit from '@tiptap/starter-kit';
+  import { FontService } from '../bindings/changeme/internal/desktop';
   import PopupMenu from './PopupMenu.svelte';
 
   let { html, onChange, disabled }: {
@@ -19,11 +21,23 @@
     { value: 3, label: 'Заголовок 3' },
   ] as const;
   type ParagraphStyle = typeof paragraphStyles[number]['value'];
+  type Menu = 'paragraph' | 'font';
+  const defaultFont = { value: '', label: 'По умолчанию' };
+  const genericFamilies = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui']);
 
   let style = $state<ParagraphStyle>('paragraph');
   let styleLabel = $derived(paragraphStyles.find(({ value }) => value === style)?.label ?? paragraphStyles[0].label);
-  let styleOrigin = $state<{ x: number; y: number } | null>(null);
+  let openMenu = $state<{ type: Menu; origin: { x: number; y: number } } | null>(null);
   let styleTrigger = $state<HTMLButtonElement>();
+  let fontTrigger = $state<HTMLButtonElement>();
+  let fontFamily = $state<string>();
+  let fonts = $state.raw<{ value: string; label: string }[] | null>(null);
+  let fontStatus = $state('');
+  let loadingFonts = false;
+  let fontItems = $derived([defaultFont, ...(fonts ?? [])]);
+  let familyName = $derived(fontFamily?.replace(/^(?:"([^"]*)"|'([^']*)')$/, '$1$2'));
+  let selectedFont = $derived(fontItems.find(({ value, label }) => value === fontFamily || (value && label.toLowerCase() === familyName?.toLowerCase())));
+  let fontLabel = $derived(selectedFont?.value ? selectedFont.label : familyName ?? 'Разные шрифты');
   let canUndo = $state(false);
   let canRedo = $state(false);
   let activeFormats = $state<string[]>([]);
@@ -39,7 +53,7 @@
   onMount(() => {
     const instance = new Editor({
       element: surface,
-      extensions: [StarterKit.configure({ link: false, heading: { levels: [1, 2, 3] } })],
+      extensions: [StarterKit.configure({ link: false, heading: { levels: [1, 2, 3] } }), TextStyle, FontFamily],
       content: html,
       editorProps: {
         attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Текст книги', spellcheck: 'true' },
@@ -62,30 +76,87 @@
 
   function updateToolbar(editor: Editor) {
     style = editor.isActive('heading') ? editor.getAttributes('heading').level : 'paragraph';
+    fontFamily = getFontFamily(editor);
     activeFormats = formats.filter(({ type }) => editor.isActive(type)).map(({ type }) => type);
     canUndo = editor.can().undo();
     canRedo = editor.can().redo();
   }
 
-  function toggleStyleMenu() {
-    if (styleOrigin) {
-      dismissStyleMenu(true);
-    } else if (styleTrigger) {
-      const rect = styleTrigger.getBoundingClientRect();
-      styleOrigin = { x: rect.left, y: rect.bottom + 4 };
+  function getFontFamily(editor: Editor): string | undefined {
+    const { doc, selection, storedMarks, schema } = editor.state;
+    const textStyle = schema.marks.textStyle;
+    if (selection.empty) {
+      return textStyle.isInSet(storedMarks ?? selection.$from.marks())?.attrs.fontFamily ?? '';
+    }
+
+    let family: string | undefined;
+    let mixed = false;
+    doc.nodesBetween(selection.from, selection.to, (node) => {
+      if (mixed) return false;
+      if (node.isText) {
+        const value = textStyle.isInSet(node.marks)?.attrs.fontFamily ?? '';
+        mixed = family !== undefined && family !== value;
+        family = value;
+      }
+    });
+    return mixed ? undefined : family ?? '';
+  }
+
+  function cssFontFamily(family: string): string {
+    if (genericFamilies.has(family)) return family;
+    const escaped = family.replace(/[\x00-\x1f\x7f"\\;{}]/g, (character) => `\\${character.charCodeAt(0).toString(16)} `);
+    return `"${escaped}"`;
+  }
+
+  async function loadFonts() {
+    loadingFonts = true;
+    fontStatus = 'Загрузка шрифтов…';
+    try {
+      const families = await FontService.SystemFonts();
+      fonts = (families ?? []).sort((a, b) => a.localeCompare(b)).map((label) => ({ value: cssFontFamily(label), label }));
+      fontStatus = '';
+    } catch {
+      fontStatus = 'Не удалось загрузить системные шрифты';
+    } finally {
+      loadingFonts = false;
     }
   }
 
-  function dismissStyleMenu(restoreFocus: boolean) {
-    styleOrigin = null;
-    if (restoreFocus) styleTrigger?.focus({ preventScroll: true });
+  function toggleMenu(type: Menu, trigger: HTMLButtonElement) {
+    if (openMenu?.type === type) {
+      dismissMenu(true);
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    openMenu = { type, origin: { x: rect.left, y: rect.bottom + 4 } };
+    if (type === 'font' && fonts === null && !loadingFonts) void loadFonts();
+  }
+
+  function openWithArrow(event: KeyboardEvent, type: Menu, trigger: HTMLButtonElement) {
+    if (openMenu?.type !== type && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      toggleMenu(type, trigger);
+    }
+  }
+
+  function dismissMenu(restoreFocus: boolean) {
+    const trigger = openMenu?.type === 'font' ? fontTrigger : styleTrigger;
+    openMenu = null;
+    if (restoreFocus) trigger?.focus({ preventScroll: true });
   }
 
   function changeStyle(value: ParagraphStyle) {
-    dismissStyleMenu(false);
+    dismissMenu(false);
     const chain = editor?.chain().focus();
     if (value === 'paragraph') chain?.setParagraph().run();
     else chain?.setHeading({ level: value }).run();
+  }
+
+  function changeFont(value: string) {
+    dismissMenu(false);
+    const chain = editor?.chain().focus();
+    if (value) chain?.setFontFamily(value).run();
+    else chain?.unsetMark('textStyle').run();
   }
 </script>
 
@@ -97,16 +168,18 @@
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().redo().run()}>↷</button>
   </div>
   <button type="button" class="style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
-    aria-expanded={styleOrigin !== null} aria-controls={styleOrigin ? 'paragraph-style-menu' : undefined}
+    aria-expanded={openMenu?.type === 'paragraph'} aria-controls={openMenu?.type === 'paragraph' ? 'paragraph-style-menu' : undefined}
     aria-label={`Стиль абзаца — ${styleLabel}`} disabled={disabled || !editor}
-    onmousedown={(event) => event.preventDefault()} onclick={toggleStyleMenu}
-    onkeydown={(event) => {
-      if (!styleOrigin && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-        event.preventDefault();
-        toggleStyleMenu();
-      }
-    }}>
+    onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('paragraph', event.currentTarget)}
+    onkeydown={(event) => openWithArrow(event, 'paragraph', event.currentTarget)}>
     {styleLabel}<span class="style-caret" aria-hidden="true"></span>
+  </button>
+  <button type="button" class="style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
+    aria-expanded={openMenu?.type === 'font'} aria-controls={openMenu?.type === 'font' ? 'font-menu' : undefined}
+    aria-label={`Шрифт — ${fontLabel || defaultFont.label}`} title={fontLabel || defaultFont.label} disabled={disabled || !editor}
+    onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('font', event.currentTarget)}
+    onkeydown={(event) => openWithArrow(event, 'font', event.currentTarget)}>
+    <span class="font-label">{fontLabel || 'Шрифт'}</span><span class="style-caret" aria-hidden="true"></span>
   </button>
   <div class="tool-group" role="group" aria-label="Форматирование текста">
     {#each formats as format (format.type)}
@@ -117,9 +190,13 @@
   </div>
 </div>
 
-{#if styleOrigin && !disabled}
-  <PopupMenu id="paragraph-style-menu" label="Стиль абзаца" items={paragraphStyles} origin={styleOrigin}
-    anchor={styleTrigger} selected={style} onChoose={changeStyle} onDismiss={dismissStyleMenu} />
+{#if openMenu?.type === 'paragraph' && !disabled}
+  <PopupMenu id="paragraph-style-menu" label="Стиль абзаца" items={paragraphStyles} origin={openMenu.origin}
+    anchor={styleTrigger} selected={style} onChoose={changeStyle} onDismiss={dismissMenu} />
+{:else if openMenu?.type === 'font' && !disabled}
+  <PopupMenu id="font-menu" label="Шрифт" items={fontItems} origin={openMenu.origin}
+    anchor={fontTrigger} selected={selectedFont?.value} searchLabel="Поиск шрифта" status={fontStatus}
+    onChoose={changeFont} onDismiss={dismissMenu} />
 {/if}
 
 <div class="writing-page" bind:this={surface}></div>
@@ -166,7 +243,10 @@
     border-color: var(--border-hover);
     background: var(--surface-hover);
   }
+  .editor-tools .font-trigger { min-width: 104px; max-width: 184px; }
+  .font-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .style-caret {
+    flex-shrink: 0;
     width: 7px;
     height: 7px;
     margin-bottom: 3px;
