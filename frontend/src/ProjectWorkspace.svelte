@@ -212,8 +212,11 @@
       <header class="book-header">
         <h1>
           {#if titleEdit}
-            <input class="book-title-input" type="text" aria-label="Название книги" autocomplete="off"
-              enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
+            <span class="book-title-field">
+              <span class="book-title-measure" aria-hidden="true">{titleEdit.draft}</span>
+              <input class="book-title-input" type="text" aria-label="Название книги" autocomplete="off"
+                enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
+            </span>
           {:else}
             <button class="book-title-button" type="button" bind:this={titleButton} title="Изменить название книги"
               aria-label={`Изменить название книги «${activeBook.title}»`} onclick={() => startTitleEdit(activeBook)} disabled={leaving}>
@@ -345,7 +348,7 @@
     border-bottom: 1px solid var(--border);
   }
   .book-header h1 { flex: 1 1 200px; min-width: 0; font-size: 1.3rem; line-height: 1.25; letter-spacing: -.025em; }
-  .book-title-button, .book-title-input { min-height: 36px; letter-spacing: inherit; }
+  .book-title-button, .book-title-measure, .book-title-input { min-height: 36px; letter-spacing: inherit; }
   .book-title-button {
     max-width: 100%;
     padding: 4px 0;
@@ -355,8 +358,11 @@
     text-align: left;
     overflow-wrap: anywhere;
   }
-  .book-title-button:hover:enabled { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; }
-  .book-title-input { padding: 4px 8px; border-color: var(--border-hover); }
+  .book-title-button:hover:enabled { color: var(--accent); }
+  .book-title-field { position: relative; display: inline-block; min-width: min(4ch, 100%); max-width: 100%; }
+  .book-title-measure, .book-title-input { padding: 4px 8px; border: 1px solid transparent; }
+  .book-title-measure { display: block; padding-right: 10px; overflow: hidden; white-space: pre; visibility: hidden; }
+  .book-title-input { position: absolute; inset: 0; height: 100%; border-color: var(--border-hover); }
   .book-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .book-actions button { min-height: 34px; padding: 6px 10px; font-size: .8rem; }
   .save-status { min-width: 92px; color: var(--muted); font-size: .77rem; }
