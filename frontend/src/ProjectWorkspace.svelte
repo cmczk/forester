@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { flushSync, onMount, tick, untrack } from 'svelte';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import type { Book } from '../bindings/changeme/internal/project';
@@ -26,10 +26,12 @@
   let quitAfterDiscard = false;
 
   let panel = $state<HTMLDivElement>();
-  let titleDialog: HTMLDialogElement;
+  let addBookDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
-  let bookTitle = $state('');
-  let renaming = $state(false);
+  let newBookTitle = $state('');
+  let titleEdit = $state<{ book: Book; draft: string }>();
+  let titleInput = $state<HTMLInputElement>();
+  let titleButton = $state<HTMLButtonElement>();
 
   onMount(() => {
     const unsubscribe = Events.On('forester:close-requested', () => void leave(true));
@@ -80,6 +82,7 @@
 
   function selectBook(id: string) {
     if (activeID === id) return;
+    commitTitleEdit();
     activeID = id;
     if (panel) panel.scrollTop = 0;
   }
@@ -98,33 +101,56 @@
     document.getElementById(`book-tab-${books[target].id}`)?.focus();
   }
 
-  function showTitleDialog(rename: boolean) {
-    renaming = rename;
-    bookTitle = rename ? activeBook?.title ?? '' : '';
-    titleDialog.showModal();
+  function startTitleEdit(book: Book) {
+    flushSync(() => { titleEdit = { book, draft: book.title }; });
+    titleInput?.focus({ preventScroll: true });
+    titleInput?.select();
   }
 
-  function submitBookTitle(event: SubmitEvent) {
-    event.preventDefault();
-    const title = bookTitle.trim();
-    if (!title) return;
-    if (renaming && activeBook) {
-      if (activeBook.title !== title) {
-        activeBook.title = title;
-        recordEdit();
-      }
-    } else {
-      const bytes = crypto.getRandomValues(new Uint8Array(16));
-      const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-      books.push({ id, title, html: '' });
-      selectBook(id);
+  function commitTitleEdit() {
+    if (!titleEdit) return;
+    const { book, draft } = titleEdit;
+    titleEdit = undefined;
+    const title = draft.trim();
+    if (title && title !== book.title) {
+      book.title = title;
       recordEdit();
     }
-    titleDialog.close();
+  }
+
+  function commitOnOutsidePointer(event: PointerEvent) {
+    if (titleEdit && event.target !== titleInput) commitTitleEdit();
+  }
+
+  async function handleTitleKey(event: KeyboardEvent) {
+    if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+    event.preventDefault();
+    if (event.key === 'Enter') commitTitleEdit();
+    else titleEdit = undefined;
+    await tick();
+    titleButton?.focus({ preventScroll: true });
+  }
+
+  function showAddBook() {
+    newBookTitle = '';
+    addBookDialog.showModal();
+  }
+
+  function addBook(event: SubmitEvent) {
+    event.preventDefault();
+    const title = newBookTitle.trim();
+    if (!title) return;
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    books.push({ id, title, html: '' });
+    selectBook(id);
+    recordEdit();
+    addBookDialog.close();
   }
 
   async function leave(quit: boolean) {
     if (leaving || discardDialog.open) return;
+    commitTitleEdit();
     leaving = true;
     try {
       if (await save()) {
@@ -147,12 +173,15 @@
   function useSaveShortcut(event: KeyboardEvent) {
     if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS') {
       event.preventDefault();
-      if (!leaving && !discardDialog.open) void save();
+      if (!leaving && !discardDialog.open) {
+        commitTitleEdit();
+        void save();
+      }
     }
   }
 </script>
 
-<svelte:window onkeydown={useSaveShortcut} />
+<svelte:window onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer} />
 
 <div class="workspace">
   <aside class="sidebar" aria-label="Проект">
@@ -172,7 +201,7 @@
           </button>
         {/each}
       </div>
-      <button class="new-book" type="button" onclick={() => showTitleDialog(false)} disabled={leaving}>
+      <button class="new-book" type="button" onclick={showAddBook} disabled={leaving}>
         <span aria-hidden="true">+</span> Добавить книгу
       </button>
     </details>
@@ -181,9 +210,18 @@
   {#if activeBook}
     <main class="writing-area">
       <header class="book-header">
-        <h1 title={activeBook.title}>{activeBook.title}</h1>
+        <h1>
+          {#if titleEdit}
+            <input class="book-title-input" type="text" aria-label="Название книги" autocomplete="off"
+              enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
+          {:else}
+            <button class="book-title-button" type="button" bind:this={titleButton} title="Изменить название книги"
+              aria-label={`Изменить название книги «${activeBook.title}»`} onclick={() => startTitleEdit(activeBook)} disabled={leaving}>
+              {activeBook.title}
+            </button>
+          {/if}
+        </h1>
         <div class="book-actions">
-          <button class="secondary" type="button" onclick={() => showTitleDialog(true)} disabled={leaving}>Переименовать</button>
           <button class="primary" type="button" onclick={save} disabled={!dirty || saving || leaving}>Сохранить</button>
           <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
         </div>
@@ -200,14 +238,14 @@
   {/if}
 </div>
 
-<dialog bind:this={titleDialog} aria-labelledby="book-dialog-title">
-  <form onsubmit={submitBookTitle}>
-    <h2 id="book-dialog-title">{renaming ? 'Переименовать книгу' : 'Добавить книгу'}</h2>
+<dialog bind:this={addBookDialog} aria-labelledby="book-dialog-title">
+  <form onsubmit={addBook}>
+    <h2 id="book-dialog-title">Добавить книгу</h2>
     <label for="book-title">Название книги</label>
-    <input id="book-title" type="text" bind:value={bookTitle} autocomplete="off" required />
+    <input id="book-title" type="text" bind:value={newBookTitle} autocomplete="off" required />
     <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => titleDialog.close()}>Отмена</button>
-      <button class="primary" type="submit" disabled={!bookTitle.trim()}>{renaming ? 'Переименовать' : 'Добавить'}</button>
+      <button class="secondary" type="button" onclick={() => addBookDialog.close()}>Отмена</button>
+      <button class="primary" type="submit" disabled={!newBookTitle.trim()}>Добавить</button>
     </div>
   </form>
 </dialog>
@@ -306,7 +344,19 @@
     padding: 14px clamp(16px, 3vw, 36px);
     border-bottom: 1px solid var(--border);
   }
-  .book-header h1 { font-size: 1.3rem; letter-spacing: -.025em; overflow-wrap: anywhere; }
+  .book-header h1 { flex: 1 1 200px; min-width: 0; font-size: 1.3rem; line-height: 1.25; letter-spacing: -.025em; }
+  .book-title-button, .book-title-input { min-height: 36px; letter-spacing: inherit; }
+  .book-title-button {
+    max-width: 100%;
+    padding: 4px 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .book-title-button:hover:enabled { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; }
+  .book-title-input { padding: 4px 8px; border-color: var(--border-hover); }
   .book-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .book-actions button { min-height: 34px; padding: 6px 10px; font-size: .8rem; }
   .save-status { min-width: 92px; color: var(--muted); font-size: .77rem; }
