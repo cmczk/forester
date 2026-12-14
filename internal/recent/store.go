@@ -1,4 +1,4 @@
-package main
+package recent
 
 import (
 	"encoding/json"
@@ -7,42 +7,48 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"changeme/internal/project"
 )
 
 const recentProjectLimit = 20
 
-type recentProjects struct {
+type Store struct {
 	path string
 	mu   sync.Mutex
 }
 
-func (r *recentProjects) list() ([]Project, error) {
+func NewStore(path string) *Store {
+	return &Store{path: path}
+}
+
+func (r *Store) List() ([]project.Project, error) {
 	data, err := os.ReadFile(r.path)
 	if errors.Is(err, os.ErrNotExist) {
-		return []Project{}, nil
+		return []project.Project{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var projects []Project
+	var projects []project.Project
 	if err := json.Unmarshal(data, &projects); err != nil {
 		return nil, err
 	}
 	return projects, nil
 }
 
-func (r *recentProjects) remember(project Project) error {
+func (r *Store) Remember(item project.Project) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	projects, err := r.list()
+	projects, err := r.List()
 	if err != nil {
 		return err
 	}
-	projects = slices.DeleteFunc(projects, func(recent Project) bool {
-		return recent.Path == project.Path
+	projects = slices.DeleteFunc(projects, func(recent project.Project) bool {
+		return recent.Path == item.Path
 	})
-	projects = append([]Project{project}, projects...)
+	projects = append([]project.Project{item}, projects...)
 	if len(projects) > recentProjectLimit {
 		projects = projects[:recentProjectLimit]
 	}

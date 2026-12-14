@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"archive/zip"
@@ -30,7 +30,7 @@ type projectManifest struct {
 	Title         string `json:"title"`
 }
 
-func createProject(title, directory string) (Project, error) {
+func Create(title, directory string) (Project, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return Project{}, errors.New("введите название проекта")
@@ -98,7 +98,7 @@ func writeProjectArchive(out io.Writer, title string) error {
 	return errors.Join(writeErr, archive.Close())
 }
 
-func openProject(path string) (Project, error) {
+func Open(path string) (Project, error) {
 	if !strings.EqualFold(filepath.Ext(path), projectExtension) {
 		return Project{}, errors.New("выберите файл Forester с расширением .fst")
 	}

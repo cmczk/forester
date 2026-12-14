@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { ProjectService, type OpenedProject, type Project } from '../bindings/changeme';
+  import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
+  import type { Project } from '../bindings/changeme/internal/project';
 
   let defaultDirectory = $state('');
   let recent = $state<Project[]>([]);

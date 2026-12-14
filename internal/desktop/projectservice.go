@@ -1,30 +1,37 @@
-package main
+package desktop
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
 
+	"changeme/internal/project"
+	"changeme/internal/recent"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type ProjectService struct {
 	defaultDirectory string
-	recent           recentProjects
+	recent           *recent.Store
 	window           application.Window
 }
 
 type OpenedProject struct {
-	Project Project `json:"project"`
-	Warning string  `json:"warning"`
+	Project project.Project `json:"project"`
+	Warning string          `json:"warning"`
+}
+
+func newProjectService(defaultDirectory, recentPath string) *ProjectService {
+	return &ProjectService{defaultDirectory: defaultDirectory, recent: recent.NewStore(recentPath)}
 }
 
 func (s *ProjectService) DefaultDirectory() string {
 	return s.defaultDirectory
 }
 
-func (s *ProjectService) RecentProjects() ([]Project, error) {
-	projects, err := s.recent.list()
+func (s *ProjectService) RecentProjects() ([]project.Project, error) {
+	projects, err := s.recent.List()
 	if err != nil {
 		return nil, fmt.Errorf("не удалось загрузить список недавних проектов: %w", err)
 	}
@@ -54,24 +61,24 @@ func (s *ProjectService) SelectProject() (string, error) {
 }
 
 func (s *ProjectService) Create(title, directory string) (OpenedProject, error) {
-	project, err := createProject(title, directory)
+	item, err := project.Create(title, directory)
 	if err != nil {
 		return OpenedProject{}, err
 	}
-	return s.remember(project), nil
+	return s.remember(item), nil
 }
 
 func (s *ProjectService) Open(path string) (OpenedProject, error) {
-	project, err := openProject(path)
+	item, err := project.Open(path)
 	if err != nil {
 		return OpenedProject{}, err
 	}
-	return s.remember(project), nil
+	return s.remember(item), nil
 }
 
-func (s *ProjectService) remember(project Project) OpenedProject {
-	result := OpenedProject{Project: project}
-	if err := s.recent.remember(project); err != nil {
+func (s *ProjectService) remember(item project.Project) OpenedProject {
+	result := OpenedProject{Project: item}
+	if err := s.recent.Remember(item); err != nil {
 		result.Warning = fmt.Sprintf("не удалось сохранить список недавних проектов: %v", err)
 	}
 	return result

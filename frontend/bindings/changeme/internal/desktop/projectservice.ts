@@ -7,28 +7,32 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as project$0 from "../project/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 export function Create(title: string, directory: string): $CancellablePromise<$models.OpenedProject> {
-    return $Call.ByID(1461490988, title, directory);
+    return $Call.ByID(3521617614, title, directory);
 }
 
 export function DefaultDirectory(): $CancellablePromise<string> {
-    return $Call.ByID(407889832);
+    return $Call.ByID(3413268894);
 }
 
 export function Open(path: string): $CancellablePromise<$models.OpenedProject> {
-    return $Call.ByID(2816724752, path);
+    return $Call.ByID(1642196898, path);
 }
 
-export function RecentProjects(): $CancellablePromise<$models.Project[] | null> {
-    return $Call.ByID(557920169);
+export function RecentProjects(): $CancellablePromise<project$0.Project[] | null> {
+    return $Call.ByID(3481682891);
 }
 
 export function SelectDirectory(directory: string): $CancellablePromise<string> {
-    return $Call.ByID(1192844387, directory);
+    return $Call.ByID(840392001, directory);
 }
 
 export function SelectProject(): $CancellablePromise<string> {
-    return $Call.ByID(1702153605);
+    return $Call.ByID(836046915);
 }
