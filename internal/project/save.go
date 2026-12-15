@@ -94,7 +94,7 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 }
 
 func (source *editableProjectArchive) replace(write func(io.Writer) error) error {
-	staged, err := source.stage(write)
+	staged, err := source.stage(filepath.Dir(source.path), write)
 	if err != nil {
 		return err
 	}
@@ -102,8 +102,8 @@ func (source *editableProjectArchive) replace(write func(io.Writer) error) error
 	return os.Rename(staged, source.path)
 }
 
-func (source *editableProjectArchive) stage(write func(io.Writer) error) (_ string, err error) {
-	temp, err := os.CreateTemp(filepath.Dir(source.path), ".forester-*.fst")
+func (source *editableProjectArchive) stage(directory string, write func(io.Writer) error) (_ string, err error) {
+	temp, err := os.CreateTemp(directory, ".forester-*.fst")
 	if err != nil {
 		return "", err
 	}

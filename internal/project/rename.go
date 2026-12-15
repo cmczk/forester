@@ -31,19 +31,28 @@ func Rename(path, title string) (Project, error) {
 	if source.manifest.Title == title && source.path == destination {
 		return project, nil
 	}
+	if err := source.renameTo(destination, func(out io.Writer) error {
+		return source.writeWithTitle(out, title)
+	}); err != nil {
+		return Project{}, err
+	}
+	return project, nil
+}
+
+func (source *editableProjectArchive) writeWithTitle(out io.Writer, title string) error {
 	data, err := readArchiveEntry(source.entries, manifestName, maxManifestSize)
 	if err != nil {
-		return Project{}, err
+		return err
 	}
 	var manifest map[string]json.RawMessage
 	if err := json.Unmarshal(data, &manifest); err != nil {
-		return Project{}, err
+		return err
 	}
 	manifest["title"], _ = json.Marshal(title)
 	manifest["revision"], _ = json.Marshal(rand.Text())
 	updated, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
-		return Project{}, err
+		return err
 	}
 	var retained []*zip.File
 	for _, entry := range source.archive.File {
@@ -51,12 +60,7 @@ func Rename(path, title string) (Project, error) {
 			retained = append(retained, entry)
 		}
 	}
-	if err := source.renameTo(destination, func(out io.Writer) error {
-		return writeArchiveContents(out, updated, nil, retained)
-	}); err != nil {
-		return Project{}, err
-	}
-	return project, nil
+	return writeArchiveContents(out, updated, nil, retained)
 }
 
 func (source *editableProjectArchive) renameTo(destination string, write func(io.Writer) error) error {
@@ -67,7 +71,7 @@ func (source *editableProjectArchive) renameTo(destination string, write func(io
 	if err != nil {
 		return err
 	}
-	staged, err := source.stage(write)
+	staged, err := source.stage(filepath.Dir(destination), write)
 	if err != nil {
 		return err
 	}
@@ -82,7 +86,7 @@ func (source *editableProjectArchive) renameTo(destination string, write func(io
 		}
 		return os.Rename(staged, destination)
 	}
-	published, err := publishRenamedArchive(staged, destination)
+	published, err := publishProjectArchive(staged, destination)
 	if errors.Is(err, os.ErrExist) {
 		return fmt.Errorf("файл %q уже существует в этой папке", filepath.Base(destination))
 	}
@@ -132,7 +136,7 @@ func (source *editableProjectArchive) caseOnlyDestination(destination string) (b
 	return false, fmt.Errorf("файл %q уже существует в этой папке", newName)
 }
 
-func publishRenamedArchive(staged, destination string) (os.FileInfo, error) {
+func publishProjectArchive(staged, destination string) (os.FileInfo, error) {
 	archive, err := os.Open(staged)
 	if err != nil {
 		return nil, err

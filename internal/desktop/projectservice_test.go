@@ -124,6 +124,44 @@ func TestRenameRejectsExistingArchive(t *testing.T) {
 	}
 }
 
+func TestDuplicateProjectAddsRecentAndCopiesSettings(t *testing.T) {
+	directory := t.TempDir()
+	service := newProjectService(directory, filepath.Join(directory, "recent.json"))
+	original, err := service.Create("Мир", directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.CloseProject(false)
+	if err := service.SetEditorZoom(original.Project.Path, 125); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetSidebarWidth(original.Project.Path, 350); err != nil {
+		t.Fatal(err)
+	}
+	if warning, err := service.Duplicate(original.Project.Path); err != nil || warning != "" {
+		t.Fatalf("duplicate returned warning %q and error %v", warning, err)
+	}
+	if service.projectOpen.Load() {
+		t.Fatal("duplicating a project opened it")
+	}
+	duplicated := project.Project{Title: "Мир (копия)", Path: filepath.Join(directory, "Мир (копия).fst")}
+	want := []RecentProject{recentProjectFromDisk(t, duplicated), recentProjectFromDisk(t, original.Project)}
+	if recent, err := service.RecentProjects(); err != nil || !reflect.DeepEqual(recent, want) {
+		t.Fatalf("recent projects = %+v, %v, want %+v", recent, err, want)
+	}
+	opened, err := service.Open(duplicated.Path)
+	if err != nil || opened.EditorZoom != 125 || opened.SidebarWidth != 350 {
+		t.Fatalf("duplicate settings: %+v, %v", opened, err)
+	}
+	if err := service.SetEditorZoom(duplicated.Path, 150); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := service.Open(original.Project.Path)
+	if err != nil || reopened.EditorZoom != 125 || reopened.Revision != original.Revision {
+		t.Fatalf("original project changed: %+v, %v", reopened, err)
+	}
+}
+
 func TestRemoveFromRecentPreservesArchive(t *testing.T) {
 	directory := t.TempDir()
 	recentPath := filepath.Join(directory, "recent.json")

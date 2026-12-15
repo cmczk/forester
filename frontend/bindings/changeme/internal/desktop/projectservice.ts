@@ -33,6 +33,10 @@ export function Delete(path: string): $CancellablePromise<string> {
     return $Call.ByID(1486049061, path);
 }
 
+export function Duplicate(path: string): $CancellablePromise<string> {
+    return $Call.ByID(1139754011, path);
+}
+
 export function Open(path: string): $CancellablePromise<$models.OpenedProject> {
     return $Call.ByID(1642196898, path);
 }

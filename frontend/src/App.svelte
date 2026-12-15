@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import Copy from '@lucide/svelte/icons/copy';
   import FileInput from '@lucide/svelte/icons/file-input';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import ListMinus from '@lucide/svelte/icons/list-minus';
@@ -17,6 +18,7 @@
     { value: 'open', label: 'Открыть проект', icon: FileInput },
     { value: 'reveal', label: 'Показать в папке', icon: FolderOpen },
     { value: 'rename', label: 'Переименовать проект…', icon: Pencil },
+    { value: 'duplicate', label: 'Дублировать', icon: Copy },
     { value: 'remove-from-recent', label: 'Убрать из списка', icon: ListMinus, separatorBefore: true },
     { value: 'delete', label: 'Удалить проект…', icon: Trash, destructive: true },
   ] as const;
@@ -208,6 +210,20 @@
         await tick();
         dialog.showModal();
         titleInput.select();
+        break;
+      case 'duplicate':
+        busy = true;
+        projectError = '';
+        try {
+          projectError = await ProjectService.Duplicate(project.path);
+          await loadRecent();
+          await tick();
+          heading?.focus();
+        } catch (error) {
+          projectError = errorMessage(error);
+        } finally {
+          busy = false;
+        }
         break;
       case 'remove-from-recent':
         busy = true;

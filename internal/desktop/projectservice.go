@@ -265,6 +265,28 @@ func (s *ProjectService) Reveal(path string) error {
 	return nil
 }
 
+func (s *ProjectService) Duplicate(path string) (string, error) {
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+
+	copy, err := project.Duplicate(path)
+	if err != nil {
+		return "", fmt.Errorf("не удалось дублировать проект: %w", err)
+	}
+	var warnings []string
+	if err := s.recent.Remember(copy); err != nil {
+		warnings = append(warnings, fmt.Sprintf("Копия сохранена в %q. Не удалось обновить список недавних проектов: %v", copy.Path, err))
+	}
+	preferences, err := s.settings.ReadProject(path)
+	if err == nil {
+		err = s.settings.WriteProject(copy.Path, preferences)
+	}
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("Не удалось скопировать настройки проекта: %v", err))
+	}
+	return strings.Join(warnings, "\n"), nil
+}
+
 func (s *ProjectService) RemoveFromRecent(path string) error {
 	err := s.recent.Update(func(projects []project.Project) ([]project.Project, error) {
 		return slices.DeleteFunc(projects, func(item project.Project) bool { return item.Path == path }), nil
