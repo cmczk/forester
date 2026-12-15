@@ -15,11 +15,11 @@
   import SquarePlus from '@lucide/svelte/icons/square-plus';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
-  import { CollectionKind, TextKind, type Collection, type Text } from '../bindings/changeme/internal/project';
+  import { CollectionKind, TextKind, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
-  import { createTextDrag, moveRelative, type DropPosition, type TextDropTarget, type TextLocation } from './textDrag';
+  import { createItemDrag, moveRelative, type DropPosition, type DropTarget, type ItemLocation, type TextLocation } from './itemDrag';
 
   let { opened, onClose, onDirtyChange }: {
     opened: OpenedProject;
@@ -37,15 +37,17 @@
     { value: CollectionKind.CollectionKindCompilation, label: 'Сборник' },
     { value: CollectionKind.CollectionKindCycle, label: 'Цикл' },
   ];
-  const initialText = project.texts?.find((text) => !text.collectionOnly);
+  const initialOrder = project.rootOrder!;
+  const initialItem = initialOrder[0];
   let texts = $state<Text[]>(project.texts ?? []);
   let collections = $state<Collection[]>(project.collections ?? []);
-  let activeTextID = $state(initialText?.id ?? '');
-  let activeCollectionID = $state(initialText ? '' : project.collections?.[0]?.id ?? '');
+  let rootOrder = $state<RootItem[]>(initialOrder);
+  let activeTextID = $state(initialItem?.collection ? '' : initialItem?.id ?? '');
+  let activeCollectionID = $state(initialItem?.collection ? initialItem.id : '');
   let textsByID = $derived(new Map(texts.map((text) => [text.id, text])));
-  let standaloneTexts = $derived(texts.filter((text) => !text.collectionOnly));
+  let collectionsByID = $derived(new Map(collections.map((collection) => [collection.id, collection])));
   let activeText = $derived(textsByID.get(activeTextID));
-  let activeCollection = $derived(collections.find((collection) => collection.id === activeCollectionID));
+  let activeCollection = $derived(collectionsByID.get(activeCollectionID));
   let activeItem = $derived(activeText ?? activeCollection);
   let itemNoun = $derived(activeText ? 'произведения' : 'коллекции');
   let availableTexts = $derived(texts.filter((text) => !activeCollection?.textIds?.includes(text.id))
@@ -53,7 +55,7 @@
   const expandedCollections = new SvelteSet<string>();
   const expandedTexts = new SvelteSet<string>();
   const textHeadings = new SvelteMap<string, TextHeading[]>();
-  const textDrag = createTextDrag(dropText);
+  const itemDrag = createItemDrag(dropItem);
   let revision = project.revision;
   let edits = $state(0);
   let savedEdits = $state(0);
@@ -107,7 +109,7 @@
     const unsubscribe = Events.On('forester:close-requested', () => void leave(true));
     return () => {
       unsubscribe();
-      textDrag.finish();
+      itemDrag.finish();
       clearTimeout(saveTimer);
       clearTimeout(focusHintTimer);
     };
@@ -269,7 +271,8 @@
     try {
       while (dirty) {
         const savingEdits = edits;
-        revision = await ProjectService.Save(project.project.path, revision, $state.snapshot(texts), $state.snapshot(collections));
+        revision = await ProjectService.Save(project.project.path, revision,
+          $state.snapshot(texts), $state.snapshot(collections), $state.snapshot(rootOrder));
         savedEdits = savingEdits;
       }
       return true;
@@ -333,64 +336,72 @@
     recordEdit();
   }
 
-  function dropText(source: TextLocation, target: TextDropTarget, position: DropPosition) {
+  function dropItem(source: ItemLocation, target: DropTarget, position: DropPosition) {
     if (leaving) return;
-    if (!target.collectionID) {
-      dropTextAtRoot(source, target, position);
+    if (source.kind === 'text' && target.kind === 'collection' && position === 'inside') {
+      dropTextInCollection(source, target.id);
       return;
     }
+    if (source.kind === 'text' && target.kind === 'text' && target.collectionID && position !== 'inside') {
+      dropTextInCollection(source, target.collectionID, { id: target.id, position });
+      return;
+    }
+    dropItemAtRoot(source, target, position);
+  }
 
-    const collection = collections.find((item) => item.id === target.collectionID);
+  function dropTextInCollection(source: TextLocation, collectionID: string, placement?: { id: string; position: 'before' | 'after' }) {
+    const collection = collectionsByID.get(collectionID);
     if (!collection) return;
+    const ids = collection.textIds ?? [];
+    const anchor = placement ? ids.indexOf(placement.id) : -1;
+    if (placement && anchor < 0) return;
     if (source.collectionID === collection.id) {
-      const ids = collection.textIds ?? [];
-      if (target.textID && position !== 'inside' && moveRelative(ids, ids.indexOf(source.textID), ids.indexOf(target.textID), position)) {
-        recordEdit();
-      }
+      if (placement && moveRelative(ids, ids.indexOf(source.id), anchor, placement.position)) recordEdit();
       return;
     }
 
-    const text = textsByID.get(source.textID);
-    if (!text || text.collectionOnly) return;
-    const ids = [...(collection.textIds ?? [])];
+    const text = textsByID.get(source.id);
+    const from = rootItemIndex(source.id);
+    if (!text || source.collectionID || from < 0) return;
     if (!ids.includes(text.id)) ids.push(text.id);
-    if (target.textID && position !== 'inside') {
-      moveRelative(ids, ids.indexOf(text.id), ids.indexOf(target.textID), position);
-    }
+    if (placement) moveRelative(ids, ids.indexOf(text.id), anchor, placement.position);
     collection.textIds = ids;
     text.collectionOnly = true;
+    rootOrder.splice(from, 1);
     expandedCollections.add(collection.id);
     if (expandedTexts.delete(text.id)) expandedTexts.add(textRowID(text.id, collection.id));
     if (activeTextID === text.id && !activeCollectionID) selectText(text.id, collection.id);
     recordEdit();
   }
 
-  function dropTextAtRoot(source: TextLocation, target: TextDropTarget, position: DropPosition) {
-    const text = textsByID.get(source.textID);
-    const collection = collections.find((item) => item.id === source.collectionID);
-    if (!text || (source.collectionID && !collection?.textIds?.includes(text.id))) return;
+  function rootItemIndex(id: string, collection = false) {
+    return rootOrder.findIndex((item) => item.id === id && !!item.collection === collection);
+  }
 
-    const reordered = [...standaloneTexts];
-    const anchor = reordered.findIndex((item) => item.id === target.textID);
+  function dropItemAtRoot(source: ItemLocation, target: DropTarget, position: DropPosition) {
+    const anchor = target.kind === 'root' ? -1 : rootItemIndex(target.id, target.kind === 'collection');
     if (position !== 'inside' && anchor < 0) return;
-    const promoted = !!collection && text.collectionOnly;
-    if (promoted) reordered.push(text);
-    const from = reordered.findIndex((item) => item.id === text.id);
-    const moved = position !== 'inside' && moveRelative(reordered, from, anchor, position);
-    if (!collection && !moved) return;
 
-    if (collection) {
-      text.collectionOnly = false;
+    const sourceCollectionID = source.kind === 'text' ? source.collectionID : '';
+    if (sourceCollectionID) {
+      const collection = collectionsByID.get(sourceCollectionID);
+      const text = textsByID.get(source.id);
+      if (!text || !collection?.textIds?.includes(text.id)) return;
+      showTextAtRoot(text);
       if (expandedTexts.has(textRowID(text.id, collection.id))) expandedTexts.add(text.id);
       unlinkText(collection, text.id);
       textsExpanded = true;
       if (activeTextID === text.id && activeCollectionID === collection.id) selectText(text.id);
     }
-    if (promoted || moved) {
-      let index = 0;
-      texts = texts.map((item) => item.collectionOnly ? item : reordered[index++]);
-    }
-    recordEdit();
+    const from = rootItemIndex(source.id, source.kind === 'collection');
+    const moved = position !== 'inside' && moveRelative(rootOrder, from, anchor, position);
+    if (moved || sourceCollectionID) recordEdit();
+  }
+
+  function showTextAtRoot(text: Text) {
+    if (!text.collectionOnly) return;
+    text.collectionOnly = false;
+    rootOrder.push({ id: text.id });
   }
 
   function unlinkText(collection: Collection, id: string) {
@@ -402,7 +413,7 @@
     unlinkText(collection, id);
     const text = textsByID.get(id);
     if (text?.collectionOnly && !collections.some((item) => item.textIds?.includes(id))) {
-      text.collectionOnly = false;
+      showTextAtRoot(text);
     }
     recordEdit();
   }
@@ -493,7 +504,10 @@
     const collection = newTextCollection;
     texts.push({ id, title, kind, html: '', collectionOnly: !!collection });
     if (collection) linkText(collection, id);
-    else recordEdit();
+    else {
+      rootOrder.push({ id });
+      recordEdit();
+    }
     textsExpanded = true;
     selectText(id, collection?.id);
     addTextDialog.close();
@@ -514,6 +528,7 @@
     if (!title || !kind) return;
     const id = newItemID();
     collections.push({ id, title, kind, textIds: [] });
+    rootOrder.push({ id, collection: true });
     textsExpanded = true;
     selectCollection(id);
     expandedCollections.add(id);
@@ -569,16 +584,17 @@
 {#snippet textRow(text: Text, collectionID: string)}
   {@const rowID = textRowID(text.id, collectionID)}
   {@const expanded = expandedTexts.has(rowID)}
+  {@const location = { kind: 'text' as const, id: text.id, collectionID }}
   <li>
     <button type="button" class="item-button" aria-controls={`text-outline-${rowID}`}
       aria-expanded={expanded} aria-current={text.id === activeTextID && collectionID === activeCollectionID ? 'true' : undefined}
       data-text-id={text.id} data-collection-id={collectionID} title={text.title} disabled={leaving}
-      draggable={!leaving} ondragstart={(event) => textDrag.start(event, { textID: text.id, collectionID })} ondragend={textDrag.finish}
-      {...textDrag.target({ textID: text.id, collectionID }, leaving)}
+      draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
+      {...itemDrag.target(location, leaving)}
       onclick={() => toggleText(text.id, collectionID)} onkeydown={navigateItems}>
       <FileText size={16} aria-hidden="true" />
       <span class="item-name">{text.title}</span>
-      <GripVertical class="text-grip" size={14} aria-hidden="true" />
+      <GripVertical class="item-grip" size={14} aria-hidden="true" />
       <ChevronRight class="item-caret" size={14} aria-hidden="true" />
     </button>
     <ul class="item-children" id={`text-outline-${rowID}`} hidden={!expanded}>
@@ -592,6 +608,31 @@
           </li>
         {:else}
           <li class="empty-outline">В произведении пока нет заголовков</li>
+        {/each}
+      {/if}
+    </ul>
+  </li>
+{/snippet}
+
+{#snippet collectionRow(collection: Collection)}
+  {@const expanded = expandedCollections.has(collection.id)}
+  {@const location = { kind: 'collection' as const, id: collection.id }}
+  <li>
+    <button type="button" class="item-button" aria-controls={`collection-members-${collection.id}`}
+      aria-expanded={expanded} aria-current={!activeText && collection.id === activeCollectionID ? 'true' : undefined}
+      data-collection-id={collection.id} title={collection.title} disabled={leaving}
+      draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
+      {...itemDrag.target(location, leaving)}
+      onclick={() => toggleCollection(collection.id)} onkeydown={navigateItems}>
+      <LibraryBig size={16} aria-hidden="true" />
+      <span class="item-name">{collection.title}</span>
+      <GripVertical class="item-grip" size={14} aria-hidden="true" />
+      <ChevronRight class="item-caret" size={14} aria-hidden="true" />
+    </button>
+    <ul class="item-children" id={`collection-members-${collection.id}`} hidden={!expanded}>
+      {#if expanded}
+        {#each collectionMembers(collection) as text (text.id)}
+          {@render textRow(text, collection.id)}
         {/each}
       {/if}
     </ul>
@@ -614,7 +655,7 @@
       <div class="texts-header">
         <button class="texts-toggle" id="texts-heading" type="button" aria-expanded={textsExpanded}
           aria-controls="texts-list" title="Перетащите сюда произведение, чтобы вынести его из коллекции"
-          {...textDrag.target({ collectionID: '' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
+          {...itemDrag.target({ kind: 'root' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
           {#if textsExpanded}
             <SquareMinus size={14} aria-hidden="true" />
           {:else}
@@ -635,29 +676,14 @@
       </div>
       <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
         <ul class="item-list">
-          {#each standaloneTexts as text (text.id)}
-            {@render textRow(text, '')}
-          {/each}
-          {#each collections as collection (collection.id)}
-            {@const expanded = expandedCollections.has(collection.id)}
-            <li>
-              <button type="button" class="item-button" aria-controls={`collection-members-${collection.id}`}
-                aria-expanded={expanded} aria-current={!activeText && collection.id === activeCollectionID ? 'true' : undefined}
-                data-collection-id={collection.id} title={collection.title} disabled={leaving}
-                {...textDrag.target({ collectionID: collection.id }, leaving)}
-                onclick={() => toggleCollection(collection.id)} onkeydown={navigateItems}>
-                <LibraryBig size={16} aria-hidden="true" />
-                <span class="item-name">{collection.title}</span>
-                <ChevronRight class="item-caret" size={14} aria-hidden="true" />
-              </button>
-              <ul class="item-children" id={`collection-members-${collection.id}`} hidden={!expanded}>
-                {#if expanded}
-                  {#each collectionMembers(collection) as text (text.id)}
-                    {@render textRow(text, collection.id)}
-                  {/each}
-                {/if}
-              </ul>
-            </li>
+          {#each rootOrder as item (`${item.collection ? 'collection' : 'text'}-${item.id}`)}
+            {#if item.collection}
+              {@const collection = collectionsByID.get(item.id)}
+              {#if collection}{@render collectionRow(collection)}{/if}
+            {:else}
+              {@const text = textsByID.get(item.id)}
+              {#if text}{@render textRow(text, '')}{/if}
+            {/if}
           {/each}
         </ul>
       </nav>
@@ -732,7 +758,7 @@
       {:else if activeCollection}
         {@const collection = activeCollection}
         {#key collection.id}
-          <CollectionView collectionID={collection.id} {textDrag} texts={collectionMembers(collection)} available={availableTexts} disabled={leaving}
+          <CollectionView collectionID={collection.id} {itemDrag} texts={collectionMembers(collection)} available={availableTexts} disabled={leaving}
             onCreate={() => showAddText(collection)} onLink={(id) => linkText(collection, id)}
             onOpen={(id) => selectText(id, collection.id)} onMove={(id, offset) => moveText(collection, id, offset)}
             onRemove={(id) => removeTextLink(collection, id)} />
@@ -913,10 +939,10 @@
     background: var(--surface-hover);
   }
   .item-button[draggable='true'] { cursor: grab; user-select: none; }
-  .item-button :global(.text-grip) { color: var(--muted); }
-  .item-button[data-text-drop='before'] { box-shadow: inset 0 2px var(--accent); }
-  .item-button[data-text-drop='after'] { box-shadow: inset 0 -2px var(--accent); }
-  :is(.item-button, .texts-toggle)[data-text-drop='inside'] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface-hover); }
+  .item-button :global(.item-grip) { color: var(--muted); }
+  .item-button[data-item-drop='before'] { box-shadow: inset 0 2px var(--accent); }
+  .item-button[data-item-drop='after'] { box-shadow: inset 0 -2px var(--accent); }
+  :is(.item-button, .texts-toggle)[data-item-drop='inside'] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface-hover); }
   :is(.item-button, .heading-button):hover:enabled { color: var(--accent); background: var(--surface-hover); }
   .item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item-button :global(svg) { flex-shrink: 0; }

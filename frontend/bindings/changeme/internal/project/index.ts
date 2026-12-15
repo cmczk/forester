@@ -9,5 +9,6 @@ export {
 export type {
     Collection,
     Project,
+    RootItem,
     Text
 } from "./models.js";

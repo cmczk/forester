@@ -18,7 +18,7 @@ func TestRenamePreservesUnknownData(t *testing.T) {
 	}
 	writer := zip.NewWriter(archive)
 	for name, data := range map[string]string{
-		manifestName: `{"title":"Новое название","revision":"original","texts":[],"custom":9007199254740993}`,
+		manifestName: `{"title":"Новое название","revision":"original","texts":[],"rootOrder":[],"custom":9007199254740993}`,
 		"world.json": `{"locations":["Форпост"]}`,
 	} {
 		entry, err := writer.Create(name)

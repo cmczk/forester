@@ -38,6 +38,7 @@ type OpenedProject struct {
 	Project      project.Project      `json:"project"`
 	Texts        []project.Text       `json:"texts"`
 	Collections  []project.Collection `json:"collections"`
+	RootOrder    []project.RootItem   `json:"rootOrder"`
 	Revision     string               `json:"revision"`
 	EditorZoom   int                  `json:"editorZoom"`
 	SidebarWidth int                  `json:"sidebarWidth"`
@@ -234,10 +235,10 @@ func (s *ProjectService) updateProjectSettings(path string, update func(*setting
 	return s.settings.WriteProject(path, preferences)
 }
 
-func (s *ProjectService) Save(path, revision string, texts []project.Text, collections []project.Collection) (string, error) {
+func (s *ProjectService) Save(path, revision string, texts []project.Text, collections []project.Collection, rootOrder []project.RootItem) (string, error) {
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
-	updated, err := project.Save(path, revision, texts, collections)
+	updated, err := project.Save(path, revision, texts, collections, rootOrder)
 	if err != nil {
 		return "", fmt.Errorf("не удалось сохранить проект: %w", err)
 	}
@@ -371,7 +372,7 @@ func (s *ProjectService) canQuit() bool {
 func (s *ProjectService) remember(document project.Document, isNew bool) OpenedProject {
 	s.projectOpen.Store(true)
 	opened := OpenedProject{
-		Project: document.Project, Texts: document.Texts, Collections: document.Collections,
+		Project: document.Project, Texts: document.Texts, Collections: document.Collections, RootOrder: document.RootOrder,
 		Revision: document.Revision, EditorZoom: defaultEditorZoom, SidebarWidth: defaultSidebarWidth,
 	}
 	var warnings []string

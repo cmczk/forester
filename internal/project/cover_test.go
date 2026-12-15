@@ -23,7 +23,7 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 	}
 	writer := zip.NewWriter(archive)
 	for name, content := range map[string]string{
-		manifestName: `{"title":"Мир","revision":"original","texts":[]}`,
+		manifestName: `{"title":"Мир","revision":"original","texts":[],"rootOrder":[]}`,
 		sharedName:   sharedData,
 	} {
 		entry, err := writer.Create(name)
@@ -68,7 +68,7 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 		t.Fatalf("adding a cover: %v", err)
 	}
 	texts := []Text{{ID: "text1", Title: "История", Kind: TextKindNovella, HTML: "<p>Продолжение истории</p>"}}
-	if _, err := Save(path, opened.Revision, texts, nil); err != nil {
+	if _, err := Save(path, opened.Revision, texts, nil, []RootItem{{ID: "text1"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := CoverPreview(path); got != first || err != nil {

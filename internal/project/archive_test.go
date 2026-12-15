@@ -18,7 +18,7 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 	const shared = "world/locations.json"
 	const locations = `[{"name":"Застава"}]`
 	for name, data := range map[string]string{
-		manifestName: `{"title":"Трилогия","revision":"original","texts":[]}`,
+		manifestName: `{"title":"Трилогия","revision":"original","texts":[],"rootOrder":[]}`,
 		shared:       locations,
 	} {
 		entry, err := writer.Create(name)
@@ -54,7 +54,8 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 		{ID: "stories", Title: "Мир", Kind: CollectionKindCompilation, TextIDs: []string{"road", "outpost"}},
 		{ID: "cycle", Title: "Застава", Kind: CollectionKindCycle, TextIDs: []string{"outpost", "return"}},
 	}
-	revision, err := Save(path, old.Revision, texts, collections)
+	order := []RootItem{{ID: "outpost"}, {ID: "road"}, {ID: "stories", Collection: true}, {ID: "cycle", Collection: true}}
+	revision, err := Save(path, old.Revision, texts, collections, order)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +82,44 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 	}
 }
 
+func TestSaveAndOpenMixedRootOrder(t *testing.T) {
+	document, err := Create("Мир", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := document.Project.Path
+	texts := []Text{
+		{ID: "road", Title: "Дорога", Kind: TextKindShortStory},
+		{ID: "hidden", Title: "Глава", Kind: TextKindNovella, CollectionOnly: true},
+		{ID: "cycle", Title: "Рассказ", Kind: TextKindShortStory},
+	}
+	collections := []Collection{{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, TextIDs: []string{"hidden"}}}
+	mixed := []RootItem{{ID: "cycle"}, {ID: "cycle", Collection: true}, {ID: "road"}}
+	revision, err := Save(path, document.Revision, texts, collections, mixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, order := range map[string][]RootItem{
+		"absent":    nil,
+		"missing":   mixed[:2],
+		"duplicate": {mixed[0], mixed[1], mixed[0]},
+		"nested":    {mixed[0], mixed[1], {ID: "hidden"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Save(path, revision, texts, collections, order); err == nil {
+				t.Fatal("saved invalid root order")
+			}
+		})
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(reopened.RootOrder, mixed) || reopened.Revision != revision {
+		t.Fatalf("root order = %+v, want %+v", reopened.RootOrder, mixed)
+	}
+}
+
 func TestSaveRejectsInvalidCollectionLinks(t *testing.T) {
 	project, err := Create("Мир", t.TempDir(), false)
 	if err != nil {
@@ -94,7 +133,7 @@ func TestSaveRejectsInvalidCollectionLinks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			collections := []Collection{{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, TextIDs: ids}}
-			if _, err := Save(project.Project.Path, project.Revision, texts, collections); err == nil {
+			if _, err := Save(project.Project.Path, project.Revision, texts, collections, []RootItem{{ID: "cycle", Collection: true}}); err == nil {
 				t.Fatal("saved invalid collection links")
 			}
 		})
@@ -111,11 +150,12 @@ func TestSaveRejectsStaleProjectRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	texts := []Text{{ID: "text1", Title: "Рассказ", Kind: TextKindShortStory, HTML: "<p>Актуальный текст</p>"}}
-	if _, err := Save(project.Project.Path, project.Revision, texts, nil); err != nil {
+	order := []RootItem{{ID: "text1"}}
+	if _, err := Save(project.Project.Path, project.Revision, texts, nil, order); err != nil {
 		t.Fatal(err)
 	}
 	texts[0].HTML = "<p>Устаревший текст</p>"
-	if _, err := Save(project.Project.Path, project.Revision, texts, nil); !errors.Is(err, ErrChanged) {
+	if _, err := Save(project.Project.Path, project.Revision, texts, nil, order); !errors.Is(err, ErrChanged) {
 		t.Fatalf("stale save returned %v", err)
 	}
 	reopened, err := Open(project.Project.Path)

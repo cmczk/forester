@@ -6,11 +6,11 @@
   import X from '@lucide/svelte/icons/x';
   import type { Text } from '../bindings/changeme/internal/project';
   import ChoiceMenu from './ChoiceMenu.svelte';
-  import type { createTextDrag } from './textDrag';
+  import type { createItemDrag } from './itemDrag';
 
-  let { collectionID, textDrag, texts, available, disabled, onCreate, onLink, onOpen, onMove, onRemove }: {
+  let { collectionID, itemDrag, texts, available, disabled, onCreate, onLink, onOpen, onMove, onRemove }: {
     collectionID: string;
-    textDrag: ReturnType<typeof createTextDrag>;
+    itemDrag: ReturnType<typeof createItemDrag>;
     texts: Text[];
     available: { value: string; label: string }[];
     disabled: boolean;
@@ -33,9 +33,9 @@
   {#if texts.length}
     <ol>
       {#each texts as text, index (text.id)}
-        <li {...textDrag.target({ collectionID, textID: text.id }, disabled)}>
+        <li {...itemDrag.target({ kind: 'text', id: text.id, collectionID }, disabled)}>
           <button type="button" class="open-text" onclick={() => onOpen(text.id)} {disabled} draggable={!disabled}
-            ondragstart={(event) => textDrag.start(event, { collectionID, textID: text.id })} ondragend={textDrag.finish}>
+            ondragstart={(event) => itemDrag.start(event, { kind: 'text', id: text.id, collectionID })} ondragend={itemDrag.finish}>
             <GripVertical size={16} aria-hidden="true" />
             <span>{text.title}</span>
           </button>
@@ -67,8 +67,8 @@
   .collection-actions > button { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); }
   ol { max-width: 56rem; margin: 0; padding: 0; list-style: none; }
   li { display: flex; gap: 8px; align-items: center; min-height: 44px; border-block-end: 1px solid var(--border); }
-  li[data-text-drop='before'] { box-shadow: inset 0 2px var(--accent); }
-  li[data-text-drop='after'] { box-shadow: inset 0 -2px var(--accent); }
+  li[data-item-drop='before'] { box-shadow: inset 0 2px var(--accent); }
+  li[data-item-drop='after'] { box-shadow: inset 0 -2px var(--accent); }
   button.open-text, .row-actions button {
     border: 0;
     color: inherit;

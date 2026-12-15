@@ -23,6 +23,11 @@ export interface Project {
     "path": string;
 }
 
+export interface RootItem {
+    "id": string;
+    "collection"?: boolean;
+}
+
 export interface Text {
     "id": string;
     "title": string;

@@ -57,10 +57,16 @@ type Collection struct {
 	TextIDs []string       `json:"textIds"`
 }
 
+type RootItem struct {
+	ID         string `json:"id"`
+	Collection bool   `json:"collection,omitempty"`
+}
+
 type Document struct {
 	Project     Project
 	Texts       []Text
 	Collections []Collection
+	RootOrder   []RootItem
 	Revision    string
 }
 
@@ -80,6 +86,7 @@ type projectManifest struct {
 	Revision    string       `json:"revision"`
 	Texts       []textEntry  `json:"texts"`
 	Collections []Collection `json:"collections"`
+	RootOrder   []RootItem   `json:"rootOrder"`
 }
 
 func Create(title, directory string, createDirectory bool) (Document, error) {
@@ -99,7 +106,7 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 
 	texts := []Text{}
 	collections := []Collection{}
-	metadata, err := makeManifest(title, texts, collections)
+	metadata, err := makeManifest(title, texts, collections, []RootItem{})
 	if err != nil {
 		return Document{}, err
 	}
@@ -130,6 +137,7 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 		Project:     Project{Title: title, Path: path},
 		Texts:       texts,
 		Collections: collections,
+		RootOrder:   metadata.RootOrder,
 		Revision:    metadata.Revision,
 	}, nil
 }
@@ -173,12 +181,13 @@ func projectFilename(title string) string {
 	return name
 }
 
-func makeManifest(title string, texts []Text, collections []Collection) (projectManifest, error) {
+func makeManifest(title string, texts []Text, collections []Collection, rootOrder []RootItem) (projectManifest, error) {
 	metadata := projectManifest{
 		Title:       title,
 		Revision:    rand.Text(),
 		Texts:       make([]textEntry, 0, len(texts)),
 		Collections: make([]Collection, 0, len(collections)),
+		RootOrder:   rootOrder,
 	}
 	for _, text := range texts {
 		if len(text.HTML) > maxTextSize {
@@ -195,10 +204,36 @@ func makeManifest(title string, texts []Text, collections []Collection) (project
 		}
 		metadata.Collections = append(metadata.Collections, collection)
 	}
-	return metadata, validateContents(metadata.Texts, metadata.Collections)
+	return metadata, metadata.validateContents()
 }
 
-func validateContents(texts []textEntry, collections []Collection) error {
+func (metadata projectManifest) validateRootOrder() error {
+	if metadata.RootOrder == nil {
+		return errors.New("в manifest.json отсутствует порядок произведений и коллекций")
+	}
+	remaining := make(map[RootItem]bool, len(metadata.Texts)+len(metadata.Collections))
+	for _, text := range metadata.Texts {
+		if !text.CollectionOnly {
+			remaining[RootItem{ID: text.ID}] = true
+		}
+	}
+	for _, collection := range metadata.Collections {
+		remaining[RootItem{ID: collection.ID, Collection: true}] = true
+	}
+	for _, item := range metadata.RootOrder {
+		if !remaining[item] {
+			return errors.New("порядок произведений и коллекций содержит недопустимый или повторяющийся элемент")
+		}
+		delete(remaining, item)
+	}
+	if len(remaining) != 0 {
+		return errors.New("в порядке произведений и коллекций отсутствует элемент верхнего уровня")
+	}
+	return nil
+}
+
+func (metadata projectManifest) validateContents() error {
+	texts, collections := metadata.Texts, metadata.Collections
 	textIDs := make(map[string]bool, len(texts))
 	for _, text := range texts {
 		if !validItemID(text.ID) {
@@ -246,7 +281,7 @@ func validateContents(texts []textEntry, collections []Collection) error {
 			return fmt.Errorf("произведение %q должно входить хотя бы в одну коллекцию", text.Title)
 		}
 	}
-	return nil
+	return metadata.validateRootOrder()
 }
 
 func validItemID(id string) bool {
@@ -332,6 +367,7 @@ func Open(path string) (Document, error) {
 		Project:     Project{Title: metadata.Title, Path: path},
 		Texts:       texts,
 		Collections: metadata.Collections,
+		RootOrder:   metadata.RootOrder,
 		Revision:    metadata.Revision,
 	}, nil
 }
@@ -389,5 +425,5 @@ func readManifest(entries map[string]*zip.File) (projectManifest, error) {
 	if metadata.Texts == nil {
 		return projectManifest{}, errors.New("в manifest.json отсутствует список произведений")
 	}
-	return metadata, validateContents(metadata.Texts, metadata.Collections)
+	return metadata, metadata.validateContents()
 }

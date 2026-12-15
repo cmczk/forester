@@ -58,7 +58,8 @@ func TestRenameUpdatesRecentsAndPreservesTextContents(t *testing.T) {
 		t.Fatal(err)
 	}
 	first.Texts = []project.Text{{ID: "text1", Title: "История", Kind: project.TextKindNovel, HTML: "<p>Текст романа</p>"}}
-	revision, err := service.Save(first.Project.Path, first.Revision, first.Texts, first.Collections)
+	first.RootOrder = []project.RootItem{{ID: "text1"}}
+	revision, err := service.Save(first.Project.Path, first.Revision, first.Texts, first.Collections, first.RootOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func TestRenameUpdatesRecentsAndPreservesTextContents(t *testing.T) {
 		!reflect.DeepEqual(reopened.Texts, first.Texts) {
 		t.Fatalf("reopened project: %+v, %v", reopened, err)
 	}
-	if _, err := service.Save(expected.Path, revision, first.Texts, first.Collections); !errors.Is(err, project.ErrChanged) {
+	if _, err := service.Save(expected.Path, revision, first.Texts, first.Collections, first.RootOrder); !errors.Is(err, project.ErrChanged) {
 		t.Fatalf("save with the revision from before the rename returned %v", err)
 	}
 }
@@ -232,7 +233,8 @@ func TestRecentProjectModificationTimeFollowsArchiveSaves(t *testing.T) {
 	}
 
 	opened.Texts = []project.Text{{ID: "text1", Title: "История", Kind: project.TextKindNovella, HTML: "<p>Продолжение истории</p>"}}
-	if _, err := service.Save(opened.Project.Path, opened.Revision, opened.Texts, opened.Collections); err != nil {
+	opened.RootOrder = []project.RootItem{{ID: "text1"}}
+	if _, err := service.Save(opened.Project.Path, opened.Revision, opened.Texts, opened.Collections, opened.RootOrder); err != nil {
 		t.Fatal(err)
 	}
 	updated, err := service.RecentProjects()

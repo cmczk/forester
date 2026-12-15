@@ -9,6 +9,7 @@ export interface OpenedProject {
     "project": project$0.Project;
     "texts": project$0.Text[] | null;
     "collections": project$0.Collection[] | null;
+    "rootOrder": project$0.RootItem[] | null;
     "revision": string;
     "editorZoom": number;
     "sidebarWidth": number;
