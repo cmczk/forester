@@ -582,7 +582,7 @@
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().undo().run()}>
       <Undo2 size={16} aria-hidden="true" />
     </button>
-    <button class="icon-button" type="button" title={`Повторить (${modifier}+Shift+Z / ${modifier}+Y)`} aria-label="Повторить" disabled={disabled || !canRedo}
+    <button class="icon-button" type="button" title={`Повторить отмененное действие (${modifier}+Shift+Z / ${modifier}+Y)`} aria-label="Повторить" disabled={disabled || !canRedo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().redo().run()}>
       <Redo2 size={16} aria-hidden="true" />
     </button>
