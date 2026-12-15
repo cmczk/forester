@@ -2,8 +2,10 @@
   import { flushSync, onMount, tick, untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import BookText from '@lucide/svelte/icons/book-text';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import GripVertical from '@lucide/svelte/icons/grip-vertical';
+  import LibraryBig from '@lucide/svelte/icons/library-big';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import Plus from '@lucide/svelte/icons/plus';
@@ -11,8 +13,11 @@
   import SquarePlus from '@lucide/svelte/icons/square-plus';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
-  import type { Book } from '../bindings/changeme/internal/project';
-  import BookEditor, { type BookHeading } from './BookEditor.svelte';
+  import { CollectionKind, TextKind, type Collection, type Text } from '../bindings/changeme/internal/project';
+  import ChoiceMenu from './ChoiceMenu.svelte';
+  import CollectionView from './CollectionView.svelte';
+  import TextEditor, { type TextHeading } from './TextEditor.svelte';
+  import { createTextDrag, moveRelative, type DropPosition, type TextDropTarget, type TextLocation } from './textDrag';
 
   let { opened, onClose, onDirtyChange }: {
     opened: OpenedProject;
@@ -21,11 +26,32 @@
   } = $props();
 
   const project = untrack(() => opened);
-  let books = $state<Book[]>(project.books ?? []);
-  let activeID = $state(project.books?.[0]?.id ?? '');
-  let activeBook = $derived(books.find((book) => book.id === activeID));
-  const expandedBooks = new SvelteSet<string>();
-  const bookHeadings = new SvelteMap<string, BookHeading[]>();
+  const textKinds = [
+    { value: TextKind.TextKindShortStory, label: 'Рассказ' },
+    { value: TextKind.TextKindNovella, label: 'Повесть' },
+    { value: TextKind.TextKindNovel, label: 'Роман' },
+  ];
+  const collectionKinds = [
+    { value: CollectionKind.CollectionKindCompilation, label: 'Сборник' },
+    { value: CollectionKind.CollectionKindCycle, label: 'Цикл' },
+  ];
+  const initialText = project.texts?.find((text) => !text.collectionOnly);
+  let texts = $state<Text[]>(project.texts ?? []);
+  let collections = $state<Collection[]>(project.collections ?? []);
+  let activeTextID = $state(initialText?.id ?? '');
+  let activeCollectionID = $state(initialText ? '' : project.collections?.[0]?.id ?? '');
+  let textsByID = $derived(new Map(texts.map((text) => [text.id, text])));
+  let standaloneTexts = $derived(texts.filter((text) => !text.collectionOnly));
+  let activeText = $derived(textsByID.get(activeTextID));
+  let activeCollection = $derived(collections.find((collection) => collection.id === activeCollectionID));
+  let activeItem = $derived(activeText ?? activeCollection);
+  let itemNoun = $derived(activeText ? 'произведения' : 'коллекции');
+  let availableTexts = $derived(texts.filter((text) => !activeCollection?.textIds?.includes(text.id))
+    .map((text) => ({ value: text.id, label: text.title })));
+  const expandedCollections = new SvelteSet<string>();
+  const expandedTexts = new SvelteSet<string>();
+  const textHeadings = new SvelteMap<string, TextHeading[]>();
+  const textDrag = createTextDrag(dropText);
   let revision = project.revision;
   let edits = $state(0);
   let savedEdits = $state(0);
@@ -55,11 +81,16 @@
   let showFocusHint = $state(false);
   let focusHintTimer: ReturnType<typeof setTimeout>;
   let panel = $state<HTMLElement>();
-  let bookEditor = $state<ReturnType<typeof BookEditor>>();
-  let addBookDialog: HTMLDialogElement;
+  let textEditor = $state<ReturnType<typeof TextEditor>>();
+  let addTextDialog: HTMLDialogElement;
+  let addCollectionDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
-  let newBookTitle = $state('');
-  let titleEdit = $state<{ book: Book; draft: string }>();
+  let newTextTitle = $state('');
+  let newTextKind = $state<TextKind>();
+  let newTextCollection = $state<Collection>();
+  let newCollectionTitle = $state('');
+  let newCollectionKind = $state<CollectionKind>();
+  let titleEdit = $state<{ item: Text | Collection; draft: string }>();
   let titleInput = $state<HTMLInputElement>();
   let titleButton = $state<HTMLButtonElement>();
 
@@ -69,6 +100,7 @@
     const unsubscribe = Events.On('forester:close-requested', () => void leave(true));
     return () => {
       unsubscribe();
+      textDrag.finish();
       clearTimeout(saveTimer);
       clearTimeout(focusHintTimer);
     };
@@ -108,10 +140,10 @@
   }
 
   function toggleFocusMode() {
-    if (!activeBook || leaving || addBookDialog.open || discardDialog.open) return;
+    if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || discardDialog.open) return;
     commitTitleEdit();
     endSidebarDrag();
-    bookEditor?.focusText();
+    textEditor?.focusText();
     focusMode = !focusMode;
     showFocusHint = focusMode;
     clearTimeout(focusHintTimer);
@@ -119,10 +151,10 @@
   }
 
   function useEditorShortcut(event: KeyboardEvent) {
-    if (!activeBook || addBookDialog.open || discardDialog.open) return;
-    if (bookEditor?.useZoomShortcut(event)) return;
+    if (!activeText || addTextDialog.open || addCollectionDialog.open || discardDialog.open) return;
+    if (textEditor?.useZoomShortcut(event)) return;
 
-    const exitWithEscape = event.key === 'Escape' && focusMode && !bookEditor?.isEnteringUnicode();
+    const exitWithEscape = event.key === 'Escape' && focusMode && !textEditor?.isEnteringUnicode();
     if (event.key !== 'F12' && !exitWithEscape) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return;
     event.preventDefault();
@@ -174,12 +206,24 @@
     }
   }
 
-  function editBook(id: string, html: string) {
-    const book = books.find((book) => book.id === id);
-    if (book && book.html !== html) {
-      book.html = html;
+  function editText(id: string, html: string) {
+    const text = textsByID.get(id);
+    if (text && text.html !== html) {
+      text.html = html;
       recordEdit();
     }
+  }
+
+  function changeTextKind(kind: TextKind) {
+    if (!activeText || activeText.kind === kind) return;
+    activeText.kind = kind;
+    recordEdit();
+  }
+
+  function changeCollectionKind(kind: CollectionKind) {
+    if (!activeCollection || activeCollection.kind === kind) return;
+    activeCollection.kind = kind;
+    recordEdit();
   }
 
   function save() {
@@ -195,7 +239,7 @@
     try {
       while (dirty) {
         const savingEdits = edits;
-        revision = await ProjectService.Save(project.project.path, revision, $state.snapshot(books));
+        revision = await ProjectService.Save(project.project.path, revision, $state.snapshot(texts), $state.snapshot(collections));
         savedEdits = savingEdits;
       }
       return true;
@@ -207,61 +251,156 @@
     }
   }
 
-  function selectBook(id: string) {
-    if (activeID === id) return;
+  function selectText(id: string, collectionID = '') {
+    if (activeTextID === id && activeCollectionID === collectionID) return;
     commitTitleEdit();
-    activeID = id;
-    if (panel) panel.scrollTop = 0;
+    if (activeTextID !== id && panel) panel.scrollTop = 0;
+    activeTextID = id;
+    activeCollectionID = collectionID;
+    if (collectionID) expandedCollections.add(collectionID);
   }
 
-  function toggleBook(id: string) {
-    selectBook(id);
-    if (expandedBooks.has(id)) expandedBooks.delete(id);
-    else expandedBooks.add(id);
+  function selectCollection(id: string) {
+    commitTitleEdit();
+    activeTextID = '';
+    activeCollectionID = id;
   }
 
-  function updateBookHeadings(id: string, headings: BookHeading[]) {
-    const previous = bookHeadings.get(id);
+  function toggleCollection(id: string) {
+    selectCollection(id);
+    if (expandedCollections.has(id)) expandedCollections.delete(id);
+    else expandedCollections.add(id);
+  }
+
+  function textRowID(id: string, collectionID: string) {
+    return collectionID ? `${collectionID}-${id}` : id;
+  }
+
+  function toggleText(id: string, collectionID: string) {
+    selectText(id, collectionID);
+    const rowID = textRowID(id, collectionID);
+    if (expandedTexts.has(rowID)) expandedTexts.delete(rowID);
+    else expandedTexts.add(rowID);
+  }
+
+  function collectionMembers(collection: Collection) {
+    return (collection.textIds ?? []).map((id) => textsByID.get(id)).filter((text) => text !== undefined);
+  }
+
+  function linkText(collection: Collection, id: string) {
+    if (collection.textIds?.includes(id)) return;
+    collection.textIds = [...(collection.textIds ?? []), id];
+    expandedCollections.add(collection.id);
+    recordEdit();
+  }
+
+  function moveText(collection: Collection, id: string, offset: number) {
+    const ids = collection.textIds ?? [];
+    const source = ids.indexOf(id);
+    const destination = source + offset;
+    if (source < 0 || destination < 0 || destination >= ids.length) return;
+    [ids[source], ids[destination]] = [ids[destination], ids[source]];
+    recordEdit();
+  }
+
+  function dropText(source: TextLocation, target: TextDropTarget, position: DropPosition) {
+    if (leaving) return;
+    if (!target.collectionID) {
+      if (!target.textID || position === 'inside') return;
+      const reordered = [...standaloneTexts];
+      const from = reordered.findIndex((text) => text.id === source.textID);
+      const anchor = reordered.findIndex((text) => text.id === target.textID);
+      if (moveRelative(reordered, from, anchor, position)) {
+        let index = 0;
+        texts = texts.map((text) => text.collectionOnly ? text : reordered[index++]);
+        recordEdit();
+      }
+      return;
+    }
+
+    const collection = collections.find((item) => item.id === target.collectionID);
+    if (!collection) return;
+    if (source.collectionID === collection.id) {
+      const ids = collection.textIds ?? [];
+      if (target.textID && position !== 'inside' && moveRelative(ids, ids.indexOf(source.textID), ids.indexOf(target.textID), position)) {
+        recordEdit();
+      }
+      return;
+    }
+
+    const text = textsByID.get(source.textID);
+    if (!text || text.collectionOnly) return;
+    const ids = [...(collection.textIds ?? [])];
+    if (!ids.includes(text.id)) ids.push(text.id);
+    if (target.textID && position !== 'inside') {
+      moveRelative(ids, ids.indexOf(text.id), ids.indexOf(target.textID), position);
+    }
+    collection.textIds = ids;
+    text.collectionOnly = true;
+    expandedCollections.add(collection.id);
+    if (expandedTexts.delete(text.id)) expandedTexts.add(textRowID(text.id, collection.id));
+    if (activeTextID === text.id && !activeCollectionID) selectText(text.id, collection.id);
+    recordEdit();
+  }
+
+  function removeTextLink(collection: Collection, id: string) {
+    collection.textIds = (collection.textIds ?? []).filter((linkedID) => linkedID !== id);
+    expandedTexts.delete(textRowID(id, collection.id));
+    const text = textsByID.get(id);
+    if (text?.collectionOnly && !collections.some((item) => item.textIds?.includes(id))) {
+      text.collectionOnly = false;
+    }
+    recordEdit();
+  }
+
+  function updateTextHeadings(id: string, headings: TextHeading[]) {
+    const previous = textHeadings.get(id);
     if (previous?.length !== headings.length || headings.some(({ text, level }, index) => {
       return text !== previous[index].text || level !== previous[index].level;
     })) {
-      bookHeadings.set(id, headings);
+      textHeadings.set(id, headings);
     }
   }
 
-  async function openBookHeading(id: string, index: number) {
-    selectBook(id);
+  async function openTextHeading(id: string, collectionID: string, index: number) {
+    selectText(id, collectionID);
     await tick();
-    if (activeID === id && panel) bookEditor?.goToHeading(index, panel);
+    if (activeTextID === id && panel) textEditor?.goToHeading(index, panel);
   }
 
-  function navigateBooks(event: KeyboardEvent, index: number) {
+  function navigateItems(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const rows = Array.from(event.currentTarget.closest('nav')?.querySelectorAll<HTMLButtonElement>('.item-button') ?? []);
+    const index = rows.indexOf(event.currentTarget);
+    if (index < 0) return;
     let target: number;
     switch (event.key) {
-      case 'ArrowDown': target = (index + 1) % books.length; break;
-      case 'ArrowUp': target = (index + books.length - 1) % books.length; break;
+      case 'ArrowDown': target = (index + 1) % rows.length; break;
+      case 'ArrowUp': target = (index + rows.length - 1) % rows.length; break;
       case 'Home': target = 0; break;
-      case 'End': target = books.length - 1; break;
-      default: return;
+      default: target = rows.length - 1;
     }
     event.preventDefault();
-    selectBook(books[target].id);
-    document.getElementById(`book-button-${books[target].id}`)?.focus();
+    const row = rows[target];
+    const { textId, collectionId = '' } = row.dataset;
+    if (textId) selectText(textId, collectionId);
+    else selectCollection(collectionId);
+    row.focus();
   }
 
-  function startTitleEdit(book: Book) {
-    flushSync(() => { titleEdit = { book, draft: book.title }; });
+  function startTitleEdit(item: Text | Collection) {
+    flushSync(() => { titleEdit = { item, draft: item.title }; });
     titleInput?.focus({ preventScroll: true });
     titleInput?.select();
   }
 
   function commitTitleEdit() {
     if (!titleEdit) return;
-    const { book, draft } = titleEdit;
+    const { item, draft } = titleEdit;
     titleEdit = undefined;
     const title = draft.trim();
-    if (title && title !== book.title) {
-      book.title = title;
+    if (title && title !== item.title) {
+      item.title = title;
       recordEdit();
     }
   }
@@ -279,21 +418,51 @@
     titleButton?.focus({ preventScroll: true });
   }
 
-  function showAddBook() {
-    newBookTitle = '';
-    addBookDialog.showModal();
+  function showAddText(collection?: Collection) {
+    newTextTitle = '';
+    newTextKind = undefined;
+    newTextCollection = collection;
+    addTextDialog.showModal();
   }
 
-  function addBook(event: SubmitEvent) {
-    event.preventDefault();
-    const title = newBookTitle.trim();
-    if (!title) return;
+  function newItemID() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
-    const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-    books.push({ id, title, html: '' });
-    selectBook(id);
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function addText(event: SubmitEvent) {
+    event.preventDefault();
+    const title = newTextTitle.trim();
+    const kind = newTextKind;
+    if (!title || !kind) return;
+    const id = newItemID();
+    const collection = newTextCollection;
+    texts.push({ id, title, kind, html: '', collectionOnly: !!collection });
+    if (collection) linkText(collection, id);
+    else recordEdit();
+    selectText(id, collection?.id);
+    addTextDialog.close();
+    await tick();
+    textEditor?.focusText();
+  }
+
+  function showAddCollection() {
+    newCollectionTitle = '';
+    newCollectionKind = undefined;
+    addCollectionDialog.showModal();
+  }
+
+  function addCollection(event: SubmitEvent) {
+    event.preventDefault();
+    const title = newCollectionTitle.trim();
+    const kind = newCollectionKind;
+    if (!title || !kind) return;
+    const id = newItemID();
+    collections.push({ id, title, kind, textIds: [] });
+    selectCollection(id);
+    expandedCollections.add(id);
     recordEdit();
-    addBookDialog.close();
+    addCollectionDialog.close();
   }
 
   async function leave(quit: boolean) {
@@ -340,6 +509,38 @@
   onpointermovecapture={moveSidebarDrag} onpointerupcapture={endSidebarDrag} onpointercancelcapture={endSidebarDrag}
   onblur={() => endSidebarDrag()} onresize={() => endSidebarDrag()} />
 
+{#snippet textRow(text: Text, collectionID: string)}
+  {@const rowID = textRowID(text.id, collectionID)}
+  {@const expanded = expandedTexts.has(rowID)}
+  <li>
+    <button type="button" class="item-button" aria-controls={`text-outline-${rowID}`}
+      aria-expanded={expanded} aria-current={text.id === activeTextID && collectionID === activeCollectionID ? 'true' : undefined}
+      data-text-id={text.id} data-collection-id={collectionID} title={text.title} disabled={leaving}
+      draggable={!leaving} ondragstart={(event) => textDrag.start(event, { textID: text.id, collectionID })} ondragend={textDrag.finish}
+      {...textDrag.target({ textID: text.id, collectionID }, leaving)}
+      onclick={() => toggleText(text.id, collectionID)} onkeydown={navigateItems}>
+      <FileText size={16} aria-hidden="true" />
+      <span class="item-name">{text.title}</span>
+      <GripVertical class="text-grip" size={14} aria-hidden="true" />
+      <ChevronRight class="item-caret" size={14} aria-hidden="true" />
+    </button>
+    <ul class="item-children" id={`text-outline-${rowID}`} hidden={!expanded}>
+      {#if expanded}
+        {#each textHeadings.get(text.id) ?? [] as heading, headingIndex}
+          {@const label = heading.text || 'Заголовок без текста'}
+          <li>
+            <button type="button" class="heading-button" style:padding-inline-start={`${8 + (heading.level - 1) * 12}px`}
+              aria-label={`Заголовок ${heading.level}. ${label}`} disabled={leaving}
+              onclick={() => openTextHeading(text.id, collectionID, headingIndex)}>{label}</button>
+          </li>
+        {:else}
+          <li class="empty-outline">В произведении пока нет заголовков</li>
+        {/each}
+      {/if}
+    </ul>
+  </li>
+{/snippet}
+
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
   <aside class="sidebar" id="project-sidebar" aria-label="Проект" hidden={focusMode}>
@@ -352,35 +553,33 @@
       </div>
     {/if}
 
-    <details class="sidebar-books" id="project-books" hidden={sidebarCollapsed} open>
-      <summary id="books-heading">
-        <SquarePlus class="books-expand" size={15} aria-hidden="true" />
-        <SquareMinus class="books-collapse" size={15} aria-hidden="true" />
-        Книги
+    <details class="sidebar-texts" id="project-texts" hidden={sidebarCollapsed} open>
+      <summary id="texts-heading">
+        <SquarePlus class="texts-expand" size={15} aria-hidden="true" />
+        <SquareMinus class="texts-collapse" size={15} aria-hidden="true" />
+        Произведения
       </summary>
-      <nav aria-labelledby="books-heading">
-        <ul class="book-list">
-          {#each books as book, index (book.id)}
-            {@const expanded = expandedBooks.has(book.id)}
+      <nav aria-labelledby="texts-heading">
+        <ul class="item-list">
+          {#each standaloneTexts as text (text.id)}
+            {@render textRow(text, '')}
+          {/each}
+          {#each collections as collection (collection.id)}
+            {@const expanded = expandedCollections.has(collection.id)}
             <li>
-              <button type="button" class="book-button" id={`book-button-${book.id}`} aria-controls={`book-outline-${book.id}`}
-                aria-expanded={expanded} aria-current={book.id === activeID ? 'true' : undefined} disabled={leaving}
-                onclick={() => toggleBook(book.id)} onkeydown={(event) => navigateBooks(event, index)} title={book.title}>
-                <BookText size={16} aria-hidden="true" />
-                <span class="book-name">{book.title}</span>
-                <ChevronRight class="book-caret" size={14} aria-hidden="true" />
+              <button type="button" class="item-button" aria-controls={`collection-members-${collection.id}`}
+                aria-expanded={expanded} aria-current={!activeText && collection.id === activeCollectionID ? 'true' : undefined}
+                data-collection-id={collection.id} title={collection.title} disabled={leaving}
+                {...textDrag.target({ collectionID: collection.id }, leaving)}
+                onclick={() => toggleCollection(collection.id)} onkeydown={navigateItems}>
+                <LibraryBig size={16} aria-hidden="true" />
+                <span class="item-name">{collection.title}</span>
+                <ChevronRight class="item-caret" size={14} aria-hidden="true" />
               </button>
-              <ul class="book-outline" id={`book-outline-${book.id}`} hidden={!expanded}>
+              <ul class="item-children" id={`collection-members-${collection.id}`} hidden={!expanded}>
                 {#if expanded}
-                  {#each bookHeadings.get(book.id) ?? [] as heading, headingIndex}
-                    {@const label = heading.text || 'Заголовок без текста'}
-                    <li>
-                      <button type="button" class="heading-button" style:padding-inline-start={`${8 + (heading.level - 1) * 12}px`}
-                        aria-label={`Заголовок ${heading.level}. ${label}`} disabled={leaving}
-                        onclick={() => openBookHeading(book.id, headingIndex)}>{label}</button>
-                    </li>
-                  {:else}
-                    <li class="empty-outline">В книге пока нет заголовков</li>
+                  {#each collectionMembers(collection) as text (text.id)}
+                    {@render textRow(text, collection.id)}
                   {/each}
                 {/if}
               </ul>
@@ -388,12 +587,17 @@
           {/each}
         </ul>
       </nav>
-      <button class="new-book" type="button" onclick={showAddBook} disabled={leaving}>
-        <Plus size={16} aria-hidden="true" /> Добавить книгу
-      </button>
+      {#if activeItem}
+        <button class="add-item" type="button" onclick={() => showAddText()} disabled={leaving}>
+          <Plus size={16} aria-hidden="true" /> Добавить произведение
+        </button>
+        <button class="add-item" type="button" onclick={showAddCollection} disabled={leaving}>
+          <LibraryBig size={16} aria-hidden="true" /> Создать коллекцию
+        </button>
+      {/if}
     </details>
 
-    <button class="sidebar-toggle" type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-controls="project-books"
+    <button class="sidebar-toggle" type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-controls="project-texts"
       aria-expanded={!sidebarCollapsed} onclick={toggleSidebar}>
       {#if sidebarCollapsed}
         <PanelLeftOpen size={18} aria-hidden="true" />
@@ -411,51 +615,105 @@
       onlostpointercapture={endSidebarDrag} onkeydown={resizeSidebarWithKey}></div>
   {/if}
 
-  {#if activeBook}
+  {#if activeItem}
     <main class="writing-area">
-      <header class="book-header" hidden={focusMode}>
+      <header class="item-header" hidden={focusMode}>
+        {#if activeText && activeCollection}
+          {@const collection = activeCollection}
+          <button type="button" class="parent-collection" onclick={() => selectCollection(collection.id)} disabled={leaving}>
+            <ArrowLeft size={16} aria-hidden="true" /> {collection.title}
+          </button>
+        {/if}
         <h1>
-          <span class="book-title-field">
-            <span class="book-title-measure" aria-hidden="true">{titleEdit?.draft ?? activeBook.title}</span>
+          <span class="item-title-field">
+            <span class="item-title-measure" aria-hidden="true">{titleEdit?.draft ?? activeItem.title}</span>
             {#if titleEdit}
-              <input class="book-title-input" type="text" aria-label="Название книги" autocomplete="off"
+              <input class="item-title-input" type="text" aria-label={`Название ${itemNoun}`} autocomplete="off"
                 enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
             {:else}
-              <button class="book-title-button" type="button" bind:this={titleButton} title={activeBook.title}
-                aria-label={`Изменить название книги «${activeBook.title}»`} onclick={() => startTitleEdit(activeBook)} disabled={leaving}>
-                {activeBook.title}
+              <button class="item-title-button" type="button" bind:this={titleButton} title={activeItem.title}
+                aria-label={`Изменить название ${itemNoun} «${activeItem.title}»`} onclick={() => startTitleEdit(activeItem)} disabled={leaving}>
+                {activeItem.title}
               </button>
             {/if}
           </span>
         </h1>
+        {#if activeText}
+          <ChoiceMenu id="text-kind" label="Тип произведения" placeholder="Тип не указан"
+            items={textKinds} value={activeText.kind} disabled={leaving} onChoose={changeTextKind} />
+        {:else if activeCollection}
+          <ChoiceMenu id="collection-kind" label="Тип коллекции" placeholder="Выберите тип"
+            items={collectionKinds} value={activeCollection.kind} disabled={leaving} onChoose={changeCollectionKind} />
+        {/if}
         <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
         {#if zoomSaveError}<p class="error" role="alert">{zoomSaveError}</p>{/if}
         {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
       </header>
-      <section class="writing-panel" id="book-text" aria-label={activeBook.title} bind:this={panel}>
-        {#key activeBook.id}
-          {@const book = activeBook}
-          <BookEditor bind:this={bookEditor} html={book.html} onChange={(html) => editBook(book.id, html)}
-            onHeadingsChange={(headings) => updateBookHeadings(book.id, headings)} disabled={leaving}
-            bind:zoom={() => editorZoom, changeEditorZoom} {focusMode} onFocusMode={toggleFocusMode} />
+      {#if activeText}
+        <section class="writing-panel" id="text-editor" aria-label={activeText.title} bind:this={panel}>
+          {#key activeText.id}
+            {@const text = activeText}
+            <TextEditor bind:this={textEditor} html={text.html} onChange={(html) => editText(text.id, html)}
+              onHeadingsChange={(headings) => updateTextHeadings(text.id, headings)} disabled={leaving}
+              bind:zoom={() => editorZoom, changeEditorZoom} {focusMode} onFocusMode={toggleFocusMode} />
+          {/key}
+        </section>
+        <div class="focus-hint" role="status">
+          {#if showFocusHint}<p>Чтобы выйти из режима фокуса, нажмите <kbd>F12</kbd> или <kbd>Escape</kbd></p>{/if}
+        </div>
+      {:else if activeCollection}
+        {@const collection = activeCollection}
+        {#key collection.id}
+          <CollectionView collectionID={collection.id} {textDrag} texts={collectionMembers(collection)} available={availableTexts} disabled={leaving}
+            onCreate={() => showAddText(collection)} onLink={(id) => linkText(collection, id)}
+            onOpen={(id) => selectText(id, collection.id)} onMove={(id, offset) => moveText(collection, id, offset)}
+            onRemove={(id) => removeTextLink(collection, id)} />
         {/key}
-      </section>
-      <div class="focus-hint" role="status">
-        {#if showFocusHint}<p>Чтобы выйти из режима фокуса, нажмите <kbd>F12</kbd> или <kbd>Escape</kbd></p>{/if}
+      {/if}
+    </main>
+  {:else}
+    <main class="empty-workspace">
+      <h1>В проекте пока нет произведений</h1>
+      <div class="empty-actions">
+        <button class="primary" type="button" onclick={() => showAddText()} disabled={leaving}>
+          <Plus size={16} aria-hidden="true" /> Добавить произведение
+        </button>
+        <button class="secondary" type="button" onclick={showAddCollection} disabled={leaving}>
+          <LibraryBig size={16} aria-hidden="true" /> Создать коллекцию
+        </button>
       </div>
+      {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
     </main>
   {/if}
 </div>
 
-<dialog bind:this={addBookDialog} aria-labelledby="book-dialog-title">
-  <form onsubmit={addBook}>
-    <h2 id="book-dialog-title">Добавить книгу</h2>
-    <label for="book-title">Название книги</label>
-    <input id="book-title" type="text" bind:value={newBookTitle} autocomplete="off" required />
+<dialog bind:this={addTextDialog} aria-labelledby="text-dialog-title">
+  <form onsubmit={addText}>
+    <h2 id="text-dialog-title">{newTextCollection ? 'Создать произведение' : 'Добавить произведение'}</h2>
+    <label for="text-title">Название произведения</label>
+    <input id="text-title" type="text" bind:value={newTextTitle} autocomplete="off" required />
+    <label for="new-text-kind">Тип произведения</label>
+    <ChoiceMenu id="new-text-kind" label="Тип произведения" placeholder="Выберите тип" items={textKinds}
+      value={newTextKind} fullWidth onChoose={(kind) => { newTextKind = kind; }} />
     <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => addBookDialog.close()}>Отмена</button>
-      <button class="primary" type="submit" disabled={!newBookTitle.trim()}>Добавить</button>
+      <button class="secondary" type="button" onclick={() => addTextDialog.close()}>Отмена</button>
+      <button class="primary" type="submit" disabled={!newTextTitle.trim() || !newTextKind}>Добавить</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog bind:this={addCollectionDialog} aria-labelledby="collection-dialog-title">
+  <form onsubmit={addCollection}>
+    <h2 id="collection-dialog-title">Создать коллекцию</h2>
+    <label for="collection-title">Название коллекции</label>
+    <input id="collection-title" type="text" bind:value={newCollectionTitle} autocomplete="off" required />
+    <label for="new-collection-kind">Тип коллекции</label>
+    <ChoiceMenu id="new-collection-kind" label="Тип коллекции" placeholder="Выберите тип" items={collectionKinds}
+      value={newCollectionKind} fullWidth onChoose={(kind) => { newCollectionKind = kind; }} />
+    <div class="dialog-actions">
+      <button class="secondary" type="button" onclick={() => addCollectionDialog.close()}>Отмена</button>
+      <button class="primary" type="submit" disabled={!newCollectionTitle.trim() || !newCollectionKind}>Создать</button>
     </div>
   </form>
 </dialog>
@@ -486,7 +744,7 @@
     min-height: 0;
     background: var(--inset);
   }
-  .sidebar[hidden], .book-header[hidden] { display: none; }
+  .sidebar[hidden], .item-header[hidden] { display: none; }
   .sidebar-collapsed .sidebar {
     position: absolute;
     z-index: 2;
@@ -539,7 +797,7 @@
   .resizing { cursor: col-resize; user-select: none; }
   .resizing :global(*) { cursor: inherit !important; }
   .project-name { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 720; }
-  .sidebar-books { min-height: 0; overflow: auto; padding: 30px 16px 10px; }
+  .sidebar-texts { min-height: 0; overflow: auto; padding: 30px 16px 10px; }
   summary {
     display: flex;
     align-items: center;
@@ -553,12 +811,12 @@
   summary::-webkit-details-marker { display: none; }
   summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   summary :global(svg) { flex-shrink: 0; color: var(--accent); }
-  details[open] summary :global(.books-expand),
-  details:not([open]) summary :global(.books-collapse) { display: none; }
-  .book-list, .book-outline { padding: 0; border-left: 1px solid var(--border); list-style: none; }
-  .book-list { display: grid; gap: 3px; margin: 0 0 0 8px; }
-  .book-outline { margin: 2px 0 4px 17px; }
-  .book-button, .new-book {
+  details[open] summary :global(.texts-expand),
+  details:not([open]) summary :global(.texts-collapse) { display: none; }
+  .item-list, .item-children { padding: 0; border-left: 1px solid var(--border); list-style: none; }
+  .item-list { display: grid; gap: 3px; margin: 0 0 0 8px; }
+  .item-children { margin: 2px 0 4px 17px; }
+  .item-button, .add-item {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -571,19 +829,37 @@
     text-align: left;
     font-size: 0.875rem;
   }
-  .book-button { width: 100%; padding-inline-end: 14px; }
-  .book-button[aria-current='true'] {
+  .item-button { width: 100%; padding-inline-end: 14px; }
+  .item-button[aria-current='true'] {
     box-shadow: inset 2px 0 var(--accent);
     color: var(--accent);
     background: var(--surface-hover);
   }
-  :is(.book-button, .heading-button, .new-book):hover:enabled { color: var(--accent); background: var(--surface-hover); }
-  .book-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :is(.book-button, .new-book) :global(svg) { flex-shrink: 0; }
-  .book-button[aria-expanded='true'] :global(.book-caret) { transform: rotate(90deg); }
+  .item-button[draggable='true'] { cursor: grab; user-select: none; }
+  .item-button :global(.text-grip) { color: var(--muted); }
+  .item-button[data-text-drop='before'] { box-shadow: inset 0 2px var(--accent); }
+  .item-button[data-text-drop='after'] { box-shadow: inset 0 -2px var(--accent); }
+  .item-button[data-text-drop='inside'] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface-hover); }
+  :is(.item-button, .heading-button, .add-item):hover:enabled { color: var(--accent); background: var(--surface-hover); }
+  .item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is(.item-button, .add-item) :global(svg) { flex-shrink: 0; }
+  .item-button[aria-expanded='true'] :global(.item-caret) { transform: rotate(90deg); }
   .heading-button, .empty-outline { padding: 6px 8px; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
   .heading-button { width: 100%; min-height: 30px; border: 0; background: transparent; text-align: left; }
-  .new-book { width: 100%; margin-top: 8px; color: var(--accent); font-weight: 620; }
+  .add-item { width: 100%; margin-top: 8px; color: var(--accent); font-weight: 620; }
+  .empty-workspace {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 20px;
+    width: 100%;
+    padding: 24px;
+    overflow: auto;
+    text-align: center;
+  }
+  .empty-workspace h1 { font-size: clamp(1.3rem, 3vw, 1.75rem); }
+  .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .empty-actions button { display: inline-flex; align-items: center; gap: 8px; }
   .writing-area {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -594,7 +870,7 @@
     padding: 0;
   }
   .focus-mode .writing-area { grid-template-rows: minmax(0, 1fr); }
-  .book-header {
+  .item-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -603,17 +879,32 @@
     padding: 14px clamp(16px, 3vw, 36px);
     border-bottom: 1px solid var(--border);
   }
-  .book-header h1 { flex: 1 1 200px; min-width: 0; font-size: 1.3rem; line-height: 1.25; letter-spacing: -.025em; }
-  .book-title-field { position: relative; display: block; width: fit-content; min-width: min(4ch, 100%); max-width: 100%; }
-  .book-title-button, .book-title-measure, .book-title-input {
+  .item-header h1 { flex: 1 1 200px; min-width: 0; font-size: 1.3rem; line-height: 1.25; letter-spacing: -.025em; }
+  .parent-collection {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 0;
+    color: var(--muted);
+    background: transparent;
+    text-align: left;
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+  }
+  .parent-collection:hover:enabled { color: var(--accent); background: var(--surface-hover); }
+  .parent-collection :global(svg) { flex-shrink: 0; }
+  .item-title-field { position: relative; display: block; width: fit-content; min-width: min(4ch, 100%); max-width: 100%; }
+  .item-title-button, .item-title-measure, .item-title-input {
     min-height: 36px;
     padding: 4px 8px;
     border: 1px solid transparent;
     letter-spacing: inherit;
   }
-  .book-title-measure { display: block; padding-inline-end: 10px; overflow: hidden; white-space: pre; visibility: hidden; }
-  .book-title-button, .book-title-input { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .book-title-button {
+  .item-title-measure { display: block; padding-inline-end: 10px; overflow: hidden; white-space: pre; visibility: hidden; }
+  .item-title-button, .item-title-input { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .item-title-button {
     color: inherit;
     background: transparent;
     text-align: left;
@@ -621,11 +912,11 @@
     text-overflow: ellipsis;
     white-space: pre;
   }
-  .book-title-button:enabled { cursor: text; }
-  .book-title-button:hover:enabled, .book-title-input { border-color: var(--border-hover); }
-  .book-title-input:focus { border-color: var(--accent); outline: none; }
+  .item-title-button:enabled { cursor: text; }
+  .item-title-button:hover:enabled, .item-title-input { border-color: var(--border-hover); }
+  .item-title-input:focus { border-color: var(--accent); outline: none; }
   .save-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .book-header .error { width: 100%; margin: 0; }
+  .item-header .error { width: 100%; margin: 0; }
   .writing-panel { overflow: auto; }
   .focus-hint {
     position: absolute;
@@ -650,8 +941,8 @@
     .workspace:not(.sidebar-collapsed, .focus-mode) .sidebar { max-height: 36vh; border-bottom: 1px solid var(--border); }
     .sidebar-resizer { display: none; }
     .project-heading { padding-top: 10px; }
-    .sidebar-books { padding-block: 10px; }
-    .book-button { min-height: 32px; }
-    .new-book { min-height: 30px; margin-top: 4px; }
+    .sidebar-texts { padding-block: 10px; }
+    .item-button { min-height: 32px; }
+    .add-item { min-height: 30px; margin-top: 4px; }
   }
 </style>

@@ -61,7 +61,7 @@ func SetCover(path, imagePath string) (string, error) {
 	}
 	defer source.file.Close()
 
-	// Covers are independent of book revisions. Save and Rename retain these entries.
+	// Covers are independent of text revisions. Save and Rename retain these entries.
 	if err := source.replace(func(out io.Writer) error {
 		archive := zip.NewWriter(out)
 		for _, entry := range source.archive.File {

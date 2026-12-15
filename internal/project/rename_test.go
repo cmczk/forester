@@ -10,15 +10,15 @@ import (
 	"testing"
 )
 
-func TestRenamePreservesLegacyVersionAndUnknownData(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "legacy.fst")
+func TestRenamePreservesUnknownData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "original.fst")
 	archive, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writer := zip.NewWriter(archive)
 	for name, data := range map[string]string{
-		manifestName: `{"formatVersion":1,"title":"Новое название","custom":9007199254740993}`,
+		manifestName: `{"title":"Новое название","revision":"original","texts":[],"custom":9007199254740993}`,
 		"world.json": `{"locations":["Форпост"]}`,
 	} {
 		entry, err := writer.Create(name)
@@ -56,8 +56,8 @@ func TestRenamePreservesLegacyVersionAndUnknownData(t *testing.T) {
 	if err := json.Unmarshal(data, &metadata); err != nil {
 		t.Fatal(err)
 	}
-	if string(metadata["formatVersion"]) != "1" || string(metadata["custom"]) != "9007199254740993" || string(metadata["title"]) != `"Новое название"` {
-		t.Fatalf("legacy manifest after rename: %s", data)
+	if string(metadata["custom"]) != "9007199254740993" || string(metadata["title"]) != `"Новое название"` {
+		t.Fatalf("unexpected manifest after rename: %s", data)
 	}
 	if data, err := readArchiveEntry(entries, "world.json", 1024); err != nil || string(data) != `{"locations":["Форпост"]}` {
 		t.Fatalf("shared file changed: %q, %v", data, err)

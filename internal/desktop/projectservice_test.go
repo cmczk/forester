@@ -32,17 +32,21 @@ func TestCreateProjectRequiresAnExistingExplicitDirectory(t *testing.T) {
 		t.Fatal("created a project with a file as the directory")
 	}
 	for _, target := range []struct{ input, expected string }{{"", defaultDirectory}, {directory, directory}} {
-		project, err := service.Create("Мир", target.input)
+		opened, err := service.Create("Мир", target.input)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := filepath.Dir(project.Project.Path); got != target.expected {
+		if got := filepath.Dir(opened.Project.Path); got != target.expected {
 			t.Fatalf("created in %q, want %q", got, target.expected)
+		}
+		reopened, err := project.Open(opened.Project.Path)
+		if err != nil || len(opened.Texts) != 0 || len(reopened.Texts) != 0 {
+			t.Fatalf("new project did not stay empty when reopened: %+v, %+v, %v", opened.Texts, reopened.Texts, err)
 		}
 	}
 }
 
-func TestRenameUpdatesRecentsAndPreservesBookContents(t *testing.T) {
+func TestRenameUpdatesRecentsAndPreservesTextContents(t *testing.T) {
 	directory := t.TempDir()
 	service := newProjectService(directory, filepath.Join(directory, "recent.json"))
 	first, err := service.Create("Мир", directory)
@@ -53,8 +57,8 @@ func TestRenameUpdatesRecentsAndPreservesBookContents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first.Books[0].HTML = "<p>Текст книги</p>"
-	revision, err := service.Save(first.Project.Path, first.Revision, first.Books)
+	first.Texts = []project.Text{{ID: "text1", Title: "История", Kind: project.TextKindNovel, HTML: "<p>Текст романа</p>"}}
+	revision, err := service.Save(first.Project.Path, first.Revision, first.Texts, first.Collections)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,10 +85,10 @@ func TestRenameUpdatesRecentsAndPreservesBookContents(t *testing.T) {
 		t.Fatalf("rename changed the order of recent projects: %v, %v", list, err)
 	}
 	reopened, err := service.Open(expected.Path)
-	if err != nil || reopened.Project != expected || reopened.EditorZoom != 200 || !reflect.DeepEqual(reopened.Books, first.Books) {
+	if err != nil || reopened.Project != expected || reopened.EditorZoom != 200 || !reflect.DeepEqual(reopened.Texts, first.Texts) {
 		t.Fatalf("reopened project: %+v, %v", reopened, err)
 	}
-	if _, err := service.Save(expected.Path, revision, first.Books); !errors.Is(err, project.ErrChanged) {
+	if _, err := service.Save(expected.Path, revision, first.Texts, first.Collections); !errors.Is(err, project.ErrChanged) {
 		t.Fatalf("save with the revision from before the rename returned %v", err)
 	}
 }
@@ -105,7 +109,7 @@ func TestRenameRejectsExistingArchive(t *testing.T) {
 	}
 	for _, before := range []OpenedProject{first, second} {
 		after, err := project.Open(before.Project.Path)
-		if err != nil || before.Project != after.Project || before.Revision != after.Revision || !reflect.DeepEqual(before.Books, after.Books) {
+		if err != nil || before.Project != after.Project || before.Revision != after.Revision || !reflect.DeepEqual(before.Texts, after.Texts) {
 			t.Fatalf("archive changed after rejected rename: %+v, %v", after, err)
 		}
 	}
@@ -223,8 +227,8 @@ func TestRecentProjectModificationTimeFollowsArchiveSaves(t *testing.T) {
 		t.Fatalf("recent projects did not return the archive time: %v, %v", list, err)
 	}
 
-	opened.Books[0].HTML = "<p>Продолжение истории</p>"
-	if _, err := service.Save(opened.Project.Path, opened.Revision, opened.Books); err != nil {
+	opened.Texts = []project.Text{{ID: "text1", Title: "История", Kind: project.TextKindNovella, HTML: "<p>Продолжение истории</p>"}}
+	if _, err := service.Save(opened.Project.Path, opened.Revision, opened.Texts, opened.Collections); err != nil {
 		t.Fatal(err)
 	}
 	updated, err := service.RecentProjects()

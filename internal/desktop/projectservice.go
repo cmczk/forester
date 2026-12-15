@@ -30,11 +30,12 @@ type ProjectService struct {
 }
 
 type OpenedProject struct {
-	Project    project.Project `json:"project"`
-	Books      []project.Book  `json:"books"`
-	Revision   string          `json:"revision"`
-	EditorZoom int             `json:"editorZoom"`
-	Warning    string          `json:"warning"`
+	Project     project.Project      `json:"project"`
+	Texts       []project.Text       `json:"texts"`
+	Collections []project.Collection `json:"collections"`
+	Revision    string               `json:"revision"`
+	EditorZoom  int                  `json:"editorZoom"`
+	Warning     string               `json:"warning"`
 }
 
 type RecentProject struct {
@@ -203,10 +204,10 @@ func validEditorZoom(zoom int) bool {
 	return false
 }
 
-func (s *ProjectService) Save(path, revision string, books []project.Book) (string, error) {
+func (s *ProjectService) Save(path, revision string, texts []project.Text, collections []project.Collection) (string, error) {
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
-	updated, err := project.Save(path, revision, books)
+	updated, err := project.Save(path, revision, texts, collections)
 	if err != nil {
 		return "", fmt.Errorf("не удалось сохранить проект: %w", err)
 	}
@@ -339,7 +340,10 @@ func (s *ProjectService) canQuit() bool {
 
 func (s *ProjectService) remember(document project.Document, isNew bool) OpenedProject {
 	s.projectOpen.Store(true)
-	opened := OpenedProject{Project: document.Project, Books: document.Books, Revision: document.Revision, EditorZoom: defaultEditorZoom}
+	opened := OpenedProject{
+		Project: document.Project, Texts: document.Texts, Collections: document.Collections,
+		Revision: document.Revision, EditorZoom: defaultEditorZoom,
+	}
 	var warnings []string
 	if isNew {
 		if err := s.settings.RemoveProject(document.Project.Path); err != nil {

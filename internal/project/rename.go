@@ -40,9 +40,7 @@ func Rename(path, title string) (Project, error) {
 		return Project{}, err
 	}
 	manifest["title"], _ = json.Marshal(title)
-	if source.manifest.FormatVersion == formatVersion {
-		manifest["revision"], _ = json.Marshal(rand.Text())
-	}
+	manifest["revision"], _ = json.Marshal(rand.Text())
 	updated, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return Project{}, err

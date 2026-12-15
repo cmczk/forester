@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type BookHeading = { text: string; level: number };
+  export type TextHeading = { text: string; level: number };
 </script>
 
 <script lang="ts">
@@ -23,7 +23,7 @@
   let { html, onChange, onHeadingsChange, disabled, focusMode, onFocusMode, zoom = $bindable() }: {
     html: string;
     onChange: (html: string) => void;
-    onHeadingsChange: (headings: BookHeading[]) => void;
+    onHeadingsChange: (headings: TextHeading[]) => void;
     disabled: boolean;
     focusMode: boolean;
     onFocusMode: () => void;
@@ -205,7 +205,7 @@
       ],
       content: html,
       editorProps: {
-        attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Текст книги', spellcheck: 'true' },
+        attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Текст произведения', spellcheck: 'true' },
         handleKeyDown: handleUnicodeKey,
         handleDOMEvents: {
           keyup: handleUnicodeKeyUp,
@@ -323,7 +323,7 @@
   });
 
   function reportHeadings(editor: Editor) {
-    const headings: BookHeading[] = [];
+    const headings: TextHeading[] = [];
     editor.state.doc.descendants((node) => {
       if (node.type.name === 'heading') {
         const text = node.textBetween(0, node.content.size, ' ', ' ').replace(/\s+/g, ' ').trim();
@@ -663,7 +663,7 @@
     anchor={styleTrigger} selected={style} onChoose={changeStyle} onDismiss={dismissMenu} />
 {:else if openMenu?.type === 'font' && !disabled}
   <PopupMenu id="font-menu" label="Шрифт" items={fontItems} origin={openMenu.origin}
-    anchor={fontTrigger} selected={selectedFont?.value} searchLabel="Поиск шрифта" status={fontStatus}
+    anchor={fontTrigger} selected={selectedFont?.value} searchLabel="Поиск шрифта" status={fontStatus} emptyLabel="Шрифты не найдены"
     onChoose={changeFont} onDismiss={dismissMenu} />
 {:else if openMenu?.type === 'size' && !disabled}
   <PopupMenu id="font-size-menu" label="Размер шрифта, пт" items={fontSizes} origin={openMenu.origin}

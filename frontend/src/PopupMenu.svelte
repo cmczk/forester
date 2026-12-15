@@ -2,15 +2,18 @@
   import Check from '@lucide/svelte/icons/check';
   import { onMount, tick } from 'svelte';
 
-  let { id, label, items, origin, anchor, selected, searchLabel, status, compact = false, onChoose, onDismiss }: {
+  let { id, label, items, origin, anchor, width, selected, searchLabel, status, emptyLabel = 'Ничего не найдено',
+    compact = false, onChoose, onDismiss }: {
     id: string;
     label: string;
     items: readonly { value: Value; label: string; title?: string; destructive?: boolean; icon?: typeof Check; separatorBefore?: boolean }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
+    width?: number;
     selected?: Value;
     searchLabel?: string;
     status?: string;
+    emptyLabel?: string;
     compact?: boolean;
     onChoose: (value: Value) => void;
     onDismiss: (restoreFocus: boolean) => void;
@@ -98,6 +101,7 @@
   onscroll={() => onDismiss(false)} onblur={() => onDismiss(false)} />
 
 <div class="popup-menu" class:searchable={searchLabel} class:compact {id} role={searchLabel ? 'dialog' : 'menu'} aria-label={label} bind:this={menu}
+  style:width={width === undefined ? undefined : `min(${width}px, calc(100vw - 16px))`}
   style:left={`${position.left}px`} style:top={`${position.top}px`} style:visibility={positioned ? 'visible' : 'hidden'}>
   {#if searchLabel}
     <input type="search" aria-label={searchLabel} placeholder={searchLabel} bind:this={searchInput} bind:value={query} />
@@ -115,7 +119,7 @@
     {/each}
   </div>
   {#if searchLabel && (status || filteredItems.length === 0)}
-    <p role="status">{status || 'Шрифты не найдены'}</p>
+    <p role="status">{status || emptyLabel}</p>
   {/if}
 </div>
 

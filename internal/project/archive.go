@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,9 +17,8 @@ import (
 const (
 	projectExtension = ".fst"
 	manifestName     = "manifest.json"
-	formatVersion    = 2
 	maxManifestSize  = 64 * 1024
-	maxBookSize      = 16 * 1024 * 1024
+	maxTextSize      = 16 * 1024 * 1024
 )
 
 type Project struct {
@@ -28,32 +26,60 @@ type Project struct {
 	Path  string `json:"path"`
 }
 
-type Book struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	HTML  string `json:"html"`
+type TextKind string
+
+const (
+	TextKindShortStory  TextKind = "short_story"
+	TextKindNovella     TextKind = "novella"
+	TextKindNovel       TextKind = "novel"
+	TextKindUnspecified TextKind = "unspecified"
+)
+
+type Text struct {
+	ID             string   `json:"id"`
+	Title          string   `json:"title"`
+	Kind           TextKind `json:"kind"`
+	HTML           string   `json:"html"`
+	CollectionOnly bool     `json:"collectionOnly,omitempty"`
+}
+
+type CollectionKind string
+
+const (
+	CollectionKindCompilation CollectionKind = "compilation"
+	CollectionKindCycle       CollectionKind = "cycle"
+)
+
+type Collection struct {
+	ID      string         `json:"id"`
+	Title   string         `json:"title"`
+	Kind    CollectionKind `json:"kind"`
+	TextIDs []string       `json:"textIds"`
 }
 
 type Document struct {
-	Project  Project
-	Books    []Book
-	Revision string
+	Project     Project
+	Texts       []Text
+	Collections []Collection
+	Revision    string
 }
 
-type bookEntry struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
+type textEntry struct {
+	ID             string   `json:"id"`
+	Title          string   `json:"title"`
+	Kind           TextKind `json:"kind"`
+	CollectionOnly bool     `json:"collectionOnly,omitempty"`
 }
 
-func (b bookEntry) filename() string {
-	return "books/" + b.ID + ".html"
+func (text textEntry) filename() string {
+	return "texts/" + text.ID + ".html"
 }
 
 type projectManifest struct {
-	FormatVersion int         `json:"formatVersion"`
-	Title         string      `json:"title"`
-	Revision      string      `json:"revision"`
-	Books         []bookEntry `json:"books"`
+	Title       string       `json:"title"`
+	Revision    string       `json:"revision"`
+	Texts       []textEntry  `json:"texts"`
+	Collections []Collection `json:"collections"`
 }
 
 func Create(title, directory string, createDirectory bool) (Document, error) {
@@ -71,13 +97,14 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 		}
 	}
 
-	books := []Book{initialBook()}
-	metadata, err := makeManifest(title, books)
+	texts := []Text{}
+	collections := []Collection{}
+	metadata, err := makeManifest(title, texts, collections)
 	if err != nil {
 		return Document{}, err
 	}
 	var archive bytes.Buffer
-	if err := writeProjectArchive(&archive, metadata, books, nil); err != nil {
+	if err := writeProjectArchive(&archive, metadata, texts, nil); err != nil {
 		return Document{}, fmt.Errorf("не удалось подготовить файл проекта: %w", err)
 	}
 	if createDirectory {
@@ -100,9 +127,10 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 		return Document{}, fmt.Errorf("не удалось записать файл проекта: %w", err)
 	}
 	return Document{
-		Project:  Project{Title: title, Path: path},
-		Books:    books,
-		Revision: metadata.Revision,
+		Project:     Project{Title: title, Path: path},
+		Texts:       texts,
+		Collections: collections,
+		Revision:    metadata.Revision,
 	}, nil
 }
 
@@ -118,10 +146,6 @@ func checkProjectDirectory(directory string) error {
 		return errors.New("указанный путь ведёт к файлу. Укажите папку проекта")
 	}
 	return nil
-}
-
-func initialBook() Book {
-	return Book{ID: "book1", Title: "Книга 1"}
 }
 
 func ValidatePath(path string) error {
@@ -149,50 +173,99 @@ func projectFilename(title string) string {
 	return name
 }
 
-func makeManifest(title string, books []Book) (projectManifest, error) {
-	metadata := projectManifest{FormatVersion: formatVersion, Title: title, Revision: rand.Text()}
-	for _, book := range books {
-		if len(book.HTML) > maxBookSize {
-			return projectManifest{}, fmt.Errorf("текст книги %q слишком большой", book.Title)
-		}
-		metadata.Books = append(metadata.Books, bookEntry{ID: book.ID, Title: strings.TrimSpace(book.Title)})
+func makeManifest(title string, texts []Text, collections []Collection) (projectManifest, error) {
+	metadata := projectManifest{
+		Title:       title,
+		Revision:    rand.Text(),
+		Texts:       make([]textEntry, 0, len(texts)),
+		Collections: make([]Collection, 0, len(collections)),
 	}
-	return metadata, validateBooks(metadata.Books)
+	for _, text := range texts {
+		if len(text.HTML) > maxTextSize {
+			return projectManifest{}, fmt.Errorf("текст произведения %q слишком большой", text.Title)
+		}
+		metadata.Texts = append(metadata.Texts, textEntry{
+			ID: text.ID, Title: strings.TrimSpace(text.Title), Kind: text.Kind, CollectionOnly: text.CollectionOnly,
+		})
+	}
+	for _, collection := range collections {
+		collection.Title = strings.TrimSpace(collection.Title)
+		if collection.TextIDs == nil {
+			collection.TextIDs = []string{}
+		}
+		metadata.Collections = append(metadata.Collections, collection)
+	}
+	return metadata, validateContents(metadata.Texts, metadata.Collections)
 }
 
-func validateBooks(books []bookEntry) error {
-	if len(books) == 0 {
-		return errors.New("в проекте должна быть хотя бы одна книга")
+func validateContents(texts []textEntry, collections []Collection) error {
+	textIDs := make(map[string]bool, len(texts))
+	for _, text := range texts {
+		if !validItemID(text.ID) {
+			return errors.New("архив содержит недопустимый идентификатор произведения")
+		}
+		if textIDs[text.ID] {
+			return errors.New("архив содержит повторяющийся идентификатор произведения")
+		}
+		if strings.TrimSpace(text.Title) == "" {
+			return errors.New("введите название произведения")
+		}
+		switch text.Kind {
+		case TextKindShortStory, TextKindNovella, TextKindNovel, TextKindUnspecified:
+		default:
+			return fmt.Errorf("недопустимый тип произведения %q", text.Title)
+		}
+		textIDs[text.ID] = true
 	}
-	seen := make(map[string]bool, len(books))
-	for _, book := range books {
-		if book.ID == "" || len(book.ID) > 64 || strings.IndexFunc(book.ID, func(r rune) bool {
-			return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
-		}) >= 0 {
-			return errors.New("архив содержит недопустимый идентификатор книги")
+	collectionIDs := make(map[string]bool, len(collections))
+	linkedTexts := make(map[string]bool, len(texts))
+	for _, collection := range collections {
+		if !validItemID(collection.ID) || collectionIDs[collection.ID] {
+			return errors.New("архив содержит недопустимый или повторяющийся идентификатор коллекции")
 		}
-		if seen[book.ID] {
-			return errors.New("архив содержит повторяющийся идентификатор книги")
+		collectionIDs[collection.ID] = true
+		if strings.TrimSpace(collection.Title) == "" {
+			return errors.New("введите название коллекции")
 		}
-		if strings.TrimSpace(book.Title) == "" {
-			return errors.New("введите название книги")
+		switch collection.Kind {
+		case CollectionKindCompilation, CollectionKindCycle:
+		default:
+			return fmt.Errorf("недопустимый тип коллекции %q", collection.Title)
 		}
-		seen[book.ID] = true
+		members := make(map[string]bool, len(collection.TextIDs))
+		for _, id := range collection.TextIDs {
+			if !textIDs[id] || members[id] {
+				return fmt.Errorf("коллекция %q содержит ссылку на отсутствующее или повторяющееся произведение", collection.Title)
+			}
+			members[id] = true
+			linkedTexts[id] = true
+		}
+	}
+	for _, text := range texts {
+		if text.CollectionOnly && !linkedTexts[text.ID] {
+			return fmt.Errorf("произведение %q должно входить хотя бы в одну коллекцию", text.Title)
+		}
 	}
 	return nil
 }
 
-func writeProjectArchive(out io.Writer, metadata projectManifest, books []Book, extra []*zip.File) error {
+func validItemID(id string) bool {
+	return id != "" && len(id) <= 64 && strings.IndexFunc(id, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+	}) < 0
+}
+
+func writeProjectArchive(out io.Writer, metadata projectManifest, texts []Text, extra []*zip.File) error {
 	data, err := json.MarshalIndent(metadata, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writeArchiveContents(out, data, books, extra)
+	return writeArchiveContents(out, data, texts, extra)
 }
 
-func writeArchiveContents(out io.Writer, data []byte, books []Book, extra []*zip.File) error {
+func writeArchiveContents(out io.Writer, data []byte, texts []Text, extra []*zip.File) error {
 	if len(data) > maxManifestSize {
-		return errors.New("слишком большой список названий проекта и книг")
+		return errors.New("слишком много данных о произведениях в проекте")
 	}
 	archive := zip.NewWriter(out)
 	manifest, err := archive.Create(manifestName)
@@ -202,12 +275,12 @@ func writeArchiveContents(out io.Writer, data []byte, books []Book, extra []*zip
 	if _, err := manifest.Write(data); err != nil {
 		return err
 	}
-	for _, book := range books {
-		entry, err := archive.Create(bookEntry{ID: book.ID}.filename())
+	for _, text := range texts {
+		entry, err := archive.Create(textEntry{ID: text.ID}.filename())
 		if err != nil {
 			return err
 		}
-		if _, err := io.WriteString(entry, book.HTML); err != nil {
+		if _, err := io.WriteString(entry, text.HTML); err != nil {
 			return err
 		}
 	}
@@ -245,21 +318,21 @@ func Open(path string) (Document, error) {
 	if err != nil {
 		return Document{}, err
 	}
-	books := []Book{initialBook()}
-	if metadata.FormatVersion == formatVersion {
-		books = make([]Book, 0, len(metadata.Books))
-		for _, book := range metadata.Books {
-			data, err := readArchiveEntry(entries, book.filename(), maxBookSize)
-			if err != nil {
-				return Document{}, fmt.Errorf("не удалось открыть книгу %q: %w", book.Title, err)
-			}
-			books = append(books, Book{ID: book.ID, Title: book.Title, HTML: string(data)})
+	texts := make([]Text, 0, len(metadata.Texts))
+	for _, text := range metadata.Texts {
+		data, err := readArchiveEntry(entries, text.filename(), maxTextSize)
+		if err != nil {
+			return Document{}, fmt.Errorf("не удалось открыть произведение %q: %w", text.Title, err)
 		}
+		texts = append(texts, Text{
+			ID: text.ID, Title: text.Title, Kind: text.Kind, HTML: string(data), CollectionOnly: text.CollectionOnly,
+		})
 	}
 	return Document{
-		Project:  Project{Title: metadata.Title, Path: path},
-		Books:    books,
-		Revision: metadata.Revision,
+		Project:     Project{Title: metadata.Title, Path: path},
+		Texts:       texts,
+		Collections: metadata.Collections,
+		Revision:    metadata.Revision,
 	}, nil
 }
 
@@ -310,19 +383,11 @@ func readManifest(entries map[string]*zip.File) (projectManifest, error) {
 	if metadata.Title == "" {
 		return projectManifest{}, errors.New("в manifest.json отсутствует название проекта")
 	}
-	switch metadata.FormatVersion {
-	case 1:
-		metadata.Books = nil
-		metadata.Revision = fmt.Sprintf("%x", sha256.Sum256(data))
-	case formatVersion:
-		if metadata.Revision == "" {
-			return projectManifest{}, errors.New("в manifest.json отсутствует ревизия проекта")
-		}
-		if err := validateBooks(metadata.Books); err != nil {
-			return projectManifest{}, err
-		}
-	default:
-		return projectManifest{}, fmt.Errorf("версия формата .fst %d не поддерживается", metadata.FormatVersion)
+	if metadata.Revision == "" {
+		return projectManifest{}, errors.New("в manifest.json отсутствует ревизия проекта")
 	}
-	return metadata, nil
+	if metadata.Texts == nil {
+		return projectManifest{}, errors.New("в manifest.json отсутствует список произведений")
+	}
+	return metadata, validateContents(metadata.Texts, metadata.Collections)
 }

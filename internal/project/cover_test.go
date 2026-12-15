@@ -23,7 +23,7 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 	}
 	writer := zip.NewWriter(archive)
 	for name, content := range map[string]string{
-		manifestName: `{"formatVersion":1,"title":"Мир"}`,
+		manifestName: `{"title":"Мир","revision":"original","texts":[]}`,
 		sharedName:   sharedData,
 	} {
 		entry, err := writer.Create(name)
@@ -45,7 +45,7 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	if preview, err := CoverPreview(path); preview != "" || err != nil {
-		t.Fatalf("legacy archive preview: %q, %v", preview, err)
+		t.Fatalf("archive preview before adding a cover: %q, %v", preview, err)
 	}
 
 	imagePath := filepath.Join(directory, "Обложка.png")
@@ -67,12 +67,12 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 	if err != nil || first == "" {
 		t.Fatalf("adding a cover: %v", err)
 	}
-	opened.Books[0].HTML = "<p>Продолжение истории</p>"
-	if _, err := Save(path, opened.Revision, opened.Books); err != nil {
+	texts := []Text{{ID: "text1", Title: "История", Kind: TextKindNovella, HTML: "<p>Продолжение истории</p>"}}
+	if _, err := Save(path, opened.Revision, texts, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := CoverPreview(path); got != first || err != nil {
-		t.Fatalf("saving books changed the cover: %v", err)
+		t.Fatalf("saving texts changed the cover: %v", err)
 	}
 
 	original := writeImage(color.NRGBA{B: 190, A: 255})
@@ -106,8 +106,8 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 		t.Fatalf("copied archive lost its new cover: %v", err)
 	}
 	reopened, err := Open(moved)
-	if err != nil || len(reopened.Books) != 1 || reopened.Books[0] != opened.Books[0] {
-		t.Fatalf("book contents changed: %+v, %v", reopened.Books, err)
+	if err != nil || len(reopened.Texts) != 1 || reopened.Texts[0] != texts[0] {
+		t.Fatalf("text contents changed: %+v, %v", reopened.Texts, err)
 	}
 	zipped, err := zip.OpenReader(moved)
 	if err != nil {

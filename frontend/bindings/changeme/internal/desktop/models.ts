@@ -7,7 +7,8 @@ import * as project$0 from "../project/models.js";
 
 export interface OpenedProject {
     "project": project$0.Project;
-    "books": project$0.Book[] | null;
+    "texts": project$0.Text[] | null;
+    "collections": project$0.Collection[] | null;
     "revision": string;
     "editorZoom": number;
     "warning": string;

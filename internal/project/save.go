@@ -56,7 +56,7 @@ func openEditableProjectArchive(path string) (_ *editableProjectArchive, err err
 	return &editableProjectArchive{path: path, file: source, info: info, archive: archive, entries: entries, manifest: manifest}, nil
 }
 
-func Save(path, revision string, books []Book) (string, error) {
+func Save(path, revision string, texts []Text, collections []Collection) (string, error) {
 	source, err := openEditableProjectArchive(path)
 	if err != nil {
 		return "", err
@@ -66,17 +66,17 @@ func Save(path, revision string, books []Book) (string, error) {
 	if previous.Revision != revision {
 		return "", ErrChanged
 	}
-	metadata, err := makeManifest(previous.Title, books)
+	metadata, err := makeManifest(previous.Title, texts, collections)
 	if err != nil {
 		return "", err
 	}
 	delete(source.entries, manifestName)
-	for _, book := range previous.Books {
-		delete(source.entries, book.filename())
+	for _, text := range previous.Texts {
+		delete(source.entries, text.filename())
 	}
-	for _, book := range metadata.Books {
-		if source.entries[book.filename()] != nil {
-			return "", fmt.Errorf("путь %q уже занят в архиве", book.filename())
+	for _, text := range metadata.Texts {
+		if source.entries[text.filename()] != nil {
+			return "", fmt.Errorf("путь %q уже занят в архиве", text.filename())
 		}
 	}
 	var extra []*zip.File
@@ -86,7 +86,7 @@ func Save(path, revision string, books []Book) (string, error) {
 		}
 	}
 	if err := source.replace(func(out io.Writer) error {
-		return writeProjectArchive(out, metadata, books, extra)
+		return writeProjectArchive(out, metadata, texts, extra)
 	}); err != nil {
 		return "", err
 	}
