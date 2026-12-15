@@ -23,6 +23,7 @@
   let pageCount = $state(1);
   let pageCaret = $state<{ x: number; y: number; height: number } | null>(null);
   let editor = $state.raw<Editor | null>(null);
+  let unicodeEntry = $state<{ hex: string; invalid: boolean; acceptOnRelease: boolean }>();
   const modifier = /Mac|iP(hone|[oa]d)/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
   const headingLevels = [1, 2, 3] as const;
   const paragraphStyles = [
@@ -111,6 +112,69 @@
     },
   });
 
+  function commitUnicode(view: Editor['view']) {
+    if (!unicodeEntry || unicodeEntry.invalid) return;
+    const point = Number.parseInt(unicodeEntry.hex, 16);
+    if (!point || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) {
+      unicodeEntry.invalid = true;
+      return;
+    }
+
+    unicodeEntry = undefined;
+    view.dispatch(view.state.tr.insertText(String.fromCodePoint(point)).scrollIntoView());
+  }
+
+  function handleUnicodeKey(view: Editor['view'], event: KeyboardEvent) {
+    if (event.isComposing) return false;
+    const { key, code, ctrlKey, shiftKey, altKey, metaKey } = event;
+    if (ctrlKey && shiftKey && !altKey && !metaKey && (code === 'KeyU' || key.toLowerCase() === 'u')) {
+      if (!event.repeat) unicodeEntry = { hex: '', invalid: false, acceptOnRelease: true };
+      return true;
+    }
+    if (!unicodeEntry || ['Control', 'Shift', 'Alt', 'AltGraph', 'Meta'].includes(key)) return false;
+
+    if (key === 'Escape') {
+      unicodeEntry = undefined;
+      return true;
+    }
+    if (altKey || metaKey || (ctrlKey && !shiftKey)) {
+      unicodeEntry = undefined;
+      return false;
+    }
+    if (key === 'Enter' || key === ' ') {
+      commitUnicode(view);
+      return true;
+    }
+    if (key === 'Backspace') {
+      unicodeEntry.hex = unicodeEntry.hex.slice(0, -1);
+      unicodeEntry.invalid = false;
+      return true;
+    }
+
+    // A non-Latin layout can still enter hex digits using the corresponding physical keys.
+    const digit = /^[0-9a-f]$/i.test(key) ? key : /^(?:Digit|Key)([0-9A-F])$/.exec(code)?.[1];
+    if (digit && unicodeEntry.hex.length < 8) {
+      unicodeEntry.hex += digit.toUpperCase();
+      unicodeEntry.invalid = false;
+      return true;
+    }
+    if (digit || key.length === 1) {
+      unicodeEntry.invalid = true;
+      return true;
+    }
+
+    unicodeEntry = undefined;
+    return false;
+  }
+
+  function handleUnicodeKeyUp(view: Editor['view'], event: KeyboardEvent) {
+    if (unicodeEntry?.acceptOnRelease && (event.key === 'Control' || event.key === 'Shift')) {
+      unicodeEntry.acceptOnRelease = false;
+      if (unicodeEntry.hex) commitUnicode(view);
+    }
+    return false;
+  }
+
   onMount(() => {
     let frame = 0;
     let followCaret = false;
@@ -124,12 +188,23 @@
       content: html,
       editorProps: {
         attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Текст книги', spellcheck: 'true' },
+        handleKeyDown: handleUnicodeKey,
+        handleDOMEvents: {
+          keyup: handleUnicodeKeyUp,
+          compositionstart: () => {
+            unicodeEntry = undefined;
+            return false;
+          },
+        },
       },
       onCreate: ({ editor }) => {
         updateToolbar(editor);
         reportHeadings(editor);
       },
-      onTransaction: ({ editor }) => untrack(() => updateToolbar(editor)),
+      onTransaction: ({ editor, transaction }) => untrack(() => {
+        if (transaction.docChanged || transaction.selectionSet || !editor.isEditable) unicodeEntry = undefined;
+        updateToolbar(editor);
+      }),
       onUpdate: ({ editor }) => {
         schedulePagination(true);
         onChange(editor.getHTML());
@@ -200,7 +275,10 @@
     resizeObserver.observe(instance.view.dom);
     const onFontsLoaded = () => schedulePagination();
     const onSelectionChange = () => schedulePagination();
-    const onBlur = () => { pageCaret = null; };
+    const onBlur = () => untrack(() => {
+      pageCaret = null;
+      unicodeEntry = undefined;
+    });
     document.fonts.addEventListener('loadingdone', onFontsLoaded);
     document.addEventListener('selectionchange', onSelectionChange);
     instance.view.dom.addEventListener('focus', onSelectionChange);
@@ -498,6 +576,12 @@
         onmousedown={(event) => event.preventDefault()} onclick={() => editor && format.apply(editor)}>{format.symbol}</button>
     {/each}
   </div>
+  {#if unicodeEntry}
+    <div class="unicode-entry" role="status">
+      Ввод Unicode <code>U+{unicodeEntry.hex || '…'}</code>
+      {#if unicodeEntry.invalid}<span>Недопустимый код</span>{/if}
+    </div>
+  {/if}
 </div>
 
 {#if openMenu?.type === 'paragraph' && !disabled}
@@ -541,6 +625,20 @@
     padding: 8px max(16px, calc((100% - 800px) / 2));
     border-bottom: 1px solid var(--border);
     background: var(--inset);
+  }
+  .unicode-entry {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    color: var(--accent);
+    background: var(--surface);
+    font-size: .875rem;
+    pointer-events: none;
   }
   .tool-group { display: flex; gap: 2px; }
   .editor-tools button {
