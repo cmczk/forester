@@ -4,7 +4,7 @@
   let { id, label, items, origin, anchor, selected, searchLabel, status, compact = false, onChoose, onDismiss }: {
     id: string;
     label: string;
-    items: readonly { value: Value; label: string; destructive?: boolean }[];
+    items: readonly { value: Value; label: string; title?: string; destructive?: boolean }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
     selected?: Value;
@@ -104,7 +104,7 @@
   <div class="popup-items" role={searchLabel ? 'menu' : undefined} aria-label={searchLabel ? label : undefined}>
     {#each filteredItems as item (item.value)}
       <button type="button" role={selected === undefined ? 'menuitem' : 'menuitemradio'} tabindex="-1"
-        aria-checked={selected === undefined ? undefined : selected === item.value} class:destructive={item.destructive}
+        aria-checked={selected === undefined ? undefined : selected === item.value} title={item.title} class:destructive={item.destructive}
         onclick={() => onChoose(item.value)}>
         {item.label}
         {#if selected === item.value}<span aria-hidden="true">✓</span>{/if}

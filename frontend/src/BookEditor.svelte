@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { Editor } from '@tiptap/core';
+  import { Editor, Extension } from '@tiptap/core';
   import { FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
   import StarterKit from '@tiptap/starter-kit';
   import { FontService } from '../bindings/changeme/internal/desktop';
@@ -20,12 +20,16 @@
   let surface: HTMLDivElement;
   let toolbar: HTMLDivElement;
   let editor = $state.raw<Editor | null>(null);
+  const modifier = /Mac|iP(hone|[oa]d)/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
+  const headingLevels = [1, 2, 3] as const;
   const paragraphStyles = [
-    { value: 'paragraph', label: 'Обычный текст' },
-    { value: 1, label: 'Заголовок 1' },
-    { value: 2, label: 'Заголовок 2' },
-    { value: 3, label: 'Заголовок 3' },
-  ] as const;
+    { value: 'paragraph' as const, label: 'Обычный текст', shortcut: 'Ctrl+0' },
+    ...headingLevels.map((value) => ({ value, label: `Заголовок ${value}`, shortcut: `Ctrl+${value}` })),
+  ];
+  const paragraphMenuItems = paragraphStyles.map(({ value, label, shortcut }) => {
+    const text = `${label} (${shortcut})`;
+    return { value, label: text, title: text };
+  });
   type ParagraphStyle = typeof paragraphStyles[number]['value'];
   type Menu = 'paragraph' | 'font' | 'size';
   type FontAttribute = 'fontFamily' | 'fontSize';
@@ -57,17 +61,29 @@
   let activeFormats = $state<string[]>([]);
 
   const formats = [
-    { type: 'bold', label: 'Полужирный', symbol: 'Ж', apply: (editor: Editor) => editor.chain().focus().toggleBold().run() },
-    { type: 'italic', label: 'Курсив', symbol: 'К', apply: (editor: Editor) => editor.chain().focus().toggleItalic().run() },
-    { type: 'underline', label: 'Подчёркивание', symbol: 'П', apply: (editor: Editor) => editor.chain().focus().toggleUnderline().run() },
-    { type: 'bulletList', label: 'Маркированный список', symbol: '•≡', apply: (editor: Editor) => editor.chain().focus().toggleBulletList().run() },
-    { type: 'orderedList', label: 'Нумерованный список', symbol: '1≡', apply: (editor: Editor) => editor.chain().focus().toggleOrderedList().run() },
+    { type: 'bold', label: 'Полужирный', symbol: 'Ж', shortcut: 'B', apply: (editor: Editor) => editor.chain().focus().toggleBold().run() },
+    { type: 'italic', label: 'Курсив', symbol: 'К', shortcut: 'I', apply: (editor: Editor) => editor.chain().focus().toggleItalic().run() },
+    { type: 'underline', label: 'Подчёркивание', symbol: 'П', shortcut: 'U', apply: (editor: Editor) => editor.chain().focus().toggleUnderline().run() },
+    { type: 'bulletList', label: 'Маркированный список', symbol: '•≡', shortcut: 'Shift+8', apply: (editor: Editor) => editor.chain().focus().toggleBulletList().run() },
+    { type: 'orderedList', label: 'Нумерованный список', symbol: '1≡', shortcut: 'Shift+7', apply: (editor: Editor) => editor.chain().focus().toggleOrderedList().run() },
   ];
+
+  const paragraphStyleShortcuts = Extension.create({
+    name: 'paragraphStyleShortcuts',
+    addKeyboardShortcuts() {
+      return {
+        'Ctrl-0': () => this.editor.isEditable && this.editor.commands.setParagraph(),
+        ...Object.fromEntries(headingLevels.map((level) => [
+          `Ctrl-${level}`, () => this.editor.isEditable && this.editor.commands.setHeading({ level }),
+        ])),
+      };
+    },
+  });
 
   onMount(() => {
     const instance = new Editor({
       element: surface,
-      extensions: [StarterKit.configure({ link: false, heading: { levels: [1, 2, 3] } }), TextStyle, FontFamily, FontSize],
+      extensions: [StarterKit.configure({ link: false, heading: { levels: [...headingLevels] } }), paragraphStyleShortcuts, TextStyle, FontFamily, FontSize],
       content: html,
       editorProps: {
         attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Текст книги', spellcheck: 'true' },
@@ -314,9 +330,9 @@
 
 <div class="editor-tools" bind:this={toolbar}>
   <div class="tool-group" role="group" aria-label="История правок">
-    <button type="button" title="Отменить" aria-label="Отменить" disabled={disabled || !canUndo}
+    <button type="button" title={`Отменить (${modifier}+Z)`} aria-label="Отменить" disabled={disabled || !canUndo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().undo().run()}>↶</button>
-    <button type="button" title="Повторить" aria-label="Повторить" disabled={disabled || !canRedo}
+    <button type="button" title={`Повторить (${modifier}+Shift+Z / ${modifier}+Y)`} aria-label="Повторить" disabled={disabled || !canRedo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().redo().run()}>↷</button>
   </div>
   <button type="button" class="style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
@@ -361,7 +377,7 @@
   </div>
   <div class="tool-group" role="group" aria-label="Форматирование текста">
     {#each formats as format (format.type)}
-      <button type="button" class={format.type} title={format.label} aria-label={format.label}
+      <button type="button" class={format.type} title={`${format.label} (${modifier}+${format.shortcut})`} aria-label={format.label}
         aria-pressed={activeFormats.includes(format.type)} disabled={disabled || !editor}
         onmousedown={(event) => event.preventDefault()} onclick={() => editor && format.apply(editor)}>{format.symbol}</button>
     {/each}
@@ -369,7 +385,7 @@
 </div>
 
 {#if openMenu?.type === 'paragraph' && !disabled}
-  <PopupMenu id="paragraph-style-menu" label="Стиль абзаца" items={paragraphStyles} origin={openMenu.origin}
+  <PopupMenu id="paragraph-style-menu" label="Стиль абзаца" items={paragraphMenuItems} origin={openMenu.origin}
     anchor={styleTrigger} selected={style} onChoose={changeStyle} onDismiss={dismissMenu} />
 {:else if openMenu?.type === 'font' && !disabled}
   <PopupMenu id="font-menu" label="Шрифт" items={fontItems} origin={openMenu.origin}
