@@ -199,7 +199,7 @@
   }
 
   function useSaveShortcut(event: KeyboardEvent) {
-    if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS') {
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyS') {
       event.preventDefault();
       if (!leaving && !discardDialog.open) {
         commitTitleEdit();

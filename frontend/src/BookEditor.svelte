@@ -64,6 +64,7 @@
     { type: 'bold', label: 'Полужирный', symbol: 'Ж', shortcut: 'B', apply: (editor: Editor) => editor.chain().focus().toggleBold().run() },
     { type: 'italic', label: 'Курсив', symbol: 'К', shortcut: 'I', apply: (editor: Editor) => editor.chain().focus().toggleItalic().run() },
     { type: 'underline', label: 'Подчёркивание', symbol: 'П', shortcut: 'U', apply: (editor: Editor) => editor.chain().focus().toggleUnderline().run() },
+    { type: 'strike', label: 'Зачёркивание', symbol: 'З', shortcut: 'Shift+S', apply: (editor: Editor) => editor.chain().focus().toggleStrike().run() },
     { type: 'bulletList', label: 'Маркированный список', symbol: '•≡', shortcut: 'Shift+8', apply: (editor: Editor) => editor.chain().focus().toggleBulletList().run() },
     { type: 'orderedList', label: 'Нумерованный список', symbol: '1≡', shortcut: 'Shift+7', apply: (editor: Editor) => editor.chain().focus().toggleOrderedList().run() },
   ];
@@ -473,6 +474,7 @@
   .editor-tools .bold { font-weight: 750; }
   .editor-tools .italic { font-style: italic; }
   .editor-tools .underline { text-decoration: underline; text-underline-offset: .15em; }
+  .editor-tools .strike { text-decoration: line-through; }
   .writing-page {
     width: min(800px, calc(100% - 40px));
     min-height: calc(100% - 94px);
