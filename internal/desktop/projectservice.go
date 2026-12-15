@@ -13,23 +13,28 @@ import (
 
 	"changeme/internal/project"
 	"changeme/internal/recent"
+	"changeme/internal/settings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+const defaultEditorZoom = 100
+
 type ProjectService struct {
 	defaultDirectory string
 	recent           *recent.Store
+	settings         *settings.Store
 	window           application.Window
 	archiveMu        sync.Mutex
 	projectOpen      atomic.Bool
 }
 
 type OpenedProject struct {
-	Project  project.Project `json:"project"`
-	Books    []project.Book  `json:"books"`
-	Revision string          `json:"revision"`
-	Warning  string          `json:"warning"`
+	Project    project.Project `json:"project"`
+	Books      []project.Book  `json:"books"`
+	Revision   string          `json:"revision"`
+	EditorZoom int             `json:"editorZoom"`
+	Warning    string          `json:"warning"`
 }
 
 type RecentProject struct {
@@ -49,7 +54,11 @@ type UpdatedCover struct {
 }
 
 func newProjectService(defaultDirectory, recentPath string) *ProjectService {
-	return &ProjectService{defaultDirectory: defaultDirectory, recent: recent.NewStore(recentPath)}
+	return &ProjectService{
+		defaultDirectory: defaultDirectory,
+		recent:           recent.NewStore(recentPath),
+		settings:         settings.NewStore(filepath.Join(filepath.Dir(recentPath), "project-settings")),
+	}
 }
 
 func (s *ProjectService) DefaultDirectory() string {
@@ -152,7 +161,7 @@ func (s *ProjectService) Create(title, directory string) (OpenedProject, error) 
 	if err != nil {
 		return OpenedProject{}, err
 	}
-	return s.remember(document), nil
+	return s.remember(document, true), nil
 }
 
 func expandHomeDirectory(directory string) (string, error) {
@@ -171,7 +180,27 @@ func (s *ProjectService) Open(path string) (OpenedProject, error) {
 	if err != nil {
 		return OpenedProject{}, err
 	}
-	return s.remember(document), nil
+	return s.remember(document, false), nil
+}
+
+func (s *ProjectService) SetEditorZoom(path string, zoom int) error {
+	if err := project.ValidatePath(path); err != nil {
+		return err
+	}
+	if !validEditorZoom(zoom) {
+		return errors.New("недопустимый масштаб редактора")
+	}
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+	return s.settings.WriteProject(path, settings.Project{EditorZoom: zoom})
+}
+
+func validEditorZoom(zoom int) bool {
+	switch zoom {
+	case 50, 75, 90, defaultEditorZoom, 125, 150, 200:
+		return true
+	}
+	return false
 }
 
 func (s *ProjectService) Save(path, revision string, books []project.Book) (string, error) {
@@ -233,10 +262,17 @@ func (s *ProjectService) Delete(path string) (string, error) {
 		removed = true
 		return slices.Delete(projects, index, index+1), nil
 	})
-	if err != nil && removed {
-		return fmt.Sprintf("Файла больше нет на диске. Не удалось обновить список недавних проектов: %v", err), nil
+	if !removed {
+		return "", err
 	}
-	return "", err
+	var warnings []string
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("Файла больше нет на диске. Не удалось обновить список недавних проектов: %v", err))
+	}
+	if err := s.settings.RemoveProject(path); err != nil {
+		warnings = append(warnings, fmt.Sprintf("Не удалось удалить настройки проекта: %v", err))
+	}
+	return strings.Join(warnings, "\n"), nil
 }
 
 func (s *ProjectService) Rename(path, title string) (RenamedProject, error) {
@@ -264,11 +300,18 @@ func (s *ProjectService) Rename(path, title string) (RenamedProject, error) {
 		result = RenamedProject{Project: renamed, Recent: recentProjectsWithModificationTimes(updated)}
 		return updated, nil
 	})
-	if err != nil && result.Recent != nil {
-		result.Warning = fmt.Sprintf("Проект переименован. Не удалось обновить список недавних проектов: %v", err)
-		return result, nil
+	if result.Recent == nil {
+		return result, err
 	}
-	return result, err
+	var warnings []string
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("Проект переименован. Не удалось обновить список недавних проектов: %v", err))
+	}
+	if err := s.settings.RenameProject(path, result.Project.Path); err != nil {
+		warnings = append(warnings, fmt.Sprintf("Не удалось перенести настройки проекта: %v", err))
+	}
+	result.Warning = strings.Join(warnings, "\n")
+	return result, nil
 }
 
 func recentProjectIndex(projects []project.Project, path string) (int, error) {
@@ -294,12 +337,26 @@ func (s *ProjectService) canQuit() bool {
 	return false
 }
 
-func (s *ProjectService) remember(document project.Document) OpenedProject {
+func (s *ProjectService) remember(document project.Document, isNew bool) OpenedProject {
 	s.projectOpen.Store(true)
-	opened := OpenedProject{Project: document.Project, Books: document.Books, Revision: document.Revision}
-	if err := s.recent.Remember(document.Project); err != nil {
-		opened.Warning = fmt.Sprintf("не удалось сохранить список недавних проектов: %v", err)
+	opened := OpenedProject{Project: document.Project, Books: document.Books, Revision: document.Revision, EditorZoom: defaultEditorZoom}
+	var warnings []string
+	if isNew {
+		if err := s.settings.RemoveProject(document.Project.Path); err != nil {
+			warnings = append(warnings, fmt.Sprintf("не удалось сбросить настройки проекта: %v", err))
+		}
+	} else {
+		preferences, err := s.settings.ReadProject(document.Project.Path)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("не удалось прочитать настройки проекта: %v", err))
+		} else if validEditorZoom(preferences.EditorZoom) {
+			opened.EditorZoom = preferences.EditorZoom
+		}
 	}
+	if err := s.recent.Remember(document.Project); err != nil {
+		warnings = append(warnings, fmt.Sprintf("не удалось сохранить список недавних проектов: %v", err))
+	}
+	opened.Warning = strings.Join(warnings, "\n")
 	return opened
 }
 

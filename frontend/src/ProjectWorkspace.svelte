@@ -46,7 +46,11 @@
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
   let sidebarDrag = $state.raw<{ handle: HTMLElement; pointerId: number; startX: number; startWidth: number }>();
 
-  let editorZoom = $state(100);
+  const initialEditorZoom = project.editorZoom ?? 100;
+  let editorZoom = $state(initialEditorZoom);
+  let savedEditorZoom = initialEditorZoom;
+  let zoomSave: Promise<void> | undefined;
+  let zoomSaveError = $state('');
   let focusMode = $state(false);
   let showFocusHint = $state(false);
   let focusHintTimer: ReturnType<typeof setTimeout>;
@@ -143,6 +147,31 @@
     edits += 1;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => void save(), 1000);
+  }
+
+  function changeEditorZoom(value: number) {
+    if (editorZoom === value) return;
+    editorZoom = value;
+    void saveEditorZoom();
+  }
+
+  function saveEditorZoom() {
+    if (editorZoom === savedEditorZoom) return zoomSave;
+    zoomSave ??= writeEditorZoom().finally(() => { zoomSave = undefined; });
+    return zoomSave;
+  }
+
+  async function writeEditorZoom() {
+    zoomSaveError = '';
+    try {
+      while (editorZoom !== savedEditorZoom) {
+        const zoom = editorZoom;
+        await ProjectService.SetEditorZoom(project.project.path, zoom);
+        savedEditorZoom = zoom;
+      }
+    } catch (error) {
+      zoomSaveError = `Не удалось сохранить масштаб. ${error instanceof Error ? error.message : String(error)}`;
+    }
   }
 
   function editBook(id: string, html: string) {
@@ -273,6 +302,7 @@
     leaving = true;
     try {
       if (await save()) {
+        await saveEditorZoom();
         await onClose(quit);
       } else {
         quitAfterDiscard = quit;
@@ -285,8 +315,14 @@
 
   async function discardAndLeave() {
     clearTimeout(saveTimer);
+    leaving = true;
     discardDialog.close();
-    await onClose(quitAfterDiscard);
+    try {
+      await saveEditorZoom();
+      await onClose(quitAfterDiscard);
+    } finally {
+      leaving = false;
+    }
   }
 
   function useSaveShortcut(event: KeyboardEvent) {
@@ -394,6 +430,7 @@
         </h1>
         <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
+        {#if zoomSaveError}<p class="error" role="alert">{zoomSaveError}</p>{/if}
         {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
       </header>
       <section class="writing-panel" id="book-text" aria-label={activeBook.title} bind:this={panel}>
@@ -401,7 +438,7 @@
           {@const book = activeBook}
           <BookEditor bind:this={bookEditor} html={book.html} onChange={(html) => editBook(book.id, html)}
             onHeadingsChange={(headings) => updateBookHeadings(book.id, headings)} disabled={leaving}
-            bind:zoom={editorZoom} {focusMode} onFocusMode={toggleFocusMode} />
+            bind:zoom={() => editorZoom, changeEditorZoom} {focusMode} onFocusMode={toggleFocusMode} />
         {/key}
       </section>
       <div class="focus-hint" role="status">

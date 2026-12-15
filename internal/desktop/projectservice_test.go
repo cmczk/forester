@@ -58,6 +58,9 @@ func TestRenameUpdatesRecentsAndPreservesBookContents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := service.SetEditorZoom(first.Project.Path, 200); err != nil {
+		t.Fatal(err)
+	}
 	expected := project.Project{Title: "Трилогия", Path: filepath.Join(directory, "Трилогия.fst")}
 	if err := service.recent.Remember(expected); err != nil {
 		t.Fatal(err)
@@ -78,7 +81,7 @@ func TestRenameUpdatesRecentsAndPreservesBookContents(t *testing.T) {
 		t.Fatalf("rename changed the order of recent projects: %v, %v", list, err)
 	}
 	reopened, err := service.Open(expected.Path)
-	if err != nil || reopened.Project != expected || !reflect.DeepEqual(reopened.Books, first.Books) {
+	if err != nil || reopened.Project != expected || reopened.EditorZoom != 200 || !reflect.DeepEqual(reopened.Books, first.Books) {
 		t.Fatalf("reopened project: %+v, %v", reopened, err)
 	}
 	if _, err := service.Save(expected.Path, revision, first.Books); !errors.Is(err, project.ErrChanged) {
@@ -162,11 +165,17 @@ func TestDeleteProjectRemovesArchiveAndRecentEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := service.SetEditorZoom(removed.Project.Path, 75); err != nil {
+		t.Fatal(err)
+	}
 	if warning, err := service.Delete(removed.Project.Path); err != nil || warning != "" {
 		t.Fatalf("delete returned warning %q and error %v", warning, err)
 	}
 	if _, err := os.Stat(removed.Project.Path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("deleted archive stat: %v", err)
+	}
+	if preferences, err := service.settings.ReadProject(removed.Project.Path); err != nil || preferences.EditorZoom != 0 {
+		t.Fatalf("deleted project settings: %+v, %v", preferences, err)
 	}
 	if _, err := project.Open(retained.Project.Path); err != nil {
 		t.Fatalf("other project could not be opened: %v", err)
@@ -221,6 +230,50 @@ func TestRecentProjectModificationTimeFollowsArchiveSaves(t *testing.T) {
 	updated, err := service.RecentProjects()
 	if err != nil || len(updated) != 1 || updated[0].ModifiedAt == list[0].ModifiedAt || updated[0] != recentProjectFromDisk(t, opened.Project) {
 		t.Fatalf("recent projects did not refresh the archive time after saving: %v, %v", updated, err)
+	}
+}
+
+func TestEditorZoomPersistsPerProjectAcrossSessions(t *testing.T) {
+	directory := t.TempDir()
+	recentPath := filepath.Join(directory, "recent.json")
+	service := newProjectService(directory, recentPath)
+	first, err := service.Create("Первый мир", directory)
+	if err != nil || first.EditorZoom != 100 {
+		t.Fatalf("new project returned zoom %d, %v", first.EditorZoom, err)
+	}
+	second, err := service.Create("Второй мир", directory)
+	if err != nil || second.EditorZoom != 100 {
+		t.Fatalf("new project returned zoom %d, %v", second.EditorZoom, err)
+	}
+	before := recentProjectFromDisk(t, first.Project)
+	for _, zoom := range []int{125, 150, 200} {
+		if err := service.SetEditorZoom(first.Project.Path, zoom); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := service.SetEditorZoom(second.Project.Path, 75); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetEditorZoom(first.Project.Path, 120); err == nil {
+		t.Fatal("accepted an unsupported zoom level")
+	}
+	if err := service.RemoveFromRecent(first.Project.Path); err != nil {
+		t.Fatal(err)
+	}
+	service.CloseProject(false)
+
+	restarted := newProjectService(directory, recentPath)
+	for _, item := range []struct {
+		project OpenedProject
+		zoom    int
+	}{{first, 200}, {second, 75}} {
+		reopened, err := restarted.Open(item.project.Project.Path)
+		if err != nil || reopened.Revision != item.project.Revision || reopened.EditorZoom != item.zoom {
+			t.Fatalf("reopened project: %+v, %v, want zoom %d and the original revision", reopened, err, item.zoom)
+		}
+	}
+	if after := recentProjectFromDisk(t, first.Project); after != before {
+		t.Fatalf("changing zoom changed the project modification time: %+v", after)
 	}
 }
 

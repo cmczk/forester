@@ -9,6 +9,7 @@ export interface OpenedProject {
     "project": project$0.Project;
     "books": project$0.Book[] | null;
     "revision": string;
+    "editorZoom": number;
     "warning": string;
 }
 

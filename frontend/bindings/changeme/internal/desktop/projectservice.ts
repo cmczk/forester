@@ -68,3 +68,7 @@ export function SelectDirectory(directory: string): $CancellablePromise<string> 
 export function SelectProject(): $CancellablePromise<string> {
     return $Call.ByID(836046915);
 }
+
+export function SetEditorZoom(path: string, zoom: number): $CancellablePromise<void> {
+    return $Call.ByID(1601485044, path, zoom);
+}
