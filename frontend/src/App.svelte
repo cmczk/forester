@@ -1,7 +1,11 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import FileInput from '@lucide/svelte/icons/file-input';
   import FileText from '@lucide/svelte/icons/file-text';
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import Trash from '@lucide/svelte/icons/trash';
   import { Window } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
@@ -9,10 +13,10 @@
   import ProjectWorkspace from './ProjectWorkspace.svelte';
 
   const projectActions = [
-    { value: 'open', label: 'Открыть проект' },
-    { value: 'reveal', label: 'Показать в папке' },
-    { value: 'rename', label: 'Переименовать проект…' },
-    { value: 'delete', label: 'Удалить проект…', destructive: true },
+    { value: 'open', label: 'Открыть проект', icon: FileInput },
+    { value: 'reveal', label: 'Показать в папке', icon: FolderOpen },
+    { value: 'rename', label: 'Переименовать проект…', icon: Pencil },
+    { value: 'delete', label: 'Удалить проект…', icon: Trash, destructive: true },
   ] as const;
   type ProjectAction = typeof projectActions[number]['value'];
 

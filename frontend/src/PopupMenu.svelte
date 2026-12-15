@@ -5,7 +5,7 @@
   let { id, label, items, origin, anchor, selected, searchLabel, status, compact = false, onChoose, onDismiss }: {
     id: string;
     label: string;
-    items: readonly { value: Value; label: string; title?: string; destructive?: boolean }[];
+    items: readonly { value: Value; label: string; title?: string; destructive?: boolean; icon?: typeof Check }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
     selected?: Value;
@@ -107,7 +107,8 @@
       <button type="button" role={selected === undefined ? 'menuitem' : 'menuitemradio'} tabindex="-1"
         aria-checked={selected === undefined ? undefined : selected === item.value} title={item.title} class:destructive={item.destructive}
         onclick={() => onChoose(item.value)}>
-        {item.label}
+        {#if item.icon}<item.icon class="item-icon" size={16} aria-hidden="true" />{/if}
+        <span class="item-label">{item.label}</span>
         {#if selected === item.value}<Check size={14} aria-hidden="true" />{/if}
       </button>
     {/each}
@@ -136,6 +137,7 @@
     max-height: min(360px, calc(100dvh - 16px));
     overflow: hidden;
   }
+  .popup-menu:has(:global(.item-icon)) { width: min(248px, calc(100vw - 16px)); }
   .compact {
     width: min(96px, calc(100vw - 16px));
     max-height: min(320px, calc(100dvh - 16px));
@@ -165,7 +167,7 @@
   button {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
     width: 100%;
     min-height: 36px;
     padding: 7px 10px;
@@ -175,6 +177,8 @@
     text-align: left;
     font-size: .875rem;
   }
+  .item-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  button :global(svg) { flex-shrink: 0; }
   button:hover, button:focus-visible { background: var(--surface-hover); }
   button[aria-checked='true'] { color: var(--accent); background: var(--surface-hover); }
   button:focus-visible { outline-offset: -2px; }
