@@ -8,7 +8,7 @@
   import ChoiceMenu from './ChoiceMenu.svelte';
   import type { createItemDrag } from './itemDrag';
 
-  let { collectionID, itemDrag, texts, available, disabled, onCreate, onLink, onOpen, onMove, onRemove }: {
+  let { collectionID, itemDrag, texts, available, disabled, onCreate, onLink, onOpen, onMove, onRemove, onTextMenu }: {
     collectionID: string;
     itemDrag: ReturnType<typeof createItemDrag>;
     texts: Text[];
@@ -19,6 +19,7 @@
     onOpen: (id: string) => void;
     onMove: (id: string, offset: number) => void;
     onRemove: (id: string) => void;
+    onTextMenu: (event: (MouseEvent | KeyboardEvent) & { currentTarget: HTMLButtonElement }, id: string) => void;
   } = $props();
 </script>
 
@@ -35,7 +36,8 @@
       {#each texts as text, index (text.id)}
         <li {...itemDrag.target({ kind: 'text', id: text.id, collectionID }, disabled)}>
           <button type="button" class="open-text" onclick={() => onOpen(text.id)} {disabled} draggable={!disabled}
-            ondragstart={(event) => itemDrag.start(event, { kind: 'text', id: text.id, collectionID })} ondragend={itemDrag.finish}>
+            ondragstart={(event) => itemDrag.start(event, { kind: 'text', id: text.id, collectionID })} ondragend={itemDrag.finish}
+            aria-haspopup="menu" oncontextmenu={(event) => onTextMenu(event, text.id)} onkeydown={(event) => onTextMenu(event, text.id)}>
             <GripVertical size={16} aria-hidden="true" />
             <span>{text.title}</span>
           </button>

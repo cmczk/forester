@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, onMount, tick, untrack } from 'svelte';
+  import { flushSync, onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -18,8 +18,10 @@
   import { CollectionKind, TextKind, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
+  import ProjectTrash, { type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
   import { createItemDrag, moveRelative, type DropPosition, type DropTarget, type ItemLocation, type TextLocation } from './itemDrag';
+  import { nextSidebarRow } from './sidebarNavigation';
 
   let { opened, onClose, onDirtyChange }: {
     opened: OpenedProject;
@@ -38,20 +40,33 @@
     { value: CollectionKind.CollectionKindCycle, label: 'Цикл' },
   ];
   const initialOrder = project.rootOrder!;
-  const initialItem = initialOrder[0];
   let texts = $state<Text[]>(project.texts ?? []);
   let collections = $state<Collection[]>(project.collections ?? []);
   let rootOrder = $state<RootItem[]>(initialOrder);
-  let activeTextID = $state(initialItem?.collection ? '' : initialItem?.id ?? '');
-  let activeCollectionID = $state(initialItem?.collection ? initialItem.id : '');
   let textsByID = $derived(new Map(texts.map((text) => [text.id, text])));
   let collectionsByID = $derived(new Map(collections.map((collection) => [collection.id, collection])));
+  let visibleRootOrder = $derived(rootOrder.filter(isVisibleRootItem));
+  const initialItem = untrack(() => visibleRootOrder[0]);
+  let activeTextID = $state(initialItem?.collection ? '' : initialItem?.id ?? '');
+  let activeCollectionID = $state(initialItem?.collection ? initialItem.id : '');
   let activeText = $derived(textsByID.get(activeTextID));
   let activeCollection = $derived(collectionsByID.get(activeCollectionID));
   let activeItem = $derived(activeText ?? activeCollection);
   let itemNoun = $derived(activeText ? 'произведения' : 'коллекции');
-  let availableTexts = $derived(texts.filter((text) => !activeCollection?.textIds?.includes(text.id))
+  let availableTexts = $derived(texts.filter((text) => !text.trashed && !activeCollection?.textIds?.includes(text.id))
     .map((text) => ({ value: text.id, label: text.title })));
+  let trashSources: TrashSource[] = $derived([
+    {
+      kind: 'text', items: texts, icon: FileText, menuLabel: 'Действия с произведением', deleteNoun: 'произведение',
+      deleteDescription: 'Произведение будет удалено из проекта навсегда.',
+      moveToTrash: trashText, restore: restoreText, deletePermanently: deleteText,
+    },
+    {
+      kind: 'collection', items: collections, icon: LibraryBig, menuLabel: 'Действия с коллекцией', deleteNoun: 'коллекцию',
+      deleteDescription: 'Коллекция будет удалена навсегда. Её произведения сохранятся в проекте.',
+      moveToTrash: trashCollection, restore: restoreCollection, deletePermanently: deleteCollection,
+    },
+  ]);
   const expandedCollections = new SvelteSet<string>();
   const expandedTexts = new SvelteSet<string>();
   const textHeadings = new SvelteMap<string, TextHeading[]>();
@@ -94,6 +109,7 @@
   let addTextDialog: HTMLDialogElement;
   let addCollectionDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
+  let projectTrash: ReturnType<typeof ProjectTrash>;
   let newTextTitle = $state('');
   let newTextKind = $state<TextKind>();
   let newTextCollection = $state<Collection>();
@@ -154,7 +170,7 @@
   }
 
   function toggleFocusMode() {
-    if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || discardDialog.open) return;
+    if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || discardDialog.open || projectTrash?.isOpen()) return;
     commitTitleEdit();
     endSidebarDrag();
     textEditor?.focusText();
@@ -165,7 +181,7 @@
   }
 
   function useWorkspaceShortcut(event: KeyboardEvent) {
-    if (addTextDialog.open || addCollectionDialog.open || discardDialog.open) return;
+    if (projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || discardDialog.open) return;
     const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing;
     if (event.key === sidebarShortcut && unmodified && !focusMode && !leaving) {
       event.preventDefault();
@@ -317,21 +333,25 @@
   }
 
   function collectionMembers(collection: Collection) {
-    return (collection.textIds ?? []).map((id) => textsByID.get(id)).filter((text) => text !== undefined);
+    return (collection.textIds ?? []).map((id) => textsByID.get(id)).filter((text): text is Text => text !== undefined && !text.trashed);
   }
 
   function linkText(collection: Collection, id: string) {
     if (collection.textIds?.includes(id)) return;
     collection.textIds = [...(collection.textIds ?? []), id];
+    if (textsByID.get(id)?.collectionOnly) removeRootItem(id);
     expandedCollections.add(collection.id);
     recordEdit();
   }
 
   function moveText(collection: Collection, id: string, offset: number) {
     const ids = collection.textIds ?? [];
+    const members = collectionMembers(collection);
+    const index = members.findIndex((text) => text.id === id);
+    const neighbor = members[index + offset];
+    if (index < 0 || !neighbor) return;
     const source = ids.indexOf(id);
-    const destination = source + offset;
-    if (source < 0 || destination < 0 || destination >= ids.length) return;
+    const destination = ids.indexOf(neighbor.id);
     [ids[source], ids[destination]] = [ids[destination], ids[source]];
     recordEdit();
   }
@@ -378,6 +398,20 @@
     return rootOrder.findIndex((item) => item.id === id && !!item.collection === collection);
   }
 
+  function isVisibleRootItem(item: RootItem) {
+    const entity = item.collection ? collectionsByID.get(item.id) : textsByID.get(item.id);
+    return !!entity && !entity.trashed;
+  }
+
+  function ensureRootItem(id: string, collection = false) {
+    if (rootItemIndex(id, collection) < 0) rootOrder.push(collection ? { id, collection: true } : { id });
+  }
+
+  function removeRootItem(id: string, collection = false) {
+    const index = rootItemIndex(id, collection);
+    if (index >= 0) rootOrder.splice(index, 1);
+  }
+
   function dropItemAtRoot(source: ItemLocation, target: DropTarget, position: DropPosition) {
     const anchor = target.kind === 'root' ? -1 : rootItemIndex(target.id, target.kind === 'collection');
     if (position !== 'inside' && anchor < 0) return;
@@ -401,7 +435,7 @@
   function showTextAtRoot(text: Text) {
     if (!text.collectionOnly) return;
     text.collectionOnly = false;
-    rootOrder.push({ id: text.id });
+    ensureRootItem(text.id);
   }
 
   function unlinkText(collection: Collection, id: string) {
@@ -411,11 +445,101 @@
 
   function removeTextLink(collection: Collection, id: string) {
     unlinkText(collection, id);
-    const text = textsByID.get(id);
-    if (text?.collectionOnly && !collections.some((item) => item.textIds?.includes(id))) {
-      showTextAtRoot(text);
-    }
+    showUnlinkedTextAtRoot(id);
     recordEdit();
+  }
+
+  function showUnlinkedTextAtRoot(id: string) {
+    const text = textsByID.get(id);
+    if (!text?.collectionOnly || text.trashed || findActiveCollection(id)) return;
+    // Keep collection-only placement while an original collection can still be restored.
+    if (!collections.some((collection) => collection.textIds?.includes(id))) text.collectionOnly = false;
+    ensureRootItem(id);
+  }
+
+  function findActiveCollection(textID: string) {
+    return collections.find((collection) => !collection.trashed && collection.textIds?.includes(textID));
+  }
+
+  function selectNearbyRoot(index: number) {
+    const item = rootOrder.slice(index + 1).find(isVisibleRootItem) ?? rootOrder.findLast(isVisibleRootItem);
+    if (item?.collection) selectCollection(item.id);
+    else selectText(item?.id ?? '');
+  }
+
+  function trashText(id: string) {
+    const text = textsByID.get(id);
+    if (!text) return;
+    commitTitleEdit();
+    itemDrag.finish();
+    text.trashed = true;
+    if (activeTextID !== id) return;
+    if (activeCollectionID) selectCollection(activeCollectionID);
+    else selectNearbyRoot(rootItemIndex(id));
+  }
+
+  function trashCollection(id: string) {
+    const collection = collectionsByID.get(id);
+    if (!collection) return;
+    commitTitleEdit();
+    itemDrag.finish();
+    collection.trashed = true;
+    for (const textID of collection.textIds ?? []) showUnlinkedTextAtRoot(textID);
+    if (activeCollectionID !== id) return;
+    if (activeText) {
+      const parent = activeText.collectionOnly ? findActiveCollection(activeTextID) : undefined;
+      selectText(activeTextID, parent?.id);
+    } else {
+      selectNearbyRoot(rootItemIndex(id, true));
+    }
+  }
+
+  function restoreText(id: string) {
+    const text = textsByID.get(id);
+    if (!text) return;
+    text.trashed = false;
+    if (text.collectionOnly) showUnlinkedTextAtRoot(id);
+    else ensureRootItem(id);
+    textsExpanded = true;
+  }
+
+  function restoreCollection(id: string) {
+    const collection = collectionsByID.get(id);
+    if (!collection) return;
+    collection.trashed = false;
+    ensureRootItem(id, true);
+    for (const textID of collection.textIds ?? []) {
+      if (!textsByID.get(textID)?.collectionOnly) continue;
+      removeRootItem(textID);
+      if (activeTextID === textID && !activeCollectionID) selectText(textID, id);
+    }
+    textsExpanded = true;
+  }
+
+  function deleteText(id: string) {
+    texts = texts.filter((text) => text.id !== id);
+    removeRootItem(id);
+    expandedTexts.delete(id);
+    textHeadings.delete(id);
+    for (const collection of collections) {
+      if (collection.textIds?.includes(id)) unlinkText(collection, id);
+    }
+  }
+
+  function deleteCollection(id: string) {
+    const members = collectionsByID.get(id)?.textIds ?? [];
+    collections = collections.filter((collection) => collection.id !== id);
+    removeRootItem(id, true);
+    expandedCollections.delete(id);
+    for (const textID of members) {
+      expandedTexts.delete(textRowID(textID, id));
+      showUnlinkedTextAtRoot(textID);
+    }
+  }
+
+  function saveTrashChange() {
+    recordEdit();
+    void save();
   }
 
   function updateTextHeadings(id: string, headings: TextHeading[]) {
@@ -434,22 +558,11 @@
   }
 
   function navigateItems(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-    const rows = Array.from(event.currentTarget.closest('nav')?.querySelectorAll<HTMLButtonElement>('.item-button') ?? []);
-    const index = rows.indexOf(event.currentTarget);
-    if (index < 0) return;
-    let target: number;
-    switch (event.key) {
-      case 'ArrowDown': target = (index + 1) % rows.length; break;
-      case 'ArrowUp': target = (index + rows.length - 1) % rows.length; break;
-      case 'Home': target = 0; break;
-      default: target = rows.length - 1;
-    }
-    event.preventDefault();
-    const row = rows[target];
+    const row = nextSidebarRow(event);
+    if (!row) return;
     const { textId, collectionId = '' } = row.dataset;
     if (textId) selectText(textId, collectionId);
-    else selectCollection(collectionId);
+    else if (collectionId) selectCollection(collectionId);
     row.focus();
   }
 
@@ -585,13 +698,18 @@
   {@const rowID = textRowID(text.id, collectionID)}
   {@const expanded = expandedTexts.has(rowID)}
   {@const location = { kind: 'text' as const, id: text.id, collectionID }}
+  {@const trashTarget = { kind: 'text', id: text.id }}
   <li>
     <button type="button" class="item-button" aria-controls={`text-outline-${rowID}`}
       aria-expanded={expanded} aria-current={text.id === activeTextID && collectionID === activeCollectionID ? 'true' : undefined}
       data-text-id={text.id} data-collection-id={collectionID} title={text.title} disabled={leaving}
       draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
       {...itemDrag.target(location, leaving)}
-      onclick={() => toggleText(text.id, collectionID)} onkeydown={navigateItems}>
+      aria-haspopup="menu" oncontextmenu={(event) => projectTrash.showMenu(event, trashTarget)}
+      onclick={() => toggleText(text.id, collectionID)} onkeydown={(event) => {
+        projectTrash.showMenu(event, trashTarget);
+        navigateItems(event);
+      }}>
       <FileText size={16} aria-hidden="true" />
       <span class="item-name">{text.title}</span>
       <GripVertical class="item-grip" size={14} aria-hidden="true" />
@@ -617,13 +735,18 @@
 {#snippet collectionRow(collection: Collection)}
   {@const expanded = expandedCollections.has(collection.id)}
   {@const location = { kind: 'collection' as const, id: collection.id }}
+  {@const trashTarget = { kind: 'collection', id: collection.id }}
   <li>
     <button type="button" class="item-button" aria-controls={`collection-members-${collection.id}`}
       aria-expanded={expanded} aria-current={!activeText && collection.id === activeCollectionID ? 'true' : undefined}
       data-collection-id={collection.id} title={collection.title} disabled={leaving}
       draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
       {...itemDrag.target(location, leaving)}
-      onclick={() => toggleCollection(collection.id)} onkeydown={navigateItems}>
+      aria-haspopup="menu" oncontextmenu={(event) => projectTrash.showMenu(event, trashTarget)}
+      onclick={() => toggleCollection(collection.id)} onkeydown={(event) => {
+        projectTrash.showMenu(event, trashTarget);
+        navigateItems(event);
+      }}>
       <LibraryBig size={16} aria-hidden="true" />
       <span class="item-name">{collection.title}</span>
       <GripVertical class="item-grip" size={14} aria-hidden="true" />
@@ -639,8 +762,7 @@
   </li>
 {/snippet}
 
-<div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
-  bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
+{#snippet sidebar(trashSection: Snippet)}
   <aside class="sidebar" id="project-sidebar" aria-label="Проект" hidden={focusMode}>
     {#if !sidebarCollapsed}
       <div class="project-heading">
@@ -651,43 +773,46 @@
       </div>
     {/if}
 
-    <section class="sidebar-texts" id="project-texts" hidden={sidebarCollapsed} aria-labelledby="texts-heading">
-      <div class="texts-header">
-        <button class="texts-toggle" id="texts-heading" type="button" aria-expanded={textsExpanded}
-          aria-controls="texts-list" title="Перетащите сюда произведение, чтобы вынести его из коллекции"
-          {...itemDrag.target({ kind: 'root' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
-          {#if textsExpanded}
-            <SquareMinus size={14} aria-hidden="true" />
-          {:else}
-            <SquarePlus size={14} aria-hidden="true" />
-          {/if}
-          <span>Произведения</span>
-        </button>
-        <div class="texts-actions">
-          <button class="icon-button" type="button" aria-label="Добавить произведение" title="Добавить произведение"
-            onclick={() => showAddText()} disabled={leaving}>
-            <FilePlus size={20} aria-hidden="true" />
-          </button>
-          <button class="icon-button" type="button" aria-label="Создать коллекцию" title="Создать коллекцию"
-            onclick={showAddCollection} disabled={leaving}>
-            <FolderPlus size={20} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-      <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
-        <ul class="item-list">
-          {#each rootOrder as item (`${item.collection ? 'collection' : 'text'}-${item.id}`)}
-            {#if item.collection}
-              {@const collection = collectionsByID.get(item.id)}
-              {#if collection}{@render collectionRow(collection)}{/if}
+    <div class="sidebar-texts" id="project-texts" hidden={sidebarCollapsed}>
+      <section aria-labelledby="texts-heading">
+        <div class="texts-header">
+          <button class="texts-toggle" id="texts-heading" type="button" aria-expanded={textsExpanded}
+            aria-controls="texts-list" title="Перетащите сюда произведение, чтобы вынести его из коллекции"
+            {...itemDrag.target({ kind: 'root' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
+            {#if textsExpanded}
+              <SquareMinus size={14} aria-hidden="true" />
             {:else}
-              {@const text = textsByID.get(item.id)}
-              {#if text}{@render textRow(text, '')}{/if}
+              <SquarePlus size={14} aria-hidden="true" />
             {/if}
-          {/each}
-        </ul>
-      </nav>
-    </section>
+            <span>Произведения</span>
+          </button>
+          <div class="texts-actions">
+            <button class="icon-button" type="button" aria-label="Добавить произведение" title="Добавить произведение"
+              onclick={() => showAddText()} disabled={leaving}>
+              <FilePlus size={20} aria-hidden="true" />
+            </button>
+            <button class="icon-button" type="button" aria-label="Создать коллекцию" title="Создать коллекцию"
+              onclick={showAddCollection} disabled={leaving}>
+              <FolderPlus size={20} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
+          <ul class="item-list">
+            {#each visibleRootOrder as item (`${item.collection ? 'collection' : 'text'}-${item.id}`)}
+              {#if item.collection}
+                {@const collection = collectionsByID.get(item.id)}
+                {#if collection}{@render collectionRow(collection)}{/if}
+              {:else}
+                {@const text = textsByID.get(item.id)}
+                {#if text}{@render textRow(text, '')}{/if}
+              {/if}
+            {/each}
+          </ul>
+        </nav>
+      </section>
+      {@render trashSection()}
+    </div>
 
     <button class="sidebar-toggle icon-button" type="button" bind:this={sidebarToggle} aria-label={sidebarToggleLabel}
       title={`${sidebarToggleLabel} (${sidebarShortcut})`} aria-keyshortcuts={sidebarShortcut} aria-controls="project-texts"
@@ -699,6 +824,12 @@
       {/if}
     </button>
   </aside>
+{/snippet}
+
+<div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
+  bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
+  <ProjectTrash sources={trashSources} {sidebarCollapsed} disabled={leaving} onChange={saveTrashChange}
+    onFocusSidebar={() => sidebarToggle.focus()} children={sidebar} bind:this={projectTrash} />
 
   {#if !sidebarCollapsed && !focusMode}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The separator supports keyboard resizing.) -->
@@ -761,7 +892,7 @@
           <CollectionView collectionID={collection.id} {itemDrag} texts={collectionMembers(collection)} available={availableTexts} disabled={leaving}
             onCreate={() => showAddText(collection)} onLink={(id) => linkText(collection, id)}
             onOpen={(id) => selectText(id, collection.id)} onMove={(id, offset) => moveText(collection, id, offset)}
-            onRemove={(id) => removeTextLink(collection, id)} />
+            onRemove={(id) => removeTextLink(collection, id)} onTextMenu={(event, id) => projectTrash.showMenu(event, { kind: 'text', id })} />
         {/key}
       {/if}
     </main>
@@ -776,6 +907,7 @@
           <LibraryBig size={16} aria-hidden="true" /> Создать коллекцию
         </button>
       </div>
+      {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
       {#if settingsSaveError}<p class="error" role="alert">{settingsSaveError}</p>{/if}
       {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
     </main>
@@ -886,14 +1018,14 @@
   .resizing :global(*) { cursor: inherit !important; }
   .project-name { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 720; }
   .sidebar-texts { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 30px 16px 10px; }
-  .texts-header {
+  .sidebar :global(.texts-header) {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 4px;
     margin: 0 -8px 8px;
   }
-  .texts-toggle {
+  .sidebar :global(.texts-toggle) {
     display: flex;
     flex: 1;
     align-items: center;
@@ -908,18 +1040,18 @@
     font-size: .875rem;
     font-weight: 680;
   }
-  .texts-toggle :global(svg) { flex-shrink: 0; color: var(--accent); }
-  .texts-actions { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
-  .texts-actions button {
+  .sidebar :global(.texts-toggle svg) { flex-shrink: 0; color: var(--accent); }
+  .sidebar :global(.texts-actions) { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
+  .sidebar :global(.texts-actions button) {
     border: 0;
     color: var(--accent);
     background: transparent;
   }
-  .texts-actions button:hover:enabled { background: var(--surface-hover); }
-  .item-list, .item-children { padding: 0; border-left: 1px solid var(--border); list-style: none; }
-  .item-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 0 0 0 8px; }
+  .sidebar :global(.texts-actions button:hover:enabled) { background: var(--surface-hover); }
+  .sidebar :global(.item-list), .item-children { padding: 0; border-left: 1px solid var(--border); list-style: none; }
+  .sidebar :global(.item-list) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 0 0 0 8px; }
   .item-children { margin: 2px 0 4px 17px; }
-  .item-button {
+  .sidebar :global(.item-button) {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -932,7 +1064,7 @@
     text-align: left;
     font-size: 0.875rem;
   }
-  .item-button { width: 100%; overflow: hidden; padding-inline-end: 14px; }
+  .sidebar :global(.item-button) { width: 100%; overflow: hidden; padding-inline-end: 14px; }
   .item-button[aria-current='true'] {
     box-shadow: inset 2px 0 var(--accent);
     color: var(--accent);
@@ -943,9 +1075,9 @@
   .item-button[data-item-drop='before'] { box-shadow: inset 0 2px var(--accent); }
   .item-button[data-item-drop='after'] { box-shadow: inset 0 -2px var(--accent); }
   :is(.item-button, .texts-toggle)[data-item-drop='inside'] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface-hover); }
-  :is(.item-button, .heading-button):hover:enabled { color: var(--accent); background: var(--surface-hover); }
-  .item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item-button :global(svg) { flex-shrink: 0; }
+  .sidebar :global(.item-button:hover:enabled), .heading-button:hover:enabled { color: var(--accent); background: var(--surface-hover); }
+  .sidebar :global(.item-name) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar :global(.item-button svg) { flex-shrink: 0; }
   .item-button[aria-expanded='true'] :global(.item-caret) { transform: rotate(90deg); }
   .heading-button, .empty-outline { padding: 6px 8px; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
   .heading-button { width: 100%; min-height: 30px; border: 0; background: transparent; text-align: left; }
@@ -1044,6 +1176,6 @@
     .sidebar-resizer { display: none; }
     .project-heading { padding-top: 10px; }
     .sidebar-texts { padding-block: 10px; }
-    .item-button { min-height: 32px; }
+    .sidebar :global(.item-button) { min-height: 32px; }
   }
 </style>
