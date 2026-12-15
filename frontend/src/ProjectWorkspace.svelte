@@ -565,7 +565,7 @@
   <aside class="sidebar" id="project-sidebar" aria-label="Проект" hidden={focusMode}>
     {#if !sidebarCollapsed}
       <div class="project-heading">
-        <button class="back" type="button" aria-label="К проектам" onclick={() => leave(false)} disabled={leaving}>
+        <button class="back icon-button" type="button" aria-label="К проектам" onclick={() => leave(false)} disabled={leaving}>
           <ArrowLeft size={18} aria-hidden="true" />
         </button>
         <p class="project-name" title={project.project.path}>{project.project.title}</p>
@@ -584,13 +584,13 @@
           <span>Произведения</span>
         </button>
         <div class="texts-actions">
-          <button type="button" aria-label="Добавить произведение" title="Добавить произведение"
+          <button class="icon-button" type="button" aria-label="Добавить произведение" title="Добавить произведение"
             onclick={() => showAddText()} disabled={leaving}>
-            <FilePlus size={16} aria-hidden="true" />
+            <FilePlus size={20} aria-hidden="true" />
           </button>
-          <button type="button" aria-label="Создать коллекцию" title="Создать коллекцию"
+          <button class="icon-button" type="button" aria-label="Создать коллекцию" title="Создать коллекцию"
             onclick={showAddCollection} disabled={leaving}>
-            <FolderPlus size={16} aria-hidden="true" />
+            <FolderPlus size={20} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -624,7 +624,7 @@
       </nav>
     </section>
 
-    <button class="sidebar-toggle" type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-controls="project-texts"
+    <button class="sidebar-toggle icon-button" type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-controls="project-texts"
       aria-expanded={!sidebarCollapsed} onclick={toggleSidebar}>
       {#if sidebarCollapsed}
         <PanelLeftOpen size={18} aria-hidden="true" />
@@ -667,10 +667,10 @@
         </h1>
         {#if activeText}
           <ChoiceMenu id="text-kind" label="Тип произведения" placeholder="Тип не указан"
-            items={textKinds} value={activeText.kind} disabled={leaving} onChoose={changeTextKind} />
+            items={textKinds} value={activeText.kind} disabled={leaving} alignRight onChoose={changeTextKind} />
         {:else if activeCollection}
           <ChoiceMenu id="collection-kind" label="Тип коллекции" placeholder="Выберите тип"
-            items={collectionKinds} value={activeCollection.kind} disabled={leaving} onChoose={changeCollectionKind} />
+            items={collectionKinds} value={activeCollection.kind} disabled={leaving} alignRight onChoose={changeCollectionKind} />
         {/if}
         <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
@@ -782,12 +782,6 @@
   }
   .project-heading { display: flex; flex: none; align-items: center; gap: 12px; padding: 22px 16px 0; }
   .back, .sidebar-toggle {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
     border: 1px solid var(--border);
     color: var(--accent);
     background: var(--surface);
@@ -829,6 +823,7 @@
   .texts-header {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 4px;
     margin: 0 -8px 8px;
   }
@@ -837,7 +832,7 @@
     flex: 1;
     align-items: center;
     gap: 5px;
-    min-width: 0;
+    min-width: max-content;
     min-height: 28px;
     padding: 0;
     border: 0;
@@ -847,15 +842,9 @@
     font-size: .875rem;
     font-weight: 680;
   }
-  .texts-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .texts-toggle :global(svg) { flex-shrink: 0; color: var(--accent); }
   .texts-actions { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
   .texts-actions button {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 28px;
-    padding: 0;
     border: 0;
     color: var(--accent);
     background: transparent;

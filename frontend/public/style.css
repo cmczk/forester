@@ -18,6 +18,7 @@
     --surface: #1c2720;
     --surface-hover: #25342a;
     --inset: #151f18;
+    --control-height: 44px;
     --page-width: 1440px;
     --page-gutter: clamp(20px, 5vw, 72px);
 }
@@ -31,6 +32,15 @@ button, input, dialog { border-radius: 0; }
 button { cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
 :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+button.icon-button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--control-height);
+    height: var(--control-height);
+    padding: 0;
+}
 
 main { max-width: var(--page-width); margin: 0 auto; padding: 54px var(--page-gutter) 48px; }
 .page-heading {
@@ -149,9 +159,6 @@ h1:focus { outline: none; }
 .cover-action:focus-visible, .project-open:focus-visible { outline-offset: -3px; }
 .has-cover .cover-action {
     inset: auto 6px 6px auto;
-    width: 36px;
-    height: 36px;
-    padding: 0;
     border: 1px solid #fff3;
     color: #fff;
     background: #121914ed;

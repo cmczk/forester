@@ -2,7 +2,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import PopupMenu from './PopupMenu.svelte';
 
-  let { id, label, placeholder, items, value, disabled = false, fullWidth = false, searchLabel, onChoose }: {
+  let { id, label, placeholder, items, value, disabled = false, fullWidth = false, alignRight = false, searchLabel, onChoose }: {
     id: string;
     label: string;
     placeholder: string;
@@ -10,6 +10,7 @@
     value?: Value;
     disabled?: boolean;
     fullWidth?: boolean;
+    alignRight?: boolean;
     searchLabel?: string;
     onChoose: (value: Value) => void;
   } = $props();
@@ -48,11 +49,11 @@
   aria-controls={origin && !disabled ? menuID : undefined}
   onclick={() => origin ? dismiss(true) : openMenu()} onkeydown={handleKey}>
   <span>{displayLabel}</span>
-  <ChevronDown size={14} aria-hidden="true" />
+  <ChevronDown class="caret" size={14} aria-hidden="true" />
 </button>
 
 {#if origin && !disabled}
-  <PopupMenu id={menuID} {label} {items} {origin} anchor={trigger} width={fullWidth ? origin.width : undefined} selected={value}
+  <PopupMenu id={menuID} {label} {items} {origin} anchor={trigger} {alignRight} width={fullWidth ? origin.width : undefined} selected={value}
     {searchLabel} onChoose={choose} onDismiss={dismiss} />
 {/if}
 
@@ -63,7 +64,7 @@
     justify-content: space-between;
     gap: 8px;
     min-width: 0;
-    min-height: 36px;
+    min-height: var(--control-height);
     padding: 6px 10px;
     border: 1px solid var(--border);
     color: inherit;
@@ -75,5 +76,6 @@
     border-color: var(--border-hover);
     background: var(--surface-hover);
   }
-  .full-width { width: 100%; min-height: 42px; background: var(--inset); }
+  button[aria-expanded='true'] :global(.caret) { transform: rotate(180deg); }
+  .full-width { width: 100%; background: var(--inset); }
 </style>

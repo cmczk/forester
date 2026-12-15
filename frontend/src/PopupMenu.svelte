@@ -2,13 +2,14 @@
   import Check from '@lucide/svelte/icons/check';
   import { onMount, tick } from 'svelte';
 
-  let { id, label, items, origin, anchor, width, selected, searchLabel, status, emptyLabel = 'Ничего не найдено',
+  let { id, label, items, origin, anchor, alignRight = false, width, selected, searchLabel, status, emptyLabel = 'Ничего не найдено',
     compact = false, onChoose, onDismiss }: {
     id: string;
     label: string;
     items: readonly { value: Value; label: string; title?: string; destructive?: boolean; icon?: typeof Check; separatorBefore?: boolean }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
+    alignRight?: boolean;
     width?: number;
     selected?: Value;
     searchLabel?: string;
@@ -30,13 +31,15 @@
   function positionMenu() {
     const margin = 8;
     const height = menu.offsetHeight;
-    const anchorTop = anchor?.getBoundingClientRect().top;
+    const menuWidth = menu.getBoundingClientRect().width;
+    const anchorBounds = anchor?.getBoundingClientRect();
+    const left = alignRight && anchorBounds ? anchorBounds.right - menuWidth : origin.x;
     let top = origin.y;
-    if (top + height > window.innerHeight - margin && anchorTop !== undefined && anchorTop >= height + margin) {
-      top = anchorTop - height - 4;
+    if (top + height > window.innerHeight - margin && anchorBounds && anchorBounds.top >= height + margin) {
+      top = anchorBounds.top - height - 4;
     }
     position = {
-      left: Math.max(margin, Math.min(origin.x, window.innerWidth - menu.offsetWidth - margin)),
+      left: Math.max(margin, Math.min(left, window.innerWidth - menuWidth - margin)),
       top: Math.max(margin, Math.min(top, window.innerHeight - height - margin)),
     };
     positioned = true;

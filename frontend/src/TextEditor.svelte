@@ -578,11 +578,11 @@
 
 <div class="editor-tools" bind:this={toolbar} hidden={focusMode}>
   <div class="tool-group" role="group" aria-label="История правок">
-    <button type="button" title={`Отменить (${modifier}+Z)`} aria-label="Отменить" disabled={disabled || !canUndo}
+    <button class="icon-button" type="button" title={`Отменить (${modifier}+Z)`} aria-label="Отменить" disabled={disabled || !canUndo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().undo().run()}>
       <Undo2 size={16} aria-hidden="true" />
     </button>
-    <button type="button" title={`Повторить (${modifier}+Shift+Z / ${modifier}+Y)`} aria-label="Повторить" disabled={disabled || !canRedo}
+    <button class="icon-button" type="button" title={`Повторить (${modifier}+Shift+Z / ${modifier}+Y)`} aria-label="Повторить" disabled={disabled || !canRedo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().redo().run()}>
       <Redo2 size={16} aria-hidden="true" />
     </button>
@@ -626,24 +626,24 @@
         else commitSize(event.currentTarget, false);
       }}
       onkeydown={(event) => handleSizeKey(event, event.currentTarget)} />
-    <button type="button" class="font-size-toggle" aria-label="Предложенные размеры шрифта" title="Предложенные размеры шрифта"
+    <button type="button" class="font-size-toggle icon-button" aria-label="Предложенные размеры шрифта" title="Предложенные размеры шрифта"
       aria-haspopup="menu" aria-expanded={openMenu?.type === 'size'} aria-controls={openMenu?.type === 'size' ? 'font-size-menu' : undefined}
       disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()}
       onclick={() => sizeControl && toggleMenu('size', sizeControl)}
       onkeydown={(event) => sizeControl && openWithArrow(event, 'size', sizeControl)}>
-      <ChevronDown class="style-caret" size={12} aria-hidden="true" />
+      <ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
   </div>
   <div class="tool-group" role="group" aria-label="Форматирование текста">
     {#each formats as format (format.type)}
-      <button type="button" class={format.type} title={`${format.label} (${modifier}+${format.shortcut})`} aria-label={format.label}
+      <button type="button" class={['icon-button', format.type]} title={`${format.label} (${modifier}+${format.shortcut})`} aria-label={format.label}
         aria-pressed={activeFormats.includes(format.type)} disabled={disabled || !editor}
         onmousedown={(event) => event.preventDefault()} onclick={() => editor && format.apply(editor)}>
         <format.icon size={16} aria-hidden="true" />
       </button>
     {/each}
   </div>
-  <button type="button" class="focus-trigger" aria-label="Режим фокуса" aria-keyshortcuts="F12" title="Режим фокуса (F12)"
+  <button type="button" class="focus-trigger icon-button" aria-label="Режим фокуса" aria-keyshortcuts="F12" title="Режим фокуса (F12)"
     disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()} onclick={onFocusMode}>
     <Focus size={16} aria-hidden="true" />
   </button>
@@ -699,7 +699,8 @@
     flex-wrap: wrap;
     gap: 8px;
     padding: 8px 16px;
-    padding-inline-start: max(16px, calc((100% - 800px) / 2));
+    /* Align with the page when the toolbar has room for all controls. */
+    padding-inline-start: clamp(16px, calc(100% - 996px), max(16px, calc((100% - 800px) / 2)));
     border-bottom: 1px solid var(--border);
     background: var(--inset);
   }
@@ -719,10 +720,8 @@
     pointer-events: none;
   }
   .tool-group { display: flex; gap: 2px; }
-  .tool-group button, .focus-trigger { display: grid; place-items: center; padding: 0; }
   .editor-tools button {
-    min-width: 34px;
-    height: 34px;
+    height: var(--control-height);
     border: 1px solid transparent;
     border-radius: 0;
     color: inherit;
@@ -759,21 +758,19 @@
   :is(.style-trigger, .font-size-toggle)[aria-expanded='true'] :global(.style-caret) { transform: rotate(180deg); }
   .font-size-control {
     display: flex;
-    height: 34px;
-    border: 1px solid var(--border);
     background: var(--surface);
   }
-  .font-size-control:focus-within { border-color: var(--border-hover); }
-  .font-size-input { width: 58px; min-height: 0; padding: 0 6px; border: 0; background: transparent; font-size: .875rem; }
-  .editor-tools .font-size-toggle {
-    display: grid;
-    place-items: center;
-    min-width: 24px;
-    height: auto;
+  .font-size-input {
+    width: 58px;
+    min-height: 0;
     padding: 0 6px;
-    border: 0;
-    border-left: 1px solid var(--border);
+    border-inline-end: 0;
+    background: transparent;
+    font-size: .875rem;
   }
+  .editor-tools .font-size-toggle { border-color: var(--border); }
+  .font-size-control:focus-within .font-size-input,
+  .font-size-control:focus-within .font-size-toggle { border-color: var(--border-hover); }
   .editor-tools .font-size-toggle[aria-expanded='true'] { background: var(--surface-hover); }
   .pages-area {
     --page-width: 210mm;

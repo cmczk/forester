@@ -36,7 +36,7 @@
   {#if preview}
     <img src={preview} alt="" draggable="false" onerror={() => { preview = ''; }} />
   {/if}
-  <button type="button" class="cover-action" title={preview ? label : undefined}
+  <button type="button" class="cover-action" class:icon-button={preview} title={preview ? label : undefined}
     aria-label={`${label} проекта «${title}»`} aria-disabled={busy || loading}
     onclick={changeCover}>
     {#if preview}

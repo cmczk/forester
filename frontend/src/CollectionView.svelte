@@ -40,15 +40,15 @@
             <span>{text.title}</span>
           </button>
           <div class="row-actions">
-            <button type="button" onclick={() => onMove(text.id, -1)} disabled={disabled || index === 0}
+            <button class="icon-button" type="button" onclick={() => onMove(text.id, -1)} disabled={disabled || index === 0}
               aria-label={`Поднять «${text.title}»`} title="Поднять">
               <ArrowUp size={16} aria-hidden="true" />
             </button>
-            <button type="button" onclick={() => onMove(text.id, 1)} disabled={disabled || index === texts.length - 1}
+            <button class="icon-button" type="button" onclick={() => onMove(text.id, 1)} disabled={disabled || index === texts.length - 1}
               aria-label={`Опустить «${text.title}»`} title="Опустить">
               <ArrowDown size={16} aria-hidden="true" />
             </button>
-            <button type="button" onclick={() => onRemove(text.id)} {disabled}
+            <button class="icon-button" type="button" onclick={() => onRemove(text.id)} {disabled}
               aria-label={`Убрать «${text.title}» из коллекции`} title="Убрать из коллекции">
               <X size={16} aria-hidden="true" />
             </button>
@@ -64,7 +64,7 @@
 <style>
   .collection-view { min-height: 0; overflow: auto; padding: 18px clamp(16px, 3vw, 36px); }
   .collection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; }
-  .collection-actions > button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+  .collection-actions > button { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); }
   ol { max-width: 56rem; margin: 0; padding: 0; list-style: none; }
   li { display: flex; gap: 8px; align-items: center; min-height: 44px; border-block-end: 1px solid var(--border); }
   li[data-text-drop='before'] { box-shadow: inset 0 2px var(--accent); }
@@ -89,6 +89,5 @@
   .open-text :global(svg) { flex-shrink: 0; color: var(--muted); }
   .open-text span { overflow-wrap: anywhere; }
   .row-actions { display: flex; gap: 2px; }
-  .row-actions button { display: grid; place-items: center; width: 32px; height: 34px; padding: 0; }
   p { color: var(--muted); font-size: .875rem; }
 </style>
