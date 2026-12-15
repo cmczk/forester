@@ -29,6 +29,15 @@
   let leaving = $state(false);
   let quitAfterDiscard = false;
 
+  const minSidebarWidth = 195;
+  let workspaceWidth = $state(window.innerWidth);
+  let sidebarWidth = $state(250);
+  let sidebarCollapsed = $state(false);
+  let sidebarToggleLabel = $derived(sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель');
+  let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
+  let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
+  let sidebarDrag = $state<{ pointerId: number; startX: number; startWidth: number }>();
+
   let panel = $state<HTMLElement>();
   let bookEditor = $state<ReturnType<typeof BookEditor>>();
   let addBookDialog: HTMLDialogElement;
@@ -47,6 +56,39 @@
       clearTimeout(saveTimer);
     };
   });
+
+  function resizeSidebar(width: number) {
+    sidebarWidth = Math.min(maxSidebarWidth, Math.max(minSidebarWidth, width));
+  }
+
+  function startSidebarDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
+    if (event.button !== 0 || !event.isPrimary || sidebarDrag) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    sidebarDrag = { pointerId: event.pointerId, startX: event.clientX, startWidth: visibleSidebarWidth };
+  }
+
+  function moveSidebarDrag(event: PointerEvent) {
+    if (sidebarDrag?.pointerId !== event.pointerId) return;
+    resizeSidebar(sidebarDrag.startWidth + event.clientX - sidebarDrag.startX);
+  }
+
+  function endSidebarDrag(event: PointerEvent) {
+    if (sidebarDrag?.pointerId === event.pointerId) sidebarDrag = undefined;
+  }
+
+  function resizeSidebarWithKey(event: KeyboardEvent) {
+    let width: number;
+    switch (event.key) {
+      case 'ArrowLeft': width = visibleSidebarWidth - 16; break;
+      case 'ArrowRight': width = visibleSidebarWidth + 16; break;
+      case 'Home': width = minSidebarWidth; break;
+      case 'End': width = maxSidebarWidth; break;
+      default: return;
+    }
+    event.preventDefault();
+    resizeSidebar(width);
+  }
 
   function recordEdit() {
     edits += 1;
@@ -211,14 +253,17 @@
 
 <svelte:window onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer} />
 
-<div class="workspace">
-  <aside class="sidebar" aria-label="Проект">
-    <div class="project-heading">
-      <button class="back" type="button" aria-label="К проектам" onclick={() => leave(false)} disabled={leaving}></button>
-      <p class="project-name" title={project.project.path}>{project.project.title}</p>
-    </div>
+<div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined}
+  bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
+  <aside class="sidebar" id="project-sidebar" aria-label="Проект">
+    {#if !sidebarCollapsed}
+      <div class="project-heading">
+        <button class="back" type="button" aria-label="К проектам" onclick={() => leave(false)} disabled={leaving}></button>
+        <p class="project-name" title={project.project.path}>{project.project.title}</p>
+      </div>
+    {/if}
 
-    <details open>
+    <details class="sidebar-books" id="project-books" hidden={sidebarCollapsed} open>
       <summary id="books-heading"><span class="book-disclosure" aria-hidden="true"></span>Книги</summary>
       <nav aria-labelledby="books-heading">
         <ul class="book-list">
@@ -253,7 +298,18 @@
         <span aria-hidden="true">+</span> Добавить книгу
       </button>
     </details>
+
+    <button class="sidebar-toggle" type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-controls="project-books"
+      aria-expanded={!sidebarCollapsed} onclick={() => { sidebarCollapsed = !sidebarCollapsed; }}></button>
   </aside>
+
+  {#if !sidebarCollapsed}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The separator supports keyboard resizing.) -->
+    <div class="sidebar-resizer" role="separator" tabindex="0" aria-label="Ширина боковой панели"
+      aria-controls="project-sidebar" aria-orientation="vertical" aria-valuemin={minSidebarWidth} aria-valuemax={maxSidebarWidth}
+      aria-valuenow={Math.round(visibleSidebarWidth)} onpointerdown={startSidebarDrag} onpointermove={moveSidebarDrag}
+      onlostpointercapture={endSidebarDrag} onkeydown={resizeSidebarWithKey}></div>
+  {/if}
 
   {#if activeBook}
     <main class="writing-area">
@@ -276,7 +332,7 @@
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
         {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
       </header>
-      <section class="writing-panel" id="book-text" aria-labelledby={`book-button-${activeBook.id}`} bind:this={panel}>
+      <section class="writing-panel" id="book-text" aria-label={activeBook.title} bind:this={panel}>
         {#key activeBook.id}
           {@const book = activeBook}
           <BookEditor bind:this={bookEditor} html={book.html} onChange={(html) => editBook(book.id, html)}
@@ -310,19 +366,31 @@
 
 <style>
   .workspace {
+    position: relative;
     display: grid;
-    grid-template-columns: minmax(195px, 250px) minmax(0, 1fr);
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     height: 100dvh;
   }
+  .sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    padding: 22px 16px;
-    overflow: auto;
+    min-height: 0;
     border-right: 1px solid var(--border);
     background: var(--inset);
   }
-  .project-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 30px; }
-  .back {
+  .sidebar-collapsed .sidebar {
+    position: absolute;
+    z-index: 2;
+    inset-inline-start: 10px;
+    inset-block-end: 20px;
+    border: 0;
+    background: transparent;
+  }
+  .project-heading { display: flex; flex: none; align-items: center; gap: 12px; padding: 22px 16px 0; }
+  .back, .sidebar-toggle {
     display: grid;
     flex-shrink: 0;
     place-items: center;
@@ -333,7 +401,7 @@
     color: var(--accent);
     background: var(--surface);
   }
-  .back:hover:enabled { border-color: var(--border-hover); background: var(--surface-hover); }
+  :is(.back, .sidebar-toggle):hover:enabled { border-color: var(--border-hover); background: var(--surface-hover); }
   .back::before {
     content: '';
     width: 8px;
@@ -342,7 +410,43 @@
     border-width: 0 0 2px 2px;
     transform: translateX(2px) rotate(45deg);
   }
+  .sidebar-toggle {
+    align-self: flex-end;
+    grid-auto-flow: column;
+    justify-content: center;
+    gap: 4px;
+    margin-block: auto 10px;
+    margin-inline-end: 16px;
+  }
+  .sidebar-collapsed .sidebar-toggle { margin: 0; }
+  .sidebar-toggle::before, .sidebar-toggle::after {
+    content: '';
+    background: currentColor;
+  }
+  .sidebar-toggle::before { width: 2px; height: 12px; }
+  .sidebar-toggle::after {
+    width: 6px;
+    height: 10px;
+    clip-path: polygon(0 50%, 80% 0, 100% 14%, 37% 50%, 100% 86%, 80% 100%);
+  }
+  .sidebar-toggle[aria-expanded='false']::after { transform: scaleX(-1); }
+  .sidebar-resizer {
+    position: absolute;
+    z-index: 2;
+    inset-block: 0;
+    inset-inline-start: calc(var(--sidebar-width) - 1px);
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .sidebar-resizer:is(:hover, :focus-visible), .resizing .sidebar-resizer {
+    box-shadow: inset 3px 0 var(--accent);
+    outline: none;
+  }
+  .resizing { cursor: col-resize; user-select: none; }
+  .resizing > :is(.sidebar, .writing-area) { pointer-events: none; }
   .project-name { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 720; }
+  .sidebar-books { min-height: 0; overflow: auto; padding: 30px 16px 10px; }
   summary {
     display: flex;
     align-items: center;
@@ -455,9 +559,11 @@
   .writing-panel { overflow: auto; }
 
   @media (max-width: 680px) {
-    .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .sidebar { max-height: 36vh; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--border); }
-    .project-heading { margin-bottom: 10px; }
+    .workspace:not(.sidebar-collapsed) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .workspace:not(.sidebar-collapsed) .sidebar { max-height: 36vh; border-right: 0; border-bottom: 1px solid var(--border); }
+    .sidebar-resizer { display: none; }
+    .project-heading { padding-top: 10px; }
+    .sidebar-books { padding-block: 10px; }
     .book-button { min-height: 32px; }
     .new-book { min-height: 30px; margin-top: 4px; }
   }
