@@ -47,7 +47,7 @@
   function recordEdit() {
     edits += 1;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => void save(), 450);
+    saveTimer = setTimeout(() => void save(), 1000);
   }
 
   function editBook(id: string, html: string) {
@@ -227,7 +227,6 @@
             </button>
           {/if}
         </h1>
-        <button class="primary book-save" type="button" onclick={save} disabled={!dirty || saving || leaving}>Сохранить</button>
         <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
         {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
@@ -364,7 +363,6 @@
   .book-title-measure, .book-title-input { padding: 4px 8px; border: 1px solid transparent; }
   .book-title-measure { display: block; padding-right: 10px; overflow: hidden; white-space: pre; visibility: hidden; }
   .book-title-input { position: absolute; inset: 0; height: 100%; border-color: var(--border-hover); }
-  .book-save { min-height: 34px; padding: 6px 10px; font-size: .8rem; }
   .save-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .book-header .error { width: 100%; margin: 0; }
   .writing-panel { overflow: auto; }
