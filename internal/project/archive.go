@@ -41,6 +41,7 @@ type Text struct {
 	Kind           TextKind `json:"kind"`
 	HTML           string   `json:"html"`
 	CollectionOnly bool     `json:"collectionOnly,omitempty"`
+	Trashed        bool     `json:"trashed,omitempty"`
 }
 
 type CollectionKind string
@@ -55,6 +56,7 @@ type Collection struct {
 	Title   string         `json:"title"`
 	Kind    CollectionKind `json:"kind"`
 	TextIDs []string       `json:"textIds"`
+	Trashed bool           `json:"trashed,omitempty"`
 }
 
 type RootItem struct {
@@ -75,6 +77,7 @@ type textEntry struct {
 	Title          string   `json:"title"`
 	Kind           TextKind `json:"kind"`
 	CollectionOnly bool     `json:"collectionOnly,omitempty"`
+	Trashed        bool     `json:"trashed,omitempty"`
 }
 
 func (text textEntry) filename() string {
@@ -194,7 +197,7 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 			return projectManifest{}, fmt.Errorf("текст произведения %q слишком большой", text.Title)
 		}
 		metadata.Texts = append(metadata.Texts, textEntry{
-			ID: text.ID, Title: strings.TrimSpace(text.Title), Kind: text.Kind, CollectionOnly: text.CollectionOnly,
+			ID: text.ID, Title: strings.TrimSpace(text.Title), Kind: text.Kind, CollectionOnly: text.CollectionOnly, Trashed: text.Trashed,
 		})
 	}
 	for _, collection := range collections {
@@ -207,27 +210,30 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 	return metadata, metadata.validateContents()
 }
 
-func (metadata projectManifest) validateRootOrder() error {
+func (metadata projectManifest) validateRootOrder(activeLinks map[string]bool) error {
 	if metadata.RootOrder == nil {
 		return errors.New("в manifest.json отсутствует порядок произведений и коллекций")
 	}
 	remaining := make(map[RootItem]bool, len(metadata.Texts)+len(metadata.Collections))
+	// An item in the trash may keep its position. Older archives may omit it.
 	for _, text := range metadata.Texts {
-		if !text.CollectionOnly {
-			remaining[RootItem{ID: text.ID}] = true
+		if !text.CollectionOnly || !activeLinks[text.ID] {
+			remaining[RootItem{ID: text.ID}] = !text.Trashed
 		}
 	}
 	for _, collection := range metadata.Collections {
-		remaining[RootItem{ID: collection.ID, Collection: true}] = true
+		remaining[RootItem{ID: collection.ID, Collection: true}] = !collection.Trashed
 	}
 	for _, item := range metadata.RootOrder {
-		if !remaining[item] {
+		if _, ok := remaining[item]; !ok {
 			return errors.New("порядок произведений и коллекций содержит недопустимый или повторяющийся элемент")
 		}
 		delete(remaining, item)
 	}
-	if len(remaining) != 0 {
-		return errors.New("в порядке произведений и коллекций отсутствует элемент верхнего уровня")
+	for _, required := range remaining {
+		if required {
+			return errors.New("в порядке произведений и коллекций отсутствует элемент верхнего уровня")
+		}
 	}
 	return nil
 }
@@ -254,6 +260,7 @@ func (metadata projectManifest) validateContents() error {
 	}
 	collectionIDs := make(map[string]bool, len(collections))
 	linkedTexts := make(map[string]bool, len(texts))
+	activeLinks := make(map[string]bool, len(texts))
 	for _, collection := range collections {
 		if !validItemID(collection.ID) || collectionIDs[collection.ID] {
 			return errors.New("архив содержит недопустимый или повторяющийся идентификатор коллекции")
@@ -274,14 +281,17 @@ func (metadata projectManifest) validateContents() error {
 			}
 			members[id] = true
 			linkedTexts[id] = true
+			if !collection.Trashed {
+				activeLinks[id] = true
+			}
 		}
 	}
 	for _, text := range texts {
-		if text.CollectionOnly && !linkedTexts[text.ID] {
+		if !text.Trashed && text.CollectionOnly && !linkedTexts[text.ID] {
 			return fmt.Errorf("произведение %q должно входить хотя бы в одну коллекцию", text.Title)
 		}
 	}
-	return metadata.validateRootOrder()
+	return metadata.validateRootOrder(activeLinks)
 }
 
 func validItemID(id string) bool {
@@ -360,7 +370,7 @@ func Open(path string) (Document, error) {
 			return Document{}, fmt.Errorf("не удалось открыть произведение %q: %w", text.Title, err)
 		}
 		texts = append(texts, Text{
-			ID: text.ID, Title: text.Title, Kind: text.Kind, HTML: string(data), CollectionOnly: text.CollectionOnly,
+			ID: text.ID, Title: text.Title, Kind: text.Kind, HTML: string(data), CollectionOnly: text.CollectionOnly, Trashed: text.Trashed,
 		})
 	}
 	return Document{

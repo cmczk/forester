@@ -6,6 +6,7 @@ export interface Collection {
     "title": string;
     "kind": CollectionKind;
     "textIds": string[] | null;
+    "trashed"?: boolean;
 }
 
 export enum CollectionKind {
@@ -34,6 +35,7 @@ export interface Text {
     "kind": TextKind;
     "html": string;
     "collectionOnly"?: boolean;
+    "trashed"?: boolean;
 }
 
 export enum TextKind {

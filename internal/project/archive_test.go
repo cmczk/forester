@@ -144,6 +144,49 @@ func TestSaveRejectsInvalidCollectionLinks(t *testing.T) {
 	}
 }
 
+func TestSaveAndOpenTrash(t *testing.T) {
+	document, err := Create("Мир", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := document.Project.Path
+	texts := []Text{
+		{ID: "story", Title: "Рассказ", Kind: TextKindShortStory, CollectionOnly: true},
+		{ID: "draft", Title: "Черновик", Kind: TextKindNovella, HTML: "<p>Текст</p>", CollectionOnly: true, Trashed: true},
+		{ID: "novel", Title: "Роман", Kind: TextKindNovel, Trashed: true},
+	}
+	collections := []Collection{{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, TextIDs: []string{"story", "draft"}, Trashed: true}}
+	revision, err := Save(path, document.Revision, texts, collections, []RootItem{{ID: "story"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := []RootItem{{ID: "cycle", Collection: true}, {ID: "novel"}, {ID: "story"}}
+	revision, err = Save(path, revision, texts, collections, order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Save(path, revision, texts, collections, order[:2]); err == nil {
+		t.Fatal("saved an active text without a visible position")
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(reopened.Texts, texts) || !reflect.DeepEqual(reopened.Collections, collections) ||
+		!reflect.DeepEqual(reopened.RootOrder, order) || reopened.Revision != revision {
+		t.Fatalf("unexpected project after reopening: %+v", reopened)
+	}
+	collections[0].Trashed = false
+	texts[1].Trashed = false
+	texts[2].Trashed = false
+	if _, err := Save(path, revision, texts, collections, order); err == nil {
+		t.Fatal("saved a collection-only text at the root of a project with an active parent")
+	}
+	if _, err := Save(path, revision, texts, collections, order[:2]); err != nil {
+		t.Fatalf("could not restore the collection and its works: %v", err)
+	}
+}
+
 func TestSaveRejectsStaleProjectRevision(t *testing.T) {
 	project, err := Create("Мир", t.TempDir(), false)
 	if err != nil {
