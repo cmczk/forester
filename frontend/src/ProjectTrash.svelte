@@ -20,6 +20,7 @@
 
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
+  import Copy from '@lucide/svelte/icons/copy';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import SquareMinus from '@lucide/svelte/icons/square-minus';
   import SquarePlus from '@lucide/svelte/icons/square-plus';
@@ -36,7 +37,12 @@
     children: Snippet<[Snippet]>;
   } = $props();
 
-  const moveActions = [{ value: 'trash', label: 'Отправить в корзину', icon: Trash }] as const;
+  const moveAction = { value: 'trash', label: 'Отправить в корзину', icon: Trash } as const;
+  const moveActions = [moveAction] as const;
+  const duplicateActions = [
+    { value: 'duplicate', label: 'Дублировать', icon: Copy },
+    { ...moveAction, separatorBefore: true },
+  ] as const;
   const trashActions = [
     { value: 'restore', label: 'Восстановить', icon: RotateCcw },
     { value: 'delete', label: 'Удалить', icon: Trash, destructive: true },
@@ -46,7 +52,13 @@
   let heading: HTMLButtonElement;
   let list: HTMLElement;
   let deleteDialog: HTMLDialogElement;
-  let contextMenu = $state.raw<{ target: TrashItemRef; trigger: HTMLButtonElement; x: number; y: number }>();
+  let contextMenu = $state.raw<{
+    target: TrashItemRef;
+    trigger: HTMLButtonElement;
+    x: number;
+    y: number;
+    onDuplicate?: () => Promise<void>;
+  }>();
   let deleteTarget = $state.raw<TrashItemRef | 'all'>();
   let menuEntry = $derived(contextMenu && findEntry(contextMenu.target));
   let deletingAll = $derived(deleteTarget === 'all');
@@ -63,14 +75,14 @@
     return !!menuEntry || !!deleteDialog?.open;
   }
 
-  export function showMenu(event: TrashMenuEvent, target: TrashItemRef) {
+  export function showMenu(event: TrashMenuEvent, target: TrashItemRef, onDuplicate?: () => Promise<void>) {
     if (event instanceof KeyboardEvent && event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
     event.preventDefault();
     if (disabled || !findEntry(target)) return;
     const trigger = event.currentTarget;
     const rect = trigger.getBoundingClientRect();
     const atPointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0);
-    contextMenu = { target, trigger, x: atPointer ? event.clientX : rect.left, y: atPointer ? event.clientY : rect.bottom };
+    contextMenu = { target, trigger, x: atPointer ? event.clientX : rect.left, y: atPointer ? event.clientY : rect.bottom, onDuplicate };
   }
 
   function dismissMenu(restoreFocus: boolean) {
@@ -83,11 +95,15 @@
     return Array.from(list.querySelectorAll<HTMLButtonElement>('.item-button'));
   }
 
-  async function chooseAction(action: 'trash' | 'restore' | 'delete') {
+  async function chooseAction(action: 'duplicate' | 'trash' | 'restore' | 'delete') {
     if (!contextMenu || !menuEntry || disabled) return;
-    const { target } = contextMenu;
+    const { target, onDuplicate } = contextMenu;
     const { source, item } = menuEntry;
     dismissMenu(true);
+    if (action === 'duplicate') {
+      if (!item.trashed) await onDuplicate?.();
+      return;
+    }
     if (action === 'trash') {
       if (item.trashed) return;
       source.moveToTrash(item.id);
@@ -202,7 +218,8 @@
 {#if contextMenu && menuEntry}
   {#key contextMenu}
     <PopupMenu id="item-context-menu" label={menuEntry.source.menuLabel}
-      items={menuEntry.item.trashed ? trashActions : moveActions} origin={contextMenu} onChoose={chooseAction} onDismiss={dismissMenu} />
+      items={menuEntry.item.trashed ? trashActions : contextMenu.onDuplicate ? duplicateActions : moveActions}
+      origin={contextMenu} onChoose={chooseAction} onDismiss={dismissMenu} />
   {/key}
 {/if}
 

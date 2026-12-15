@@ -18,7 +18,7 @@
   import { CollectionKind, TextKind, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
-  import ProjectTrash, { type TrashSource } from './ProjectTrash.svelte';
+  import ProjectTrash, { type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
   import { createItemDrag, moveRelative, type DropPosition, type DropTarget, type ItemLocation, type TextLocation } from './itemDrag';
   import { nextSidebarRow } from './sidebarNavigation';
@@ -537,7 +537,7 @@
     }
   }
 
-  function saveTrashChange() {
+  function saveItemChange() {
     recordEdit();
     void save();
   }
@@ -606,6 +606,56 @@
   function newItemID() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function copyText(text: Text, collectionOnly: boolean, title = text.title): Text {
+    return { id: newItemID(), title, kind: text.kind, html: text.html, collectionOnly };
+  }
+
+  async function duplicateText(id: string, collectionID: string) {
+    const text = textsByID.get(id);
+    const collection = collectionsByID.get(collectionID);
+    const ids = collection?.textIds;
+    const index = collectionID ? ids?.indexOf(id) ?? -1 : rootItemIndex(id);
+    if (!text || text.trashed || collection?.trashed || index < 0) return;
+
+    commitTitleEdit();
+    const copy = copyText(text, !!collectionID, `${text.title} (копия)`);
+    texts.push(copy);
+    if (ids) ids.splice(index + 1, 0, copy.id);
+    else rootOrder.splice(index + 1, 0, { id: copy.id });
+    textsExpanded = true;
+    selectText(copy.id, collectionID);
+    saveItemChange();
+    await tick();
+    textEditor?.focusText();
+  }
+
+  async function duplicateCollection(id: string) {
+    const collection = collectionsByID.get(id);
+    const index = rootItemIndex(id, true);
+    if (!collection || collection.trashed || index < 0) return;
+
+    commitTitleEdit();
+    const copyID = newItemID();
+    const members = collectionMembers(collection).map((text) => copyText(text, true));
+    texts.push(...members);
+    collections.push({ id: copyID, title: `${collection.title} (копия)`, kind: collection.kind, textIds: members.map((text) => text.id) });
+    rootOrder.splice(index + 1, 0, { id: copyID, collection: true });
+    textsExpanded = true;
+    selectCollection(copyID);
+    expandedCollections.add(copyID);
+    saveItemChange();
+    await tick();
+    titleButton?.focus({ preventScroll: true });
+  }
+
+  function showTextMenu(event: TrashMenuEvent, id: string, collectionID: string) {
+    projectTrash.showMenu(event, { kind: 'text', id }, () => duplicateText(id, collectionID));
+  }
+
+  function showCollectionMenu(event: TrashMenuEvent, id: string) {
+    projectTrash.showMenu(event, { kind: 'collection', id }, () => duplicateCollection(id));
   }
 
   async function addText(event: SubmitEvent) {
@@ -698,16 +748,15 @@
   {@const rowID = textRowID(text.id, collectionID)}
   {@const expanded = expandedTexts.has(rowID)}
   {@const location = { kind: 'text' as const, id: text.id, collectionID }}
-  {@const trashTarget = { kind: 'text', id: text.id }}
   <li>
     <button type="button" class="item-button" aria-controls={`text-outline-${rowID}`}
       aria-expanded={expanded} aria-current={text.id === activeTextID && collectionID === activeCollectionID ? 'true' : undefined}
       data-text-id={text.id} data-collection-id={collectionID} title={text.title} disabled={leaving}
       draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
       {...itemDrag.target(location, leaving)}
-      aria-haspopup="menu" oncontextmenu={(event) => projectTrash.showMenu(event, trashTarget)}
+      aria-haspopup="menu" oncontextmenu={(event) => showTextMenu(event, text.id, collectionID)}
       onclick={() => toggleText(text.id, collectionID)} onkeydown={(event) => {
-        projectTrash.showMenu(event, trashTarget);
+        showTextMenu(event, text.id, collectionID);
         navigateItems(event);
       }}>
       <FileText size={16} aria-hidden="true" />
@@ -735,16 +784,15 @@
 {#snippet collectionRow(collection: Collection)}
   {@const expanded = expandedCollections.has(collection.id)}
   {@const location = { kind: 'collection' as const, id: collection.id }}
-  {@const trashTarget = { kind: 'collection', id: collection.id }}
   <li>
     <button type="button" class="item-button" aria-controls={`collection-members-${collection.id}`}
       aria-expanded={expanded} aria-current={!activeText && collection.id === activeCollectionID ? 'true' : undefined}
       data-collection-id={collection.id} title={collection.title} disabled={leaving}
       draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
       {...itemDrag.target(location, leaving)}
-      aria-haspopup="menu" oncontextmenu={(event) => projectTrash.showMenu(event, trashTarget)}
+      aria-haspopup="menu" oncontextmenu={(event) => showCollectionMenu(event, collection.id)}
       onclick={() => toggleCollection(collection.id)} onkeydown={(event) => {
-        projectTrash.showMenu(event, trashTarget);
+        showCollectionMenu(event, collection.id);
         navigateItems(event);
       }}>
       <LibraryBig size={16} aria-hidden="true" />
@@ -828,7 +876,7 @@
 
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
-  <ProjectTrash sources={trashSources} {sidebarCollapsed} disabled={leaving} onChange={saveTrashChange}
+  <ProjectTrash sources={trashSources} {sidebarCollapsed} disabled={leaving} onChange={saveItemChange}
     onFocusSidebar={() => sidebarToggle.focus()} children={sidebar} bind:this={projectTrash} />
 
   {#if !sidebarCollapsed && !focusMode}
@@ -892,7 +940,7 @@
           <CollectionView collectionID={collection.id} {itemDrag} texts={collectionMembers(collection)} available={availableTexts} disabled={leaving}
             onCreate={() => showAddText(collection)} onLink={(id) => linkText(collection, id)}
             onOpen={(id) => selectText(id, collection.id)} onMove={(id, offset) => moveText(collection, id, offset)}
-            onRemove={(id) => removeTextLink(collection, id)} onTextMenu={(event, id) => projectTrash.showMenu(event, { kind: 'text', id })} />
+            onRemove={(id) => removeTextLink(collection, id)} onTextMenu={(event, id) => showTextMenu(event, id, collection.id)} />
         {/key}
       {/if}
     </main>
