@@ -786,6 +786,12 @@
   .writing-pages :global(.tiptap li) { list-style-position: inside; }
   .writing-pages :global(.tiptap li + li) { margin-top: 1em; }
   .writing-pages :global(.tiptap li > p:first-child) { display: inline; }
+  /* WebKit needs a nonzero inline box to paint the caret after the marker. */
+  .writing-pages :global(.tiptap li > p:first-child:has(> br.ProseMirror-trailingBreak:only-child)) {
+    display: inline-block;
+    min-inline-size: 1px;
+    margin: 0;
+  }
   .writing-pages:focus-within { --page-border: var(--border-hover); }
   .writing-pages :global(.tiptap > :first-child) { margin-top: 0; }
   .writing-pages :global(.tiptap > :last-child) { margin-bottom: 0; }
