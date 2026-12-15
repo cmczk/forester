@@ -46,6 +46,7 @@
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
   let sidebarDrag = $state.raw<{ handle: HTMLElement; pointerId: number; startX: number; startWidth: number }>();
 
+  let editorZoom = $state(100);
   let focusMode = $state(false);
   let showFocusHint = $state(false);
   let focusHintTimer: ReturnType<typeof setTimeout>;
@@ -113,11 +114,13 @@
     if (focusMode) focusHintTimer = setTimeout(() => { showFocusHint = false; }, 3000);
   }
 
-  function useFocusShortcut(event: KeyboardEvent) {
+  function useEditorShortcut(event: KeyboardEvent) {
+    if (!activeBook || addBookDialog.open || discardDialog.open) return;
+    if (bookEditor?.useZoomShortcut(event)) return;
+
     const exitWithEscape = event.key === 'Escape' && focusMode && !bookEditor?.isEnteringUnicode();
     if (event.key !== 'F12' && !exitWithEscape) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return;
-    if (!activeBook || addBookDialog.open || discardDialog.open) return;
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) toggleFocusMode();
@@ -297,7 +300,7 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={useFocusShortcut} onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
+<svelte:window onkeydowncapture={useEditorShortcut} onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
   onpointermovecapture={moveSidebarDrag} onpointerupcapture={endSidebarDrag} onpointercancelcapture={endSidebarDrag}
   onblur={() => endSidebarDrag()} onresize={() => endSidebarDrag()} />
 
@@ -398,7 +401,7 @@
           {@const book = activeBook}
           <BookEditor bind:this={bookEditor} html={book.html} onChange={(html) => editBook(book.id, html)}
             onHeadingsChange={(headings) => updateBookHeadings(book.id, headings)} disabled={leaving}
-            {focusMode} onFocusMode={toggleFocusMode} />
+            bind:zoom={editorZoom} {focusMode} onFocusMode={toggleFocusMode} />
         {/key}
       </section>
       <div class="focus-hint" role="status">

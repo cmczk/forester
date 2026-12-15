@@ -20,17 +20,19 @@
   import { FontService } from '../bindings/changeme/internal/desktop';
   import PopupMenu from './PopupMenu.svelte';
 
-  let { html, onChange, onHeadingsChange, disabled, focusMode, onFocusMode }: {
+  let { html, onChange, onHeadingsChange, disabled, focusMode, onFocusMode, zoom = $bindable() }: {
     html: string;
     onChange: (html: string) => void;
     onHeadingsChange: (headings: BookHeading[]) => void;
     disabled: boolean;
     focusMode: boolean;
     onFocusMode: () => void;
+    zoom: number;
   } = $props();
 
   let surface: HTMLDivElement;
   let toolbar: HTMLDivElement;
+  let pageStack: HTMLDivElement;
   let pageFlow: HTMLDivElement;
   let pageCount = $state(1);
   let pageCaret = $state<{ x: number; y: number; height: number } | null>(null);
@@ -47,16 +49,19 @@
     return { value, label: text, title: text };
   });
   type ParagraphStyle = typeof paragraphStyles[number]['value'];
-  type Menu = 'paragraph' | 'font' | 'size';
+  type Menu = 'zoom' | 'paragraph' | 'font' | 'size';
   type FontAttribute = 'fontFamily' | 'fontSize';
   const defaultFont = { value: '', label: 'Inter' };
   const genericFamilies = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui']);
   const fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 48, 72]
     .map((size) => ({ value: size, label: String(size) }));
+  const zoomLevels = [50, 75, 90, 100, 125, 150, 200];
+  const zoomItems = zoomLevels.map((value) => ({ value, label: `${value}%` }));
 
   let style = $state<ParagraphStyle>('paragraph');
   let styleLabel = $derived(paragraphStyles.find(({ value }) => value === style)?.label ?? paragraphStyles[0].label);
   let openMenu = $state<{ type: Menu; origin: { x: number; y: number } } | null>(null);
+  let zoomTrigger = $state<HTMLButtonElement>();
   let styleTrigger = $state<HTMLButtonElement>();
   let fontTrigger = $state<HTMLButtonElement>();
   let sizeControl = $state<HTMLDivElement>();
@@ -191,6 +196,7 @@
     let frame = 0;
     let followCaret = false;
     let pageCountChanged = false;
+    let paginatedZoom = zoom;
     const instance = new Editor({
       element: surface,
       extensions: [
@@ -230,7 +236,7 @@
       if (!frame) frame = requestAnimationFrame(paginate);
     }
 
-    function updatePageCaret(nextPageStart: number, pageStep: number) {
+    function updatePageCaret(nextPageStart: number, pageStep: number, scale: number) {
       const { view } = instance;
       const selection = view.dom.ownerDocument.getSelection();
       if (!instance.isEditable || !view.hasFocus() || !selection?.isCollapsed || !view.dom.contains(selection.anchorNode)) {
@@ -246,17 +252,18 @@
       const distanceFromPageStart = caret.top - (nextPageStart + page * pageStep);
 
       // WebKit can paint the native caret from the float's original line position to the next sheet.
-      if (page < 0 || !height || distanceFromPageStart < -1 || distanceFromPageStart >= height) {
+      if (page < 0 || !height || distanceFromPageStart < -scale || distanceFromPageStart >= height) {
         pageCaret = null;
         return;
       }
 
       const sheet = pageFlow.parentElement!.getBoundingClientRect();
-      pageCaret = { x: caret.left - sheet.left, y: caret.top - sheet.top, height };
+      pageCaret = { x: (caret.left - sheet.left) / scale, y: (caret.top - sheet.top) / scale, height: height / scale };
     }
 
     function paginate() {
       frame = 0;
+      const scale = zoom / 100;
       const { dom } = instance.view;
       const [body, separator] = pageFlow.children;
       const bodyHeight = body.getBoundingClientRect().height;
@@ -266,7 +273,7 @@
       const contentTop = dom.getBoundingClientRect().top;
       const contentBottom = dom.lastElementChild?.getBoundingClientRect().bottom ?? contentTop;
       const contentHeight = contentBottom - contentTop;
-      const count = 1 + Math.max(0, Math.ceil((contentHeight - bodyHeight - 0.1) / pageStep));
+      const count = 1 + Math.max(0, Math.ceil((contentHeight - bodyHeight - 0.1 * scale) / pageStep));
 
       if (count !== pageCount) {
         pageCount = count;
@@ -275,16 +282,24 @@
         schedulePagination();
         return;
       }
-      if (pageCountChanged && followCaret && instance.isFocused && instance.state.selection.empty) {
+      const zoomChanged = paginatedZoom !== zoom;
+      if (instance.view.hasFocus() && (zoomChanged || (pageCountChanged && followCaret && instance.state.selection.empty))) {
         instance.view.dispatch(instance.state.tr.scrollIntoView());
+        if (zoomChanged && !focusMode) {
+          const caretTop = instance.view.coordsAtPos(instance.state.selection.head).top;
+          const toolbarBottom = toolbar.getBoundingClientRect().bottom;
+          if (caretTop < toolbarBottom + 8) toolbar.parentElement?.scrollBy(0, caretTop - toolbarBottom - 8);
+        }
       }
-      updatePageCaret(separator.getBoundingClientRect().bottom, pageStep);
+      updatePageCaret(separator.getBoundingClientRect().bottom, pageStep, scale);
+      paginatedZoom = zoom;
       pageCountChanged = false;
       followCaret = false;
     }
 
     const resizeObserver = new ResizeObserver(() => schedulePagination());
     resizeObserver.observe(instance.view.dom);
+    resizeObserver.observe(pageStack);
     const onFontsLoaded = () => schedulePagination();
     const onSelectionChange = () => schedulePagination();
     const onBlur = () => untrack(() => {
@@ -336,6 +351,18 @@
 
   export function isEnteringUnicode() {
     return unicodeEntry !== undefined;
+  }
+
+  export function useZoomShortcut(event: KeyboardEvent) {
+    if (!editor || disabled || event.defaultPrevented || event.isComposing || !event.ctrlKey || event.altKey || event.metaKey) return false;
+
+    const step = event.key === '+' || event.key === '=' ? 1 : event.key === '-' ? -1 : 0;
+    if (!step) return false;
+
+    event.preventDefault();
+    event.stopPropagation();
+    zoom = zoomLevels[zoomLevels.indexOf(zoom) + step] ?? zoom;
+    return true;
   }
 
   $effect(() => {
@@ -466,9 +493,15 @@
   }
 
   function dismissMenu(restoreFocus: boolean) {
-    const trigger = openMenu?.type === 'size' ? sizeInput : openMenu?.type === 'font' ? fontTrigger : styleTrigger;
+    const triggers = { zoom: zoomTrigger, paragraph: styleTrigger, font: fontTrigger, size: sizeInput };
+    const trigger = openMenu && triggers[openMenu.type];
     openMenu = null;
     if (restoreFocus) trigger?.focus({ preventScroll: true });
+  }
+
+  function chooseZoom(value: number) {
+    zoom = value;
+    focusText();
   }
 
   function changeStyle(value: ParagraphStyle) {
@@ -554,6 +587,13 @@
       <Redo2 size={16} aria-hidden="true" />
     </button>
   </div>
+  <button type="button" class="style-trigger zoom-trigger" bind:this={zoomTrigger} aria-haspopup="menu"
+    aria-expanded={openMenu?.type === 'zoom'} aria-controls={openMenu?.type === 'zoom' ? 'zoom-menu' : undefined}
+    aria-label={`Масштаб страниц — ${zoom}%`} title="Масштаб страниц (Ctrl + плюс / Ctrl + минус)" disabled={disabled || !editor}
+    onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('zoom', event.currentTarget)}
+    onkeydown={(event) => openWithArrow(event, 'zoom', event.currentTarget)}>
+    {zoom}%<ChevronDown class="style-caret" size={14} aria-hidden="true" />
+  </button>
   <button type="button" class="style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
     aria-expanded={openMenu?.type === 'paragraph'} aria-controls={openMenu?.type === 'paragraph' ? 'paragraph-style-menu' : undefined}
     aria-label={`Стиль абзаца — ${styleLabel}`} disabled={disabled || !editor}
@@ -615,7 +655,10 @@
   {/if}
 </div>
 
-{#if openMenu?.type === 'paragraph' && !disabled}
+{#if openMenu?.type === 'zoom' && !disabled}
+  <PopupMenu id="zoom-menu" label="Масштаб страниц" items={zoomItems} origin={openMenu.origin}
+    anchor={zoomTrigger} selected={zoom} compact onChoose={chooseZoom} onDismiss={dismissMenu} />
+{:else if openMenu?.type === 'paragraph' && !disabled}
   <PopupMenu id="paragraph-style-menu" label="Стиль абзаца" items={paragraphMenuItems} origin={openMenu.origin}
     anchor={styleTrigger} selected={style} onChoose={changeStyle} onDismiss={dismissMenu} />
 {:else if openMenu?.type === 'font' && !disabled}
@@ -627,19 +670,21 @@
     anchor={sizeControl} selected={fontSize} compact onChoose={chooseSize} onDismiss={dismissMenu} />
 {/if}
 
-<div class="pages-area">
-  <div class="writing-pages" class:has-page-caret={pageCaret !== null} style:--page-count={pageCount}>
-    <div class="page-flow" aria-hidden="true" bind:this={pageFlow}>
-      {#each Array(pageCount) as _}
-        <div class="page-body"></div>
-        <div class="page-separator"></div>
-      {/each}
+<div class="pages-area" style:--page-scale={zoom / 100} style:--page-count={pageCount}>
+  <div class="page-stack" bind:this={pageStack}>
+    <div class="writing-pages" class:has-page-caret={pageCaret !== null}>
+      <div class="page-flow" aria-hidden="true" bind:this={pageFlow}>
+        {#each Array(pageCount) as _}
+          <div class="page-body"></div>
+          <div class="page-separator"></div>
+        {/each}
+      </div>
+      <div bind:this={surface}></div>
+      {#if pageCaret}
+        <div class="page-caret" aria-hidden="true" style:left={`${pageCaret.x}px`} style:top={`${pageCaret.y}px`}
+          style:height={`${pageCaret.height}px`}></div>
+      {/if}
     </div>
-    <div bind:this={surface}></div>
-    {#if pageCaret}
-      <div class="page-caret" aria-hidden="true" style:left={`${pageCaret.x}px`} style:top={`${pageCaret.y}px`}
-        style:height={`${pageCaret.height}px`}></div>
-    {/if}
   </div>
 </div>
 
@@ -704,6 +749,7 @@
     border-color: var(--border-hover);
     background: var(--surface-hover);
   }
+  .editor-tools .zoom-trigger { min-width: 82px; gap: 8px; font-variant-numeric: tabular-nums; }
   .editor-tools .font-trigger { min-width: 104px; max-width: 184px; }
   .font-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .editor-tools :global(.style-caret) {
@@ -731,23 +777,32 @@
   .editor-tools .font-size-toggle[aria-expanded='true'] { background: var(--surface-hover); }
   .pages-area {
     --page-width: 210mm;
-    width: max(100%, var(--page-width) + 40px);
-    padding: 24px 20px 40px;
-  }
-  .writing-pages {
     --page-height: 297mm;
     --page-margin: 20mm;
     --page-gap: 24px;
-    --page-border: var(--border);
     --page-step: calc(var(--page-height) + var(--page-gap));
     --body-height: calc(var(--page-height) - 2 * var(--page-margin));
     --stack-height: calc(var(--page-count) * var(--page-step) - var(--page-gap));
+    --scaled-width: calc(var(--page-width) * var(--page-scale));
+    width: max(100%, var(--scaled-width) + 40px);
+    padding: 24px 20px 40px;
+  }
+  /* Match the scrollable area to the scaled sheet geometry. */
+  .page-stack {
+    width: var(--scaled-width);
+    height: calc(var(--stack-height) * var(--page-scale));
+    margin-inline: auto;
+    overflow: clip;
+  }
+  .writing-pages {
+    --page-border: var(--border);
     position: relative;
     display: flow-root;
     width: var(--page-width);
     height: var(--stack-height);
-    margin-inline: auto;
     padding: var(--page-margin);
+    transform: scale(var(--page-scale));
+    transform-origin: top left;
     overflow: clip;
     isolation: isolate;
   }
