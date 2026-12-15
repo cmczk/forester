@@ -188,10 +188,10 @@
 
 <div class="workspace">
   <aside class="sidebar" aria-label="Проект">
-    <button class="back" type="button" onclick={() => leave(false)} disabled={leaving}>
-      <span aria-hidden="true">←</span> К проектам
-    </button>
-    <p class="project-name" title={project.project.path}>{project.project.title}</p>
+    <div class="project-heading">
+      <button class="back" type="button" aria-label="К проектам" onclick={() => leave(false)} disabled={leaving}></button>
+      <p class="project-name" title={project.project.path}>{project.project.title}</p>
+    </div>
 
     <details open>
       <summary id="books-heading"><span class="book-disclosure" aria-hidden="true"></span>Книги</summary>
@@ -275,7 +275,28 @@
     border-right: 1px solid var(--border);
     background: var(--inset);
   }
-  .project-name { margin: 20px 0 30px; overflow-wrap: anywhere; font-weight: 720; }
+  .project-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 30px; }
+  .back {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--border);
+    color: var(--accent);
+    background: var(--surface);
+  }
+  .back:hover:enabled { border-color: var(--border-hover); background: var(--surface-hover); }
+  .back::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: translateX(2px) rotate(45deg);
+  }
+  .project-name { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 720; }
   summary {
     display: flex;
     align-items: center;
@@ -370,8 +391,7 @@
   @media (max-width: 680px) {
     .workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
     .sidebar { max-height: 36vh; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--border); }
-    .project-name { display: inline; margin: 0 0 0 12px; }
-    details { margin-top: 10px; }
+    .project-heading { margin-bottom: 10px; }
     .book-tabs { display: flex; flex-wrap: wrap; }
     .book-tabs button { max-width: 100%; min-height: 32px; }
     .new-book { min-height: 30px; margin-top: 4px; }

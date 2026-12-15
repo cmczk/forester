@@ -116,10 +116,6 @@ h1:focus { outline: none; }
 .card-path, .empty { color: var(--muted); font-size: .875rem; }
 .empty { margin: 16px 0 0; }
 
-.back { padding: 2px 0; border: 0; color: var(--accent); background: transparent; font-weight: 650; }
-.back:hover { text-decoration: underline; }
-.back span { margin-right: 5px; }
-
 dialog {
     width: min(460px, calc(100% - 32px));
     max-height: calc(100% - 32px);
