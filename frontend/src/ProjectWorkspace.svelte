@@ -259,18 +259,18 @@
     <main class="writing-area">
       <header class="book-header">
         <h1>
-          {#if titleEdit}
-            <span class="book-title-field">
-              <span class="book-title-measure" aria-hidden="true">{titleEdit.draft}</span>
+          <span class="book-title-field">
+            <span class="book-title-measure" aria-hidden="true">{titleEdit?.draft ?? activeBook.title}</span>
+            {#if titleEdit}
               <input class="book-title-input" type="text" aria-label="Название книги" autocomplete="off"
                 enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
-            </span>
-          {:else}
-            <button class="book-title-button" type="button" bind:this={titleButton} title="Изменить название книги"
-              aria-label={`Изменить название книги «${activeBook.title}»`} onclick={() => startTitleEdit(activeBook)} disabled={leaving}>
-              {activeBook.title}
-            </button>
-          {/if}
+            {:else}
+              <button class="book-title-button" type="button" bind:this={titleButton} title={activeBook.title}
+                aria-label={`Изменить название книги «${activeBook.title}»`} onclick={() => startTitleEdit(activeBook)} disabled={leaving}>
+                {activeBook.title}
+              </button>
+            {/if}
+          </span>
         </h1>
         <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
@@ -413,6 +413,7 @@
   .new-book span { font-size: 1.15rem; }
   .writing-area {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     width: 100%;
     max-width: none;
@@ -429,27 +430,32 @@
     border-bottom: 1px solid var(--border);
   }
   .book-header h1 { flex: 1 1 200px; min-width: 0; font-size: 1.3rem; line-height: 1.25; letter-spacing: -.025em; }
-  .book-title-button, .book-title-measure, .book-title-input { min-height: 36px; letter-spacing: inherit; }
+  .book-title-field { position: relative; display: block; width: fit-content; min-width: min(4ch, 100%); max-width: 100%; }
+  .book-title-button, .book-title-measure, .book-title-input {
+    min-height: 36px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    letter-spacing: inherit;
+  }
+  .book-title-measure { display: block; padding-inline-end: 10px; overflow: hidden; white-space: pre; visibility: hidden; }
+  .book-title-button, .book-title-input { position: absolute; inset: 0; width: 100%; height: 100%; }
   .book-title-button {
-    max-width: 100%;
-    padding: 4px 0;
-    border: 0;
     color: inherit;
     background: transparent;
     text-align: left;
-    overflow-wrap: anywhere;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
   }
-  .book-title-button:hover:enabled { color: var(--accent); }
-  .book-title-field { position: relative; display: inline-block; min-width: min(4ch, 100%); max-width: 100%; }
-  .book-title-measure, .book-title-input { padding: 4px 8px; border: 1px solid transparent; }
-  .book-title-measure { display: block; padding-right: 10px; overflow: hidden; white-space: pre; visibility: hidden; }
-  .book-title-input { position: absolute; inset: 0; height: 100%; border-color: var(--border-hover); }
+  .book-title-button:enabled { cursor: text; }
+  .book-title-button:hover:enabled, .book-title-input { border-color: var(--border-hover); }
+  .book-title-input:focus { border-color: var(--accent); outline: none; }
   .save-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .book-header .error { width: 100%; margin: 0; }
   .writing-panel { overflow: auto; }
 
   @media (max-width: 680px) {
-    .workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
     .sidebar { max-height: 36vh; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--border); }
     .project-heading { margin-bottom: 10px; }
     .book-button { min-height: 32px; }
