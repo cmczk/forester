@@ -19,7 +19,9 @@
   let recent = $state<Project[]>([]);
   let current = $state<OpenedProject | null>(null);
   let projectDirty = $state(false);
-  let windowTitle = $derived(current && projectDirty ? `*${appTitle}` : appTitle);
+  let windowTitle = $derived(current
+    ? `${projectDirty ? '*' : ''}${current.project.title} (${current.project.path}) | ${appTitle}`
+    : appTitle);
   let windowTitleUpdate = Promise.resolve();
   let loading = $state(true);
   let busy = $state(false);
