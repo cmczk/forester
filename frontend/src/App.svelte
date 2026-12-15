@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import FileInput from '@lucide/svelte/icons/file-input';
-  import FileText from '@lucide/svelte/icons/file-text';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
@@ -10,6 +9,7 @@
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
   import PopupMenu from './PopupMenu.svelte';
+  import ProjectCover from './ProjectCover.svelte';
   import ProjectWorkspace from './ProjectWorkspace.svelte';
 
   const projectActions = [
@@ -144,6 +144,20 @@
     }
   }
 
+  async function changeCover(path: string) {
+    if (busy) return '';
+    busy = true;
+    projectError = '';
+    try {
+      return await ProjectService.SelectCover(path);
+    } catch (error) {
+      projectError = errorMessage(error);
+      return '';
+    } finally {
+      busy = false;
+    }
+  }
+
   function showContextMenu(project: Project, trigger: HTMLButtonElement, point?: MouseEvent) {
     if (busy) return;
     const rect = trigger.getBoundingClientRect();
@@ -252,21 +266,21 @@
           </button>
         </li>
         {#each recent as project (project.path)}
-          <li>
-            <button class="project-card" type="button" onclick={() => openProject(project.path)} disabled={busy}
+          <li class="project-card recent-card" oncontextmenu={(event) => {
+            event.preventDefault();
+            const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.project-open');
+            if (trigger) showContextMenu(project, trigger, event);
+          }}>
+            <ProjectCover path={project.path} title={project.title} {busy} onChange={changeCover} />
+            <button class="project-open" type="button" onclick={() => openProject(project.path)} disabled={busy}
               aria-haspopup="menu" aria-expanded={contextMenu?.project.path === project.path}
               aria-controls={contextMenu?.project.path === project.path ? 'project-context-menu' : undefined}
-              oncontextmenu={(event) => {
-                event.preventDefault();
-                showContextMenu(project, event.currentTarget, event);
-              }}
               onkeydown={(event) => {
                 if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
                   event.preventDefault();
                   showContextMenu(project, event.currentTarget);
                 }
               }}>
-              <span class="project-icon" aria-hidden="true"><FileText size={22} /></span>
               <span class="card-content">
                 <span class="card-title" title={project.title}>{project.title}</span>
                 <span class="card-path" title={project.path}>{project.path}</span>

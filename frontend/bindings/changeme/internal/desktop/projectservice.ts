@@ -17,6 +17,10 @@ export function CloseProject(quit: boolean): $CancellablePromise<void> {
     return $Call.ByID(1574034871, quit);
 }
 
+export function CoverPreview(path: string): $CancellablePromise<string> {
+    return $Call.ByID(2819045347, path);
+}
+
 export function Create(title: string, directory: string): $CancellablePromise<$models.OpenedProject> {
     return $Call.ByID(3521617614, title, directory);
 }
@@ -47,6 +51,10 @@ export function Reveal(path: string): $CancellablePromise<void> {
 
 export function Save(path: string, revision: string, books: project$0.Book[] | null): $CancellablePromise<string> {
     return $Call.ByID(542733607, path, revision, books);
+}
+
+export function SelectCover(path: string): $CancellablePromise<string> {
+    return $Call.ByID(1545196913, path);
 }
 
 export function SelectDirectory(directory: string): $CancellablePromise<string> {

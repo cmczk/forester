@@ -82,6 +82,36 @@ func (s *ProjectService) SelectProject() (string, error) {
 	}).PromptForSingleSelection()
 }
 
+func (s *ProjectService) CoverPreview(path string) (string, error) {
+	return project.CoverPreview(path)
+}
+
+func (s *ProjectService) SelectCover(path string) (string, error) {
+	if err := project.ValidatePath(path); err != nil {
+		return "", err
+	}
+	imagePath, err := application.Get().Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:          "Выберите обложку проекта",
+		ButtonText:     "Выбрать",
+		CanChooseFiles: true,
+		Window:         s.window,
+		Filters: []application.FileFilter{{
+			DisplayName: "Изображения (JPEG, PNG, GIF, WebP)",
+			Pattern:     "*.jpg;*.jpeg;*.png;*.gif;*.webp;*.JPG;*.JPEG;*.PNG;*.GIF;*.WEBP",
+		}},
+	}).PromptForSingleSelection()
+	if err != nil || imagePath == "" {
+		return "", err
+	}
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+	preview, err := project.SetCover(path, imagePath)
+	if err != nil {
+		return "", fmt.Errorf("не удалось сохранить обложку: %w", err)
+	}
+	return preview, nil
+}
+
 func (s *ProjectService) Create(title, directory string) (OpenedProject, error) {
 	useDefaultDirectory := directory == ""
 	if useDefaultDirectory {
