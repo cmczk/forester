@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { Editor, Extension } from '@tiptap/core';
+  import { Editor, Extension, InputRule } from '@tiptap/core';
   import { FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
   import StarterKit from '@tiptap/starter-kit';
   import { FontService } from '../bindings/changeme/internal/desktop';
@@ -84,13 +84,43 @@
     },
   });
 
+  const dashInput = Extension.create({
+    name: 'dashInput',
+    // Handle three hyphens before StarterKit's horizontal rule shortcut.
+    priority: 110,
+    addStorage() {
+      return { enDashPosition: null as number | null };
+    },
+    onTransaction({ transaction }) {
+      if (transaction.docChanged || transaction.selectionSet) {
+        this.storage.enDashPosition = transaction.getMeta(this.name) ?? null;
+      }
+    },
+    addInputRules() {
+      return [new InputRule({
+        find: /(?:---|--|–-)$/,
+        handler: ({ state, range, match }) => {
+          const input = match[0];
+          if (input === '–-' && this.storage.enDashPosition !== range.from) return null;
+
+          const dash = input === '--' ? '–' : '—';
+          const transaction = state.tr.insertText(dash, range.from, range.to);
+          if (dash === '–') transaction.setMeta(this.name, range.from);
+        },
+      })];
+    },
+  });
+
   onMount(() => {
     let frame = 0;
     let followCaret = false;
     let pageCountChanged = false;
     const instance = new Editor({
       element: surface,
-      extensions: [StarterKit.configure({ link: false, heading: { levels: [...headingLevels] } }), paragraphStyleShortcuts, TextStyle, FontFamily, FontSize],
+      extensions: [
+        StarterKit.configure({ link: false, heading: { levels: [...headingLevels] } }),
+        paragraphStyleShortcuts, dashInput, TextStyle, FontFamily, FontSize,
+      ],
       content: html,
       editorProps: {
         attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Текст книги', spellcheck: 'true' },
