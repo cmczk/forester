@@ -114,11 +114,13 @@
   }
 
   function useFocusShortcut(event: KeyboardEvent) {
-    if (event.key !== 'F12' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const exitWithEscape = event.key === 'Escape' && focusMode && !bookEditor?.isEnteringUnicode();
+    if (event.key !== 'F12' && !exitWithEscape) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return;
     if (!activeBook || addBookDialog.open || discardDialog.open) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat && !event.isComposing) toggleFocusMode();
+    if (!event.repeat) toggleFocusMode();
   }
 
   function resizeSidebarWithKey(event: KeyboardEvent) {
@@ -400,7 +402,7 @@
         {/key}
       </section>
       <div class="focus-hint" role="status">
-        {#if showFocusHint}<p>Нажмите <kbd>F12</kbd>, чтобы выйти из режима фокуса</p>{/if}
+        {#if showFocusHint}<p>Чтобы выйти из режима фокуса, нажмите <kbd>F12</kbd> или <kbd>Escape</kbd></p>{/if}
       </div>
     </main>
   {/if}

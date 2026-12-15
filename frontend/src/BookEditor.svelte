@@ -6,6 +6,7 @@
   import { onMount, untrack } from 'svelte';
   import Bold from '@lucide/svelte/icons/bold';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import Focus from '@lucide/svelte/icons/focus';
   import Italic from '@lucide/svelte/icons/italic';
   import List from '@lucide/svelte/icons/list';
   import ListOrdered from '@lucide/svelte/icons/list-ordered';
@@ -333,6 +334,10 @@
     if (editor && !editor.view.hasFocus()) editor.view.focus();
   }
 
+  export function isEnteringUnicode() {
+    return unicodeEntry !== undefined;
+  }
+
   $effect(() => {
     const instance = editor;
     const editable = !disabled;
@@ -598,8 +603,10 @@
       </button>
     {/each}
   </div>
-  <button type="button" class="focus-trigger" aria-keyshortcuts="F12" title="Режим фокуса (F12)"
-    disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()} onclick={onFocusMode}>Режим фокуса</button>
+  <button type="button" class="focus-trigger" aria-label="Режим фокуса" aria-keyshortcuts="F12" title="Режим фокуса (F12)"
+    disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()} onclick={onFocusMode}>
+    <Focus size={16} aria-hidden="true" />
+  </button>
   {#if unicodeEntry}
     <div class="unicode-entry" role="status">
       Ввод Unicode <code>U+{unicodeEntry.hex || '…'}</code>
@@ -646,7 +653,8 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 8px max(16px, calc((100% - 800px) / 2));
+    padding: 8px 16px;
+    padding-inline-start: max(16px, calc((100% - 800px) / 2));
     border-bottom: 1px solid var(--border);
     background: var(--inset);
   }
@@ -666,7 +674,7 @@
     pointer-events: none;
   }
   .tool-group { display: flex; gap: 2px; }
-  .tool-group button { display: grid; place-items: center; padding: 0; }
+  .tool-group button, .focus-trigger { display: grid; place-items: center; padding: 0; }
   .editor-tools button {
     min-width: 34px;
     height: 34px;
@@ -680,12 +688,7 @@
     border-color: var(--border);
     background: var(--surface-hover);
   }
-  .editor-tools .focus-trigger {
-    margin-inline-start: auto;
-    padding-inline: 10px;
-    border-color: var(--border);
-    font-size: .875rem;
-  }
+  .focus-trigger { margin-inline-start: auto; }
   .editor-tools .style-trigger {
     display: flex;
     align-items: center;
