@@ -436,7 +436,7 @@
     padding: clamp(24px, 5vw, 64px) clamp(20px, 6vw, 72px);
     outline: none;
     overflow-wrap: anywhere;
-    font: 1.18rem/1.7 Inter, sans-serif;
+    font: 14pt/1.7 Inter, sans-serif;
   }
   .writing-page:focus-within { border-color: var(--border-hover); }
   .writing-page :global(.tiptap > :first-child) { margin-top: 0; }
@@ -448,7 +448,7 @@
     pointer-events: none;
   }
   .writing-page :global(.tiptap :is(h1, h2, h3)) { line-height: 1.2; letter-spacing: normal; }
-  .writing-page :global(.tiptap h1) { font-size: 1.8em; }
-  .writing-page :global(.tiptap h2) { font-size: 1.5em; }
-  .writing-page :global(.tiptap h3) { font-size: 1.2em; }
+  .writing-page :global(.tiptap h1) { font-size: 24pt; }
+  .writing-page :global(.tiptap h2) { font-size: 20pt; }
+  .writing-page :global(.tiptap h3) { font-size: 16pt; }
 </style>
