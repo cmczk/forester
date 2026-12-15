@@ -10,11 +10,13 @@
   import { FontService } from '../bindings/changeme/internal/desktop';
   import PopupMenu from './PopupMenu.svelte';
 
-  let { html, onChange, onHeadingsChange, disabled }: {
+  let { html, onChange, onHeadingsChange, disabled, focusMode, onFocusMode }: {
     html: string;
     onChange: (html: string) => void;
     onHeadingsChange: (headings: BookHeading[]) => void;
     disabled: boolean;
+    focusMode: boolean;
+    onFocusMode: () => void;
   } = $props();
 
   let surface: HTMLDivElement;
@@ -317,6 +319,11 @@
     panel.scrollTop += editor.view.coordsAtPos(position).top - panel.getBoundingClientRect().top - toolbar.offsetHeight - 12;
   }
 
+  export function focusText() {
+    dismissMenu(false);
+    if (editor && !editor.view.hasFocus()) editor.view.focus();
+  }
+
   $effect(() => {
     const instance = editor;
     const editable = !disabled;
@@ -522,7 +529,7 @@
   }
 </script>
 
-<div class="editor-tools" bind:this={toolbar}>
+<div class="editor-tools" bind:this={toolbar} hidden={focusMode}>
   <div class="tool-group" role="group" aria-label="История правок">
     <button type="button" title={`Отменить (${modifier}+Z)`} aria-label="Отменить" disabled={disabled || !canUndo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().undo().run()}>↶</button>
@@ -576,6 +583,8 @@
         onmousedown={(event) => event.preventDefault()} onclick={() => editor && format.apply(editor)}>{format.symbol}</button>
     {/each}
   </div>
+  <button type="button" class="focus-trigger" aria-keyshortcuts="F12" title="Режим фокуса (F12)"
+    disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()} onclick={onFocusMode}>Режим фокуса</button>
   {#if unicodeEntry}
     <div class="unicode-entry" role="status">
       Ввод Unicode <code>U+{unicodeEntry.hex || '…'}</code>
@@ -626,6 +635,7 @@
     border-bottom: 1px solid var(--border);
     background: var(--inset);
   }
+  .editor-tools[hidden] { display: none; }
   .unicode-entry {
     position: absolute;
     inset-block-start: 100%;
@@ -653,6 +663,12 @@
   .editor-tools button:hover:enabled, .editor-tools button[aria-pressed='true'] {
     border-color: var(--border);
     background: var(--surface-hover);
+  }
+  .editor-tools .focus-trigger {
+    margin-inline-start: auto;
+    padding-inline: 10px;
+    border-color: var(--border);
+    font-size: .875rem;
   }
   .editor-tools .style-trigger {
     display: flex;

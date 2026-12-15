@@ -38,6 +38,9 @@
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
   let sidebarDrag = $state.raw<{ handle: HTMLElement; pointerId: number; startX: number; startWidth: number }>();
 
+  let focusMode = $state(false);
+  let showFocusHint = $state(false);
+  let focusHintTimer: ReturnType<typeof setTimeout>;
   let panel = $state<HTMLElement>();
   let bookEditor = $state<ReturnType<typeof BookEditor>>();
   let addBookDialog: HTMLDialogElement;
@@ -54,6 +57,7 @@
     return () => {
       unsubscribe();
       clearTimeout(saveTimer);
+      clearTimeout(focusHintTimer);
     };
   });
 
@@ -88,6 +92,25 @@
   function toggleSidebar() {
     endSidebarDrag();
     sidebarCollapsed = !sidebarCollapsed;
+  }
+
+  function toggleFocusMode() {
+    if (!activeBook || leaving || addBookDialog.open || discardDialog.open) return;
+    commitTitleEdit();
+    endSidebarDrag();
+    bookEditor?.focusText();
+    focusMode = !focusMode;
+    showFocusHint = focusMode;
+    clearTimeout(focusHintTimer);
+    if (focusMode) focusHintTimer = setTimeout(() => { showFocusHint = false; }, 3000);
+  }
+
+  function useFocusShortcut(event: KeyboardEvent) {
+    if (event.key !== 'F12' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (!activeBook || addBookDialog.open || discardDialog.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat && !event.isComposing) toggleFocusMode();
   }
 
   function resizeSidebarWithKey(event: KeyboardEvent) {
@@ -264,13 +287,13 @@
   }
 </script>
 
-<svelte:window onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
+<svelte:window onkeydowncapture={useFocusShortcut} onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
   onpointermovecapture={moveSidebarDrag} onpointerupcapture={endSidebarDrag} onpointercancelcapture={endSidebarDrag}
   onblur={() => endSidebarDrag()} onresize={() => endSidebarDrag()} />
 
-<div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined}
+<div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
-  <aside class="sidebar" id="project-sidebar" aria-label="Проект">
+  <aside class="sidebar" id="project-sidebar" aria-label="Проект" hidden={focusMode}>
     {#if !sidebarCollapsed}
       <div class="project-heading">
         <button class="back" type="button" aria-label="К проектам" onclick={() => leave(false)} disabled={leaving}></button>
@@ -318,7 +341,7 @@
       aria-expanded={!sidebarCollapsed} onclick={toggleSidebar}></button>
   </aside>
 
-  {#if !sidebarCollapsed}
+  {#if !sidebarCollapsed && !focusMode}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The separator supports keyboard resizing.) -->
     <div class="sidebar-resizer" role="separator" tabindex="0" aria-label="Ширина боковой панели"
       aria-controls="project-sidebar" aria-orientation="vertical" aria-valuemin={minSidebarWidth} aria-valuemax={maxSidebarWidth}
@@ -328,7 +351,7 @@
 
   {#if activeBook}
     <main class="writing-area">
-      <header class="book-header">
+      <header class="book-header" hidden={focusMode}>
         <h1>
           <span class="book-title-field">
             <span class="book-title-measure" aria-hidden="true">{titleEdit?.draft ?? activeBook.title}</span>
@@ -351,9 +374,13 @@
         {#key activeBook.id}
           {@const book = activeBook}
           <BookEditor bind:this={bookEditor} html={book.html} onChange={(html) => editBook(book.id, html)}
-            onHeadingsChange={(headings) => updateBookHeadings(book.id, headings)} disabled={leaving} />
+            onHeadingsChange={(headings) => updateBookHeadings(book.id, headings)} disabled={leaving}
+            {focusMode} onFocusMode={toggleFocusMode} />
         {/key}
       </section>
+      <div class="focus-hint" role="status">
+        {#if showFocusHint}<p>Нажмите <kbd>F12</kbd>, чтобы выйти из режима фокуса</p>{/if}
+      </div>
     </main>
   {/if}
 </div>
@@ -388,7 +415,7 @@
     grid-template-rows: minmax(0, 1fr);
     height: 100dvh;
   }
-  .sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .sidebar-collapsed, .focus-mode { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     display: flex;
     flex-direction: column;
@@ -396,6 +423,7 @@
     min-height: 0;
     background: var(--inset);
   }
+  .sidebar[hidden], .book-header[hidden] { display: none; }
   .sidebar-collapsed .sidebar {
     position: absolute;
     z-index: 2;
@@ -548,6 +576,7 @@
     min-height: 0;
     padding: 0;
   }
+  .focus-mode .writing-area { grid-template-rows: minmax(0, 1fr); }
   .book-header {
     display: flex;
     align-items: center;
@@ -581,10 +610,27 @@
   .save-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .book-header .error { width: 100%; margin: 0; }
   .writing-panel { overflow: auto; }
+  .focus-hint {
+    position: absolute;
+    z-index: 3;
+    inset: 12px 16px auto;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .focus-hint p {
+    margin: 0;
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: .875rem;
+    text-align: center;
+  }
+  .focus-hint kbd { color: var(--accent); }
 
   @media (max-width: 680px) {
-    .workspace:not(.sidebar-collapsed) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .workspace:not(.sidebar-collapsed) .sidebar { max-height: 36vh; border-bottom: 1px solid var(--border); }
+    .workspace:not(.sidebar-collapsed, .focus-mode) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .workspace:not(.sidebar-collapsed, .focus-mode) .sidebar { max-height: 36vh; border-bottom: 1px solid var(--border); }
     .sidebar-resizer { display: none; }
     .project-heading { padding-top: 10px; }
     .sidebar-books { padding-block: 10px; }
