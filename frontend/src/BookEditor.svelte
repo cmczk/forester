@@ -19,6 +19,9 @@
 
   let surface: HTMLDivElement;
   let toolbar: HTMLDivElement;
+  let pageFlow: HTMLDivElement;
+  let pageCount = $state(1);
+  let pageCaret = $state<{ x: number; y: number; height: number } | null>(null);
   let editor = $state.raw<Editor | null>(null);
   const modifier = /Mac|iP(hone|[oa]d)/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
   const headingLevels = [1, 2, 3] as const;
@@ -82,6 +85,9 @@
   });
 
   onMount(() => {
+    let frame = 0;
+    let followCaret = false;
+    let pageCountChanged = false;
     const instance = new Editor({
       element: surface,
       extensions: [StarterKit.configure({ link: false, heading: { levels: [...headingLevels] } }), paragraphStyleShortcuts, TextStyle, FontFamily, FontSize],
@@ -95,12 +101,90 @@
       },
       onTransaction: ({ editor }) => untrack(() => updateToolbar(editor)),
       onUpdate: ({ editor }) => {
+        schedulePagination(true);
         onChange(editor.getHTML());
         reportHeadings(editor);
       },
     });
     editor = instance;
-    return () => instance.destroy();
+
+    function schedulePagination(afterEdit = false) {
+      followCaret ||= afterEdit;
+      if (!frame) frame = requestAnimationFrame(paginate);
+    }
+
+    function updatePageCaret(nextPageStart: number, pageStep: number) {
+      const { view } = instance;
+      const selection = view.dom.ownerDocument.getSelection();
+      if (!instance.isEditable || !view.hasFocus() || !selection?.isCollapsed || !view.dom.contains(selection.anchorNode)) {
+        pageCaret = null;
+        return;
+      }
+
+      const range = selection.getRangeAt(0);
+      const bounds = range.getBoundingClientRect();
+      const caret = bounds.height ? bounds : view.coordsAtPos(instance.state.selection.head);
+      const height = caret.bottom - caret.top;
+      const page = Math.floor((caret.bottom - nextPageStart) / pageStep);
+      const distanceFromPageStart = caret.top - (nextPageStart + page * pageStep);
+
+      // WebKit can paint the native caret from the float's original line position to the next sheet.
+      if (page < 0 || !height || distanceFromPageStart < -1 || distanceFromPageStart >= height) {
+        pageCaret = null;
+        return;
+      }
+
+      const sheet = pageFlow.parentElement!.getBoundingClientRect();
+      pageCaret = { x: caret.left - sheet.left, y: caret.top - sheet.top, height };
+    }
+
+    function paginate() {
+      frame = 0;
+      const { dom } = instance.view;
+      const [body, separator] = pageFlow.children;
+      const bodyHeight = body.getBoundingClientRect().height;
+      if (!bodyHeight) return;
+      const boundary = separator.getBoundingClientRect();
+      const pageStep = bodyHeight + boundary.height;
+      const contentTop = dom.getBoundingClientRect().top;
+      const contentBottom = dom.lastElementChild?.getBoundingClientRect().bottom ?? contentTop;
+      const contentHeight = contentBottom - contentTop;
+      const count = 1 + Math.max(0, Math.ceil((contentHeight - bodyHeight - 0.1) / pageStep));
+
+      if (count !== pageCount) {
+        pageCount = count;
+        pageCountChanged = true;
+        // Adding a barrier can move more lines down. Recheck after the DOM update.
+        schedulePagination();
+        return;
+      }
+      if (pageCountChanged && followCaret && instance.isFocused && instance.state.selection.empty) {
+        instance.view.dispatch(instance.state.tr.scrollIntoView());
+      }
+      updatePageCaret(separator.getBoundingClientRect().bottom, pageStep);
+      pageCountChanged = false;
+      followCaret = false;
+    }
+
+    const resizeObserver = new ResizeObserver(() => schedulePagination());
+    resizeObserver.observe(instance.view.dom);
+    const onFontsLoaded = () => schedulePagination();
+    const onSelectionChange = () => schedulePagination();
+    const onBlur = () => { pageCaret = null; };
+    document.fonts.addEventListener('loadingdone', onFontsLoaded);
+    document.addEventListener('selectionchange', onSelectionChange);
+    instance.view.dom.addEventListener('focus', onSelectionChange);
+    instance.view.dom.addEventListener('blur', onBlur);
+    schedulePagination();
+    return () => {
+      cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      document.fonts.removeEventListener('loadingdone', onFontsLoaded);
+      document.removeEventListener('selectionchange', onSelectionChange);
+      instance.view.dom.removeEventListener('focus', onSelectionChange);
+      instance.view.dom.removeEventListener('blur', onBlur);
+      instance.destroy();
+    };
   });
 
   function reportHeadings(editor: Editor) {
@@ -120,8 +204,9 @@
     const heading = surface.querySelectorAll('h1, h2, h3, h4, h5, h6')[index];
     if (!heading) return;
 
-    editor.commands.focus(editor.view.posAtDOM(heading, 0), { scrollIntoView: false });
-    panel.scrollTop += heading.getBoundingClientRect().top - panel.getBoundingClientRect().top - toolbar.offsetHeight - 12;
+    const position = editor.view.posAtDOM(heading, 0);
+    editor.commands.focus(position, { scrollIntoView: false });
+    panel.scrollTop += editor.view.coordsAtPos(position).top - panel.getBoundingClientRect().top - toolbar.offsetHeight - 12;
   }
 
   $effect(() => {
@@ -397,12 +482,27 @@
     anchor={sizeControl} selected={fontSize} compact onChoose={chooseSize} onDismiss={dismissMenu} />
 {/if}
 
-<div class="writing-page" bind:this={surface}></div>
+<div class="pages-area">
+  <div class="writing-pages" class:has-page-caret={pageCaret !== null} style:--page-count={pageCount}>
+    <div class="page-flow" aria-hidden="true" bind:this={pageFlow}>
+      {#each Array(pageCount) as _}
+        <div class="page-body"></div>
+        <div class="page-separator"></div>
+      {/each}
+    </div>
+    <div bind:this={surface}></div>
+    {#if pageCaret}
+      <div class="page-caret" aria-hidden="true" style:left={`${pageCaret.x}px`} style:top={`${pageCaret.y}px`}
+        style:height={`${pageCaret.height}px`}></div>
+    {/if}
+  </div>
+</div>
 
 <style>
   .editor-tools {
     position: sticky;
     top: 0;
+    left: 0;
     z-index: 1;
     display: flex;
     align-items: center;
@@ -475,31 +575,85 @@
   .editor-tools .italic { font-style: italic; }
   .editor-tools .underline { text-decoration: underline; text-underline-offset: .15em; }
   .editor-tools .strike { text-decoration: line-through; }
-  .writing-page {
-    width: min(800px, calc(100% - 40px));
-    min-height: calc(100% - 94px);
-    margin: 24px auto 40px;
-    border: 1px solid var(--border);
+  .pages-area {
+    --page-width: 210mm;
+    width: max(100%, var(--page-width) + 40px);
+    padding: 24px 20px 40px;
+  }
+  .writing-pages {
+    --page-height: 297mm;
+    --page-margin: 20mm;
+    --page-gap: 24px;
+    --page-border: var(--border);
+    --page-step: calc(var(--page-height) + var(--page-gap));
+    --body-height: calc(var(--page-height) - 2 * var(--page-margin));
+    --stack-height: calc(var(--page-count) * var(--page-step) - var(--page-gap));
+    position: relative;
+    display: flow-root;
+    width: var(--page-width);
+    height: var(--stack-height);
+    margin-inline: auto;
+    padding: var(--page-margin);
+    overflow: clip;
+    isolation: isolate;
+  }
+  .page-flow { display: contents; }
+  .page-body, .page-separator { float: left; clear: left; pointer-events: none; }
+  .page-body { position: relative; width: 0; height: var(--body-height); }
+  .page-body::before {
+    content: '';
+    position: absolute;
+    top: calc(-1 * var(--page-margin));
+    left: calc(-1 * var(--page-margin));
+    z-index: -1;
+    box-sizing: border-box;
+    width: var(--page-width);
+    height: var(--page-height);
+    border: 1px solid var(--page-border);
     background: var(--surface);
   }
-  .writing-page :global(.tiptap) {
-    min-height: max(360px, calc(100dvh - 260px));
-    padding: clamp(24px, 5vw, 64px) clamp(20px, 6vw, 72px);
+  /* The full-width float keeps lines out of both margins and the gap between sheets. */
+  .page-separator {
+    width: 100%;
+    height: calc(2 * var(--page-margin) + var(--page-gap));
+  }
+  .writing-pages :global(.tiptap) {
+    position: relative;
+    min-height: calc(var(--stack-height) - 2 * var(--page-margin));
+    /* Native range highlighting can span the float between two text areas. */
+    mask-image: repeating-linear-gradient(to bottom, #000 0 var(--body-height), transparent var(--body-height) var(--page-step));
     outline: none;
     overflow-wrap: anywhere;
     font: 14pt/1.7 Inter, sans-serif;
   }
-  .writing-page:focus-within { border-color: var(--border-hover); }
-  .writing-page :global(.tiptap > :first-child) { margin-top: 0; }
-  .writing-page :global(.tiptap > p:only-child:has(> br.ProseMirror-trailingBreak:only-child))::before {
+  .has-page-caret :global(.tiptap) { caret-color: transparent; }
+  .page-caret {
+    position: absolute;
+    z-index: 1;
+    width: 1px;
+    background: currentColor;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .page-caret { animation: page-caret-blink 1.1s steps(1) infinite; }
+    @keyframes page-caret-blink { 50% { opacity: 0; } }
+  }
+  /* Include list markers in the same line as the opening text so they wrap together. */
+  .writing-pages :global(.tiptap li) { list-style-position: inside; }
+  .writing-pages :global(.tiptap li + li) { margin-top: 1em; }
+  .writing-pages :global(.tiptap li > p:first-child) { display: inline; }
+  .writing-pages:focus-within { --page-border: var(--border-hover); }
+  .writing-pages :global(.tiptap > :first-child) { margin-top: 0; }
+  .writing-pages :global(.tiptap > :last-child) { margin-bottom: 0; }
+  .writing-pages :global(.tiptap > p:only-child:has(> br.ProseMirror-trailingBreak:only-child))::before {
     content: 'Начните писать…';
-    float: left;
-    height: 0;
+    position: absolute;
+    inset: 0 auto auto 0;
     color: var(--muted);
     pointer-events: none;
   }
-  .writing-page :global(.tiptap :is(h1, h2, h3)) { line-height: 1.2; letter-spacing: normal; }
-  .writing-page :global(.tiptap h1) { font-size: 24pt; }
-  .writing-page :global(.tiptap h2) { font-size: 20pt; }
-  .writing-page :global(.tiptap h3) { font-size: 16pt; }
+  .writing-pages :global(.tiptap :is(h1, h2, h3)) { line-height: 1.2; letter-spacing: normal; }
+  .writing-pages :global(.tiptap h1) { font-size: 24pt; }
+  .writing-pages :global(.tiptap h2) { font-size: 20pt; }
+  .writing-pages :global(.tiptap h3) { font-size: 16pt; }
 </style>
