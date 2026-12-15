@@ -30,8 +30,18 @@ body { margin: 0; min-height: 100vh; }
 button, input { font: inherit; }
 button, input, dialog { border-radius: 0; }
 button { cursor: pointer; }
+:where(button) { position: relative; }
 button:disabled { opacity: .55; cursor: default; }
 :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.button-ripple {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: .18;
+    pointer-events: none;
+}
 
 button.icon-button {
     display: grid;
