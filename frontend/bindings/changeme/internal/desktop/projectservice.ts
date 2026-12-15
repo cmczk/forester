@@ -72,3 +72,7 @@ export function SelectProject(): $CancellablePromise<string> {
 export function SetEditorZoom(path: string, zoom: number): $CancellablePromise<void> {
     return $Call.ByID(1601485044, path, zoom);
 }
+
+export function SetSidebarWidth(path: string, width: number): $CancellablePromise<void> {
+    return $Call.ByID(4156599330, path, width);
+}

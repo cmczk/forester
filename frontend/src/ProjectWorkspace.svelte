@@ -3,7 +3,9 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileText from '@lucide/svelte/icons/file-text';
+  import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LibraryBig from '@lucide/svelte/icons/library-big';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
@@ -64,9 +66,12 @@
   let quitAfterDiscard = false;
 
   const minSidebarWidth = 195;
+  const initialSidebarWidth = project.sidebarWidth ?? 250;
   let workspaceWidth = $state(window.innerWidth);
-  let sidebarWidth = $state(250);
+  let sidebarWidth = $state(initialSidebarWidth);
+  let savedSidebarWidth = initialSidebarWidth;
   let sidebarCollapsed = $state(false);
+  let textsExpanded = $state(true);
   let sidebarToggleLabel = $derived(sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель');
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
@@ -75,8 +80,8 @@
   const initialEditorZoom = project.editorZoom ?? 100;
   let editorZoom = $state(initialEditorZoom);
   let savedEditorZoom = initialEditorZoom;
-  let zoomSave: Promise<void> | undefined;
-  let zoomSaveError = $state('');
+  let settingsSave: Promise<void> | undefined;
+  let settingsSaveError = $state('');
   let focusMode = $state(false);
   let showFocusHint = $state(false);
   let focusHintTimer: ReturnType<typeof setTimeout>;
@@ -107,7 +112,8 @@
   });
 
   function resizeSidebar(width: number) {
-    sidebarWidth = Math.min(maxSidebarWidth, Math.max(minSidebarWidth, width));
+    const adjusted = Math.min(maxSidebarWidth, Math.max(minSidebarWidth, Math.round(width)));
+    if (adjusted !== visibleSidebarWidth) sidebarWidth = adjusted;
   }
 
   function startSidebarDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
@@ -132,6 +138,7 @@
     if (!drag || (event && event.pointerId !== drag.pointerId)) return;
     sidebarDrag = undefined;
     if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
+    void saveProjectSettings();
   }
 
   function toggleSidebar() {
@@ -173,6 +180,7 @@
     }
     event.preventDefault();
     resizeSidebar(width);
+    void saveProjectSettings();
   }
 
   function recordEdit() {
@@ -184,25 +192,33 @@
   function changeEditorZoom(value: number) {
     if (editorZoom === value) return;
     editorZoom = value;
-    void saveEditorZoom();
+    void saveProjectSettings();
   }
 
-  function saveEditorZoom() {
-    if (editorZoom === savedEditorZoom) return zoomSave;
-    zoomSave ??= writeEditorZoom().finally(() => { zoomSave = undefined; });
-    return zoomSave;
+  function saveProjectSettings() {
+    if (editorZoom === savedEditorZoom && (sidebarDrag || sidebarWidth === savedSidebarWidth)) return settingsSave;
+    settingsSave ??= writeProjectSettings().finally(() => { settingsSave = undefined; });
+    return settingsSave;
   }
 
-  async function writeEditorZoom() {
-    zoomSaveError = '';
+  async function writeProjectSettings() {
+    settingsSaveError = '';
     try {
-      while (editorZoom !== savedEditorZoom) {
-        const zoom = editorZoom;
-        await ProjectService.SetEditorZoom(project.project.path, zoom);
-        savedEditorZoom = zoom;
+      while (true) {
+        if (editorZoom !== savedEditorZoom) {
+          const zoom = editorZoom;
+          await ProjectService.SetEditorZoom(project.project.path, zoom);
+          savedEditorZoom = zoom;
+        } else if (!sidebarDrag && sidebarWidth !== savedSidebarWidth) {
+          const width = sidebarWidth;
+          await ProjectService.SetSidebarWidth(project.project.path, width);
+          savedSidebarWidth = width;
+        } else {
+          return;
+        }
       }
     } catch (error) {
-      zoomSaveError = `Не удалось сохранить масштаб. ${error instanceof Error ? error.message : String(error)}`;
+      settingsSaveError = `Не удалось сохранить настройки проекта. ${error instanceof Error ? error.message : String(error)}`;
     }
   }
 
@@ -440,6 +456,7 @@
     texts.push({ id, title, kind, html: '', collectionOnly: !!collection });
     if (collection) linkText(collection, id);
     else recordEdit();
+    textsExpanded = true;
     selectText(id, collection?.id);
     addTextDialog.close();
     await tick();
@@ -459,6 +476,7 @@
     if (!title || !kind) return;
     const id = newItemID();
     collections.push({ id, title, kind, textIds: [] });
+    textsExpanded = true;
     selectCollection(id);
     expandedCollections.add(id);
     recordEdit();
@@ -468,10 +486,11 @@
   async function leave(quit: boolean) {
     if (leaving || discardDialog.open) return;
     commitTitleEdit();
+    endSidebarDrag();
     leaving = true;
     try {
       if (await save()) {
-        await saveEditorZoom();
+        await saveProjectSettings();
         await onClose(quit);
       } else {
         quitAfterDiscard = quit;
@@ -487,7 +506,7 @@
     leaving = true;
     discardDialog.close();
     try {
-      await saveEditorZoom();
+      await saveProjectSettings();
       await onClose(quitAfterDiscard);
     } finally {
       leaving = false;
@@ -553,13 +572,29 @@
       </div>
     {/if}
 
-    <details class="sidebar-texts" id="project-texts" hidden={sidebarCollapsed} open>
-      <summary id="texts-heading">
-        <SquarePlus class="texts-expand" size={15} aria-hidden="true" />
-        <SquareMinus class="texts-collapse" size={15} aria-hidden="true" />
-        Произведения
-      </summary>
-      <nav aria-labelledby="texts-heading">
+    <section class="sidebar-texts" id="project-texts" hidden={sidebarCollapsed} aria-labelledby="texts-heading">
+      <div class="texts-header">
+        <button class="texts-toggle" id="texts-heading" type="button" aria-expanded={textsExpanded}
+          aria-controls="texts-list" onclick={() => { textsExpanded = !textsExpanded; }}>
+          {#if textsExpanded}
+            <SquareMinus size={14} aria-hidden="true" />
+          {:else}
+            <SquarePlus size={14} aria-hidden="true" />
+          {/if}
+          <span>Произведения</span>
+        </button>
+        <div class="texts-actions">
+          <button type="button" aria-label="Добавить произведение" title="Добавить произведение"
+            onclick={() => showAddText()} disabled={leaving}>
+            <FilePlus size={16} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Создать коллекцию" title="Создать коллекцию"
+            onclick={showAddCollection} disabled={leaving}>
+            <FolderPlus size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
         <ul class="item-list">
           {#each standaloneTexts as text (text.id)}
             {@render textRow(text, '')}
@@ -587,15 +622,7 @@
           {/each}
         </ul>
       </nav>
-      {#if activeItem}
-        <button class="add-item" type="button" onclick={() => showAddText()} disabled={leaving}>
-          <Plus size={16} aria-hidden="true" /> Добавить произведение
-        </button>
-        <button class="add-item" type="button" onclick={showAddCollection} disabled={leaving}>
-          <LibraryBig size={16} aria-hidden="true" /> Создать коллекцию
-        </button>
-      {/if}
-    </details>
+    </section>
 
     <button class="sidebar-toggle" type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-controls="project-texts"
       aria-expanded={!sidebarCollapsed} onclick={toggleSidebar}>
@@ -647,7 +674,7 @@
         {/if}
         <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
-        {#if zoomSaveError}<p class="error" role="alert">{zoomSaveError}</p>{/if}
+        {#if settingsSaveError}<p class="error" role="alert">{settingsSaveError}</p>{/if}
         {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
       </header>
       {#if activeText}
@@ -683,6 +710,7 @@
           <LibraryBig size={16} aria-hidden="true" /> Создать коллекцию
         </button>
       </div>
+      {#if settingsSaveError}<p class="error" role="alert">{settingsSaveError}</p>{/if}
       {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
     </main>
   {/if}
@@ -797,26 +825,46 @@
   .resizing { cursor: col-resize; user-select: none; }
   .resizing :global(*) { cursor: inherit !important; }
   .project-name { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 720; }
-  .sidebar-texts { min-height: 0; overflow: auto; padding: 30px 16px 10px; }
-  summary {
+  .sidebar-texts { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 30px 16px 10px; }
+  .texts-header {
     display: flex;
     align-items: center;
-    gap: 9px;
-    margin: 0 0 12px;
-    list-style: none;
-    cursor: pointer;
-    font-size: 0.9rem;
+    gap: 4px;
+    margin: 0 -8px 8px;
+  }
+  .texts-toggle {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    text-align: left;
+    font-size: .875rem;
     font-weight: 680;
   }
-  summary::-webkit-details-marker { display: none; }
-  summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  summary :global(svg) { flex-shrink: 0; color: var(--accent); }
-  details[open] summary :global(.texts-expand),
-  details:not([open]) summary :global(.texts-collapse) { display: none; }
+  .texts-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .texts-toggle :global(svg) { flex-shrink: 0; color: var(--accent); }
+  .texts-actions { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
+  .texts-actions button {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    color: var(--accent);
+    background: transparent;
+  }
+  .texts-actions button:hover:enabled { background: var(--surface-hover); }
   .item-list, .item-children { padding: 0; border-left: 1px solid var(--border); list-style: none; }
-  .item-list { display: grid; gap: 3px; margin: 0 0 0 8px; }
+  .item-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 0 0 0 8px; }
   .item-children { margin: 2px 0 4px 17px; }
-  .item-button, .add-item {
+  .item-button {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -829,7 +877,7 @@
     text-align: left;
     font-size: 0.875rem;
   }
-  .item-button { width: 100%; padding-inline-end: 14px; }
+  .item-button { width: 100%; overflow: hidden; padding-inline-end: 14px; }
   .item-button[aria-current='true'] {
     box-shadow: inset 2px 0 var(--accent);
     color: var(--accent);
@@ -840,13 +888,12 @@
   .item-button[data-text-drop='before'] { box-shadow: inset 0 2px var(--accent); }
   .item-button[data-text-drop='after'] { box-shadow: inset 0 -2px var(--accent); }
   .item-button[data-text-drop='inside'] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface-hover); }
-  :is(.item-button, .heading-button, .add-item):hover:enabled { color: var(--accent); background: var(--surface-hover); }
-  .item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :is(.item-button, .add-item) :global(svg) { flex-shrink: 0; }
+  :is(.item-button, .heading-button):hover:enabled { color: var(--accent); background: var(--surface-hover); }
+  .item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item-button :global(svg) { flex-shrink: 0; }
   .item-button[aria-expanded='true'] :global(.item-caret) { transform: rotate(90deg); }
   .heading-button, .empty-outline { padding: 6px 8px; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
   .heading-button { width: 100%; min-height: 30px; border: 0; background: transparent; text-align: left; }
-  .add-item { width: 100%; margin-top: 8px; color: var(--accent); font-weight: 620; }
   .empty-workspace {
     display: grid;
     place-content: center;
@@ -943,6 +990,5 @@
     .project-heading { padding-top: 10px; }
     .sidebar-texts { padding-block: 10px; }
     .item-button { min-height: 32px; }
-    .add-item { min-height: 30px; margin-top: 4px; }
   }
 </style>

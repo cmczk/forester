@@ -11,6 +11,7 @@ export interface OpenedProject {
     "collections": project$0.Collection[] | null;
     "revision": string;
     "editorZoom": number;
+    "sidebarWidth": number;
     "warning": string;
 }
 

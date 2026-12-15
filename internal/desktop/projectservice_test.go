@@ -65,6 +65,9 @@ func TestRenameUpdatesRecentsAndPreservesTextContents(t *testing.T) {
 	if err := service.SetEditorZoom(first.Project.Path, 200); err != nil {
 		t.Fatal(err)
 	}
+	if err := service.SetSidebarWidth(first.Project.Path, 365); err != nil {
+		t.Fatal(err)
+	}
 	expected := project.Project{Title: "Трилогия", Path: filepath.Join(directory, "Трилогия.fst")}
 	if err := service.recent.Remember(expected); err != nil {
 		t.Fatal(err)
@@ -85,7 +88,8 @@ func TestRenameUpdatesRecentsAndPreservesTextContents(t *testing.T) {
 		t.Fatalf("rename changed the order of recent projects: %v, %v", list, err)
 	}
 	reopened, err := service.Open(expected.Path)
-	if err != nil || reopened.Project != expected || reopened.EditorZoom != 200 || !reflect.DeepEqual(reopened.Texts, first.Texts) {
+	if err != nil || reopened.Project != expected || reopened.EditorZoom != 200 || reopened.SidebarWidth != 365 ||
+		!reflect.DeepEqual(reopened.Texts, first.Texts) {
 		t.Fatalf("reopened project: %+v, %v", reopened, err)
 	}
 	if _, err := service.Save(expected.Path, revision, first.Texts, first.Collections); !errors.Is(err, project.ErrChanged) {
@@ -237,19 +241,22 @@ func TestRecentProjectModificationTimeFollowsArchiveSaves(t *testing.T) {
 	}
 }
 
-func TestEditorZoomPersistsPerProjectAcrossSessions(t *testing.T) {
+func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 	directory := t.TempDir()
 	recentPath := filepath.Join(directory, "recent.json")
 	service := newProjectService(directory, recentPath)
 	first, err := service.Create("Первый мир", directory)
-	if err != nil || first.EditorZoom != 100 {
-		t.Fatalf("new project returned zoom %d, %v", first.EditorZoom, err)
+	if err != nil || first.EditorZoom != defaultEditorZoom || first.SidebarWidth != defaultSidebarWidth {
+		t.Fatalf("new project returned zoom %d and sidebar width %d, %v", first.EditorZoom, first.SidebarWidth, err)
 	}
 	second, err := service.Create("Второй мир", directory)
-	if err != nil || second.EditorZoom != 100 {
-		t.Fatalf("new project returned zoom %d, %v", second.EditorZoom, err)
+	if err != nil || second.EditorZoom != defaultEditorZoom || second.SidebarWidth != defaultSidebarWidth {
+		t.Fatalf("new project returned zoom %d and sidebar width %d, %v", second.EditorZoom, second.SidebarWidth, err)
 	}
 	before := recentProjectFromDisk(t, first.Project)
+	if err := service.SetSidebarWidth(first.Project.Path, 420); err != nil {
+		t.Fatal(err)
+	}
 	for _, zoom := range []int{125, 150, 200} {
 		if err := service.SetEditorZoom(first.Project.Path, zoom); err != nil {
 			t.Fatal(err)
@@ -261,6 +268,9 @@ func TestEditorZoomPersistsPerProjectAcrossSessions(t *testing.T) {
 	if err := service.SetEditorZoom(first.Project.Path, 120); err == nil {
 		t.Fatal("accepted an unsupported zoom level")
 	}
+	if err := service.SetSidebarWidth(first.Project.Path, maxSidebarWidth+1); err == nil {
+		t.Fatal("accepted an unsupported sidebar width")
+	}
 	if err := service.RemoveFromRecent(first.Project.Path); err != nil {
 		t.Fatal(err)
 	}
@@ -270,14 +280,15 @@ func TestEditorZoomPersistsPerProjectAcrossSessions(t *testing.T) {
 	for _, item := range []struct {
 		project OpenedProject
 		zoom    int
-	}{{first, 200}, {second, 75}} {
+		width   int
+	}{{first, 200, 420}, {second, 75, defaultSidebarWidth}} {
 		reopened, err := restarted.Open(item.project.Project.Path)
-		if err != nil || reopened.Revision != item.project.Revision || reopened.EditorZoom != item.zoom {
-			t.Fatalf("reopened project: %+v, %v, want zoom %d and the original revision", reopened, err, item.zoom)
+		if err != nil || reopened.Revision != item.project.Revision || reopened.EditorZoom != item.zoom || reopened.SidebarWidth != item.width {
+			t.Fatalf("reopened project: %+v, %v, want zoom %d, sidebar width %d and the original revision", reopened, err, item.zoom, item.width)
 		}
 	}
 	if after := recentProjectFromDisk(t, first.Project); after != before {
-		t.Fatalf("changing zoom changed the project modification time: %+v", after)
+		t.Fatalf("changing settings changed the project modification time: %+v", after)
 	}
 }
 

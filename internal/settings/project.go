@@ -10,7 +10,8 @@ import (
 )
 
 type Project struct {
-	EditorZoom int `json:"editorZoom"`
+	EditorZoom   int `json:"editorZoom"`
+	SidebarWidth int `json:"sidebarWidth,omitempty"`
 }
 
 type Store struct {

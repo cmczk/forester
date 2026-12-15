@@ -18,7 +18,12 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const defaultEditorZoom = 100
+const (
+	defaultEditorZoom   = 100
+	defaultSidebarWidth = 250
+	minSidebarWidth     = 195
+	maxSidebarWidth     = 560
+)
 
 type ProjectService struct {
 	defaultDirectory string
@@ -30,12 +35,13 @@ type ProjectService struct {
 }
 
 type OpenedProject struct {
-	Project     project.Project      `json:"project"`
-	Texts       []project.Text       `json:"texts"`
-	Collections []project.Collection `json:"collections"`
-	Revision    string               `json:"revision"`
-	EditorZoom  int                  `json:"editorZoom"`
-	Warning     string               `json:"warning"`
+	Project      project.Project      `json:"project"`
+	Texts        []project.Text       `json:"texts"`
+	Collections  []project.Collection `json:"collections"`
+	Revision     string               `json:"revision"`
+	EditorZoom   int                  `json:"editorZoom"`
+	SidebarWidth int                  `json:"sidebarWidth"`
+	Warning      string               `json:"warning"`
 }
 
 type RecentProject struct {
@@ -185,15 +191,12 @@ func (s *ProjectService) Open(path string) (OpenedProject, error) {
 }
 
 func (s *ProjectService) SetEditorZoom(path string, zoom int) error {
-	if err := project.ValidatePath(path); err != nil {
-		return err
-	}
 	if !validEditorZoom(zoom) {
 		return errors.New("недопустимый масштаб редактора")
 	}
-	s.archiveMu.Lock()
-	defer s.archiveMu.Unlock()
-	return s.settings.WriteProject(path, settings.Project{EditorZoom: zoom})
+	return s.updateProjectSettings(path, func(preferences *settings.Project) {
+		preferences.EditorZoom = zoom
+	})
 }
 
 func validEditorZoom(zoom int) bool {
@@ -202,6 +205,33 @@ func validEditorZoom(zoom int) bool {
 		return true
 	}
 	return false
+}
+
+func (s *ProjectService) SetSidebarWidth(path string, width int) error {
+	if !validSidebarWidth(width) {
+		return errors.New("недопустимая ширина боковой панели")
+	}
+	return s.updateProjectSettings(path, func(preferences *settings.Project) {
+		preferences.SidebarWidth = width
+	})
+}
+
+func validSidebarWidth(width int) bool {
+	return width >= minSidebarWidth && width <= maxSidebarWidth
+}
+
+func (s *ProjectService) updateProjectSettings(path string, update func(*settings.Project)) error {
+	if err := project.ValidatePath(path); err != nil {
+		return err
+	}
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+	preferences, err := s.settings.ReadProject(path)
+	if err != nil {
+		return err
+	}
+	update(&preferences)
+	return s.settings.WriteProject(path, preferences)
 }
 
 func (s *ProjectService) Save(path, revision string, texts []project.Text, collections []project.Collection) (string, error) {
@@ -342,7 +372,7 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 	s.projectOpen.Store(true)
 	opened := OpenedProject{
 		Project: document.Project, Texts: document.Texts, Collections: document.Collections,
-		Revision: document.Revision, EditorZoom: defaultEditorZoom,
+		Revision: document.Revision, EditorZoom: defaultEditorZoom, SidebarWidth: defaultSidebarWidth,
 	}
 	var warnings []string
 	if isNew {
@@ -353,8 +383,13 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 		preferences, err := s.settings.ReadProject(document.Project.Path)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("не удалось прочитать настройки проекта: %v", err))
-		} else if validEditorZoom(preferences.EditorZoom) {
-			opened.EditorZoom = preferences.EditorZoom
+		} else {
+			if validEditorZoom(preferences.EditorZoom) {
+				opened.EditorZoom = preferences.EditorZoom
+			}
+			if validSidebarWidth(preferences.SidebarWidth) {
+				opened.SidebarWidth = preferences.SidebarWidth
+			}
 		}
 	}
 	if err := s.recent.Remember(document.Project); err != nil {
