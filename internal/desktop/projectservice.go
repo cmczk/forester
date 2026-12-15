@@ -204,6 +204,16 @@ func (s *ProjectService) Reveal(path string) error {
 	return nil
 }
 
+func (s *ProjectService) RemoveFromRecent(path string) error {
+	err := s.recent.Update(func(projects []project.Project) ([]project.Project, error) {
+		return slices.DeleteFunc(projects, func(item project.Project) bool { return item.Path == path }), nil
+	})
+	if err != nil {
+		return fmt.Errorf("не удалось убрать проект из списка: %w", err)
+	}
+	return nil
+}
+
 func (s *ProjectService) Delete(path string) (string, error) {
 	if err := project.ValidatePath(path); err != nil {
 		return "", err

@@ -41,6 +41,10 @@ export function RecentProjects(): $CancellablePromise<$models.RecentProject[] | 
     return $Call.ByID(3481682891);
 }
 
+export function RemoveFromRecent(path: string): $CancellablePromise<void> {
+    return $Call.ByID(414655665, path);
+}
+
 export function Rename(path: string, title: string): $CancellablePromise<$models.RenamedProject> {
     return $Call.ByID(2683650852, path, title);
 }

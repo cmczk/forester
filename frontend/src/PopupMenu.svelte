@@ -5,7 +5,7 @@
   let { id, label, items, origin, anchor, selected, searchLabel, status, compact = false, onChoose, onDismiss }: {
     id: string;
     label: string;
-    items: readonly { value: Value; label: string; title?: string; destructive?: boolean; icon?: typeof Check }[];
+    items: readonly { value: Value; label: string; title?: string; destructive?: boolean; icon?: typeof Check; separatorBefore?: boolean }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
     selected?: Value;
@@ -103,7 +103,8 @@
     <input type="search" aria-label={searchLabel} placeholder={searchLabel} bind:this={searchInput} bind:value={query} />
   {/if}
   <div class="popup-items" role={searchLabel ? 'menu' : undefined} aria-label={searchLabel ? label : undefined}>
-    {#each filteredItems as item (item.value)}
+    {#each filteredItems as item, index (item.value)}
+      {#if index > 0 && item.separatorBefore}<hr />{/if}
       <button type="button" role={selected === undefined ? 'menuitem' : 'menuitemradio'} tabindex="-1"
         aria-checked={selected === undefined ? undefined : selected === item.value} title={item.title} class:destructive={item.destructive}
         onclick={() => onChoose(item.value)}>
@@ -163,6 +164,11 @@
     padding: 7px 10px;
     color: var(--muted);
     font-size: .875rem;
+  }
+  hr {
+    margin: 4px 6px;
+    border: 0;
+    border-top: 1px solid var(--border);
   }
   button {
     display: flex;

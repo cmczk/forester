@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import FileInput from '@lucide/svelte/icons/file-input';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import ListMinus from '@lucide/svelte/icons/list-minus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
@@ -16,6 +17,7 @@
     { value: 'open', label: 'Открыть проект', icon: FileInput },
     { value: 'reveal', label: 'Показать в папке', icon: FolderOpen },
     { value: 'rename', label: 'Переименовать проект…', icon: Pencil },
+    { value: 'remove-from-recent', label: 'Убрать из списка', icon: ListMinus, separatorBefore: true },
     { value: 'delete', label: 'Удалить проект…', icon: Trash, destructive: true },
   ] as const;
   type ProjectAction = typeof projectActions[number]['value'];
@@ -206,6 +208,20 @@
         await tick();
         dialog.showModal();
         titleInput.select();
+        break;
+      case 'remove-from-recent':
+        busy = true;
+        projectError = '';
+        try {
+          await ProjectService.RemoveFromRecent(project.path);
+          recent = recent.filter((item) => item.path !== project.path);
+          await tick();
+          heading?.focus();
+        } catch (error) {
+          projectError = errorMessage(error);
+        } finally {
+          busy = false;
+        }
         break;
       case 'delete':
         projectError = '';

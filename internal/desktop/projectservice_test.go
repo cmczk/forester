@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -108,6 +109,45 @@ func TestRenameRejectsExistingArchive(t *testing.T) {
 	list, err := service.RecentProjects()
 	if err != nil || !reflect.DeepEqual(list, []RecentProject{recentProjectFromDisk(t, second.Project), recentProjectFromDisk(t, first.Project)}) {
 		t.Fatalf("recent projects changed after rejected rename: %v, %v", list, err)
+	}
+}
+
+func TestRemoveFromRecentPreservesArchive(t *testing.T) {
+	directory := t.TempDir()
+	recentPath := filepath.Join(directory, "recent.json")
+	service := newProjectService(directory, recentPath)
+	removed, err := service.Create("Скрываемый мир", directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retained, err := service.Create("Другой мир", directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := removed.Project.Path
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RemoveFromRecent(path); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, before) {
+		t.Fatalf("removing a recent entry changed its archive: %v", err)
+	}
+
+	restarted := newProjectService(directory, recentPath)
+	list, err := restarted.RecentProjects()
+	if err != nil || len(list) != 1 || list[0].Project != retained.Project {
+		t.Fatalf("unexpected recent projects after restart: %v, %v", list, err)
+	}
+	if _, err := restarted.Open(path); err != nil {
+		t.Fatal(err)
+	}
+	list, err = restarted.RecentProjects()
+	if err != nil || len(list) != 2 || list[0].Project != removed.Project {
+		t.Fatalf("opening the project did not return it to recents: %v, %v", list, err)
 	}
 }
 
