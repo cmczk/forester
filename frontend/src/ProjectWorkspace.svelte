@@ -66,11 +66,13 @@
   let quitAfterDiscard = false;
 
   const minSidebarWidth = 195;
+  const sidebarShortcut = 'F9';
   const initialSidebarWidth = project.sidebarWidth ?? 250;
   let workspaceWidth = $state(window.innerWidth);
   let sidebarWidth = $state(initialSidebarWidth);
   let savedSidebarWidth = initialSidebarWidth;
   let sidebarCollapsed = $state(false);
+  let sidebarToggle: HTMLButtonElement;
   let textsExpanded = $state(true);
   let sidebarToggleLabel = $derived(sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель');
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
@@ -144,6 +146,9 @@
   function toggleSidebar() {
     endSidebarDrag();
     sidebarCollapsed = !sidebarCollapsed;
+    if (sidebarCollapsed && sidebarToggle.closest('aside')?.contains(document.activeElement)) {
+      sidebarToggle.focus({ preventScroll: true });
+    }
   }
 
   function toggleFocusMode() {
@@ -157,13 +162,22 @@
     if (focusMode) focusHintTimer = setTimeout(() => { showFocusHint = false; }, 3000);
   }
 
-  function useEditorShortcut(event: KeyboardEvent) {
-    if (!activeText || addTextDialog.open || addCollectionDialog.open || discardDialog.open) return;
+  function useWorkspaceShortcut(event: KeyboardEvent) {
+    if (addTextDialog.open || addCollectionDialog.open || discardDialog.open) return;
+    const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing;
+    if (event.key === sidebarShortcut && unmodified && !focusMode && !leaving) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) toggleSidebar();
+      return;
+    }
+
+    if (!activeText) return;
     if (textEditor?.useZoomShortcut(event)) return;
 
     const exitWithEscape = event.key === 'Escape' && focusMode && !textEditor?.isEnteringUnicode();
     if (event.key !== 'F12' && !exitWithEscape) return;
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return;
+    if (!unmodified) return;
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) toggleFocusMode();
@@ -524,7 +538,7 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={useEditorShortcut} onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
+<svelte:window onkeydowncapture={useWorkspaceShortcut} onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
   onpointermovecapture={moveSidebarDrag} onpointerupcapture={endSidebarDrag} onpointercancelcapture={endSidebarDrag}
   onblur={() => endSidebarDrag()} onresize={() => endSidebarDrag()} />
 
@@ -624,7 +638,8 @@
       </nav>
     </section>
 
-    <button class="sidebar-toggle icon-button" type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-controls="project-texts"
+    <button class="sidebar-toggle icon-button" type="button" bind:this={sidebarToggle} aria-label={sidebarToggleLabel}
+      title={`${sidebarToggleLabel} (${sidebarShortcut})`} aria-keyshortcuts={sidebarShortcut} aria-controls="project-texts"
       aria-expanded={!sidebarCollapsed} onclick={toggleSidebar}>
       {#if sidebarCollapsed}
         <PanelLeftOpen size={18} aria-hidden="true" />
