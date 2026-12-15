@@ -37,7 +37,7 @@ export function Open(path: string): $CancellablePromise<$models.OpenedProject> {
     return $Call.ByID(1642196898, path);
 }
 
-export function RecentProjects(): $CancellablePromise<project$0.Project[] | null> {
+export function RecentProjects(): $CancellablePromise<$models.RecentProject[] | null> {
     return $Call.ByID(3481682891);
 }
 
@@ -53,7 +53,7 @@ export function Save(path: string, revision: string, books: project$0.Book[] | n
     return $Call.ByID(542733607, path, revision, books);
 }
 
-export function SelectCover(path: string): $CancellablePromise<string> {
+export function SelectCover(path: string): $CancellablePromise<$models.UpdatedCover> {
     return $Call.ByID(1545196913, path);
 }
 

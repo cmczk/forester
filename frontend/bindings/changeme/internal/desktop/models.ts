@@ -12,8 +12,19 @@ export interface OpenedProject {
     "warning": string;
 }
 
+export interface RecentProject {
+    "title": string;
+    "path": string;
+    "modifiedAt": string;
+}
+
 export interface RenamedProject {
     "project": project$0.Project;
-    "recent": project$0.Project[] | null;
+    "recent": RecentProject[] | null;
     "warning": string;
+}
+
+export interface UpdatedCover {
+    "preview": string;
+    "modifiedAt": string;
 }

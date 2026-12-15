@@ -10,5 +10,7 @@ export {
 
 export type {
     OpenedProject,
-    RenamedProject
+    RecentProject,
+    RenamedProject,
+    UpdatedCover
 } from "./models.js";

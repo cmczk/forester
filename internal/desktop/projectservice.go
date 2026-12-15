@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"changeme/internal/project"
 	"changeme/internal/recent"
@@ -31,10 +32,20 @@ type OpenedProject struct {
 	Warning  string          `json:"warning"`
 }
 
+type RecentProject struct {
+	project.Project
+	ModifiedAt string `json:"modifiedAt"`
+}
+
 type RenamedProject struct {
-	Project project.Project   `json:"project"`
-	Recent  []project.Project `json:"recent"`
-	Warning string            `json:"warning"`
+	Project project.Project `json:"project"`
+	Recent  []RecentProject `json:"recent"`
+	Warning string          `json:"warning"`
+}
+
+type UpdatedCover struct {
+	Preview    string `json:"preview"`
+	ModifiedAt string `json:"modifiedAt"`
 }
 
 func newProjectService(defaultDirectory, recentPath string) *ProjectService {
@@ -45,12 +56,28 @@ func (s *ProjectService) DefaultDirectory() string {
 	return s.defaultDirectory
 }
 
-func (s *ProjectService) RecentProjects() ([]project.Project, error) {
+func (s *ProjectService) RecentProjects() ([]RecentProject, error) {
 	projects, err := s.recent.List()
 	if err != nil {
 		return nil, fmt.Errorf("не удалось загрузить список недавних проектов: %w", err)
 	}
-	return projects, nil
+	return recentProjectsWithModificationTimes(projects), nil
+}
+
+func recentProjectsWithModificationTimes(projects []project.Project) []RecentProject {
+	result := make([]RecentProject, len(projects))
+	for i, item := range projects {
+		result[i] = RecentProject{Project: item, ModifiedAt: projectModificationTime(item.Path)}
+	}
+	return result
+}
+
+func projectModificationTime(path string) string {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	return info.ModTime().UTC().Format(time.RFC3339)
 }
 
 func (s *ProjectService) SelectDirectory(directory string) (string, error) {
@@ -86,9 +113,9 @@ func (s *ProjectService) CoverPreview(path string) (string, error) {
 	return project.CoverPreview(path)
 }
 
-func (s *ProjectService) SelectCover(path string) (string, error) {
+func (s *ProjectService) SelectCover(path string) (UpdatedCover, error) {
 	if err := project.ValidatePath(path); err != nil {
-		return "", err
+		return UpdatedCover{}, err
 	}
 	imagePath, err := application.Get().Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
 		Title:          "Выберите обложку проекта",
@@ -101,15 +128,15 @@ func (s *ProjectService) SelectCover(path string) (string, error) {
 		}},
 	}).PromptForSingleSelection()
 	if err != nil || imagePath == "" {
-		return "", err
+		return UpdatedCover{}, err
 	}
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
 	preview, err := project.SetCover(path, imagePath)
 	if err != nil {
-		return "", fmt.Errorf("не удалось сохранить обложку: %w", err)
+		return UpdatedCover{}, fmt.Errorf("не удалось сохранить обложку: %w", err)
 	}
-	return preview, nil
+	return UpdatedCover{Preview: preview, ModifiedAt: projectModificationTime(path)}, nil
 }
 
 func (s *ProjectService) Create(title, directory string) (OpenedProject, error) {
@@ -224,7 +251,7 @@ func (s *ProjectService) Rename(path, title string) (RenamedProject, error) {
 				updated = append(updated, item)
 			}
 		}
-		result = RenamedProject{Project: renamed, Recent: updated}
+		result = RenamedProject{Project: renamed, Recent: recentProjectsWithModificationTimes(updated)}
 		return updated, nil
 	})
 	if err != nil && result.Recent != nil {

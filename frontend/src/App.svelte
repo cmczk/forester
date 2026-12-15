@@ -6,7 +6,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
   import { Window } from '@wailsio/runtime';
-  import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
+  import { ProjectService, type OpenedProject, type RecentProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
   import PopupMenu from './PopupMenu.svelte';
   import ProjectCover from './ProjectCover.svelte';
@@ -21,8 +21,12 @@
   type ProjectAction = typeof projectActions[number]['value'];
 
   const appTitle = 'Forester';
+  const modificationDateFormat = new Intl.DateTimeFormat('ru-RU', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
   let defaultDirectory = $state('');
-  let recent = $state<Project[]>([]);
+  let recent = $state<RecentProject[]>([]);
   let current = $state<OpenedProject | null>(null);
   let projectDirty = $state(false);
   let windowTitle = $derived(current
@@ -121,7 +125,7 @@
       } else {
         const opened = await ProjectService.Create(title, useDefaultDirectory ? '' : directory);
         dialog.close();
-        await showProject(opened);
+        showProject(opened);
       }
     } catch (error) {
       formError = errorMessage(error);
@@ -136,7 +140,7 @@
     projectError = '';
     try {
       const selected = path ?? await ProjectService.SelectProject();
-      if (selected) await showProject(await ProjectService.Open(selected));
+      if (selected) showProject(await ProjectService.Open(selected));
     } catch (error) {
       projectError = errorMessage(error);
     } finally {
@@ -149,7 +153,10 @@
     busy = true;
     projectError = '';
     try {
-      return await ProjectService.SelectCover(path);
+      const { preview, modifiedAt } = await ProjectService.SelectCover(path);
+      const project = recent.find((item) => item.path === path);
+      if (preview && project) project.modifiedAt = modifiedAt;
+      return preview;
     } catch (error) {
       projectError = errorMessage(error);
       return '';
@@ -229,15 +236,15 @@
     }
   }
 
-  async function showProject(opened: OpenedProject) {
+  function showProject(opened: OpenedProject) {
     projectDirty = false;
     current = opened;
-    await loadRecent();
   }
 
   async function closeProject(quit: boolean) {
     await ProjectService.CloseProject(quit);
     if (quit) return;
+    await loadRecent();
     current = null;
     await tick();
     heading?.focus();
@@ -285,6 +292,12 @@
                 <span class="card-title" title={project.title}>{project.title}</span>
                 <span class="card-path" title={project.path}>{project.path}</span>
               </span>
+              {#if project.modifiedAt}
+                <span class="card-modified">
+                  Изменён
+                  <time datetime={project.modifiedAt}>{modificationDateFormat.format(new Date(project.modifiedAt))}</time>
+                </span>
+              {/if}
             </button>
           </li>
         {/each}

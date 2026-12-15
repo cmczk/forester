@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"changeme/internal/project"
 )
@@ -61,14 +62,18 @@ func TestRenameUpdatesRecentsAndPreservesBookContents(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := service.Rename(first.Project.Path, "  Трилогия  ")
-	if err != nil || result.Warning != "" || result.Project != expected || !reflect.DeepEqual(result.Recent, []project.Project{second.Project, expected}) {
+	if err != nil || result.Warning != "" || result.Project != expected {
 		t.Fatalf("rename returned %+v, %v", result, err)
+	}
+	expectedRecent := []RecentProject{recentProjectFromDisk(t, second.Project), recentProjectFromDisk(t, expected)}
+	if !reflect.DeepEqual(result.Recent, expectedRecent) {
+		t.Fatalf("unexpected recent projects after rename: %+v", result.Recent)
 	}
 	if _, err := os.Stat(first.Project.Path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("archive still exists at the old path: %v", err)
 	}
 	list, err := service.RecentProjects()
-	if err != nil || !reflect.DeepEqual(list, []project.Project{second.Project, expected}) {
+	if err != nil || !reflect.DeepEqual(list, expectedRecent) {
 		t.Fatalf("rename changed the order of recent projects: %v, %v", list, err)
 	}
 	reopened, err := service.Open(expected.Path)
@@ -101,7 +106,7 @@ func TestRenameRejectsExistingArchive(t *testing.T) {
 		}
 	}
 	list, err := service.RecentProjects()
-	if err != nil || !reflect.DeepEqual(list, []project.Project{second.Project, first.Project}) {
+	if err != nil || !reflect.DeepEqual(list, []RecentProject{recentProjectFromDisk(t, second.Project), recentProjectFromDisk(t, first.Project)}) {
 		t.Fatalf("recent projects changed after rejected rename: %v, %v", list, err)
 	}
 }
@@ -127,7 +132,7 @@ func TestDeleteProjectRemovesArchiveAndRecentEntry(t *testing.T) {
 		t.Fatalf("other project could not be opened: %v", err)
 	}
 	list, err := service.RecentProjects()
-	if err != nil || len(list) != 1 || list[0] != retained.Project {
+	if err != nil || len(list) != 1 || list[0] != recentProjectFromDisk(t, retained.Project) {
 		t.Fatalf("unexpected recent entries after deletion: %v, %v", list, err)
 	}
 }
@@ -148,7 +153,42 @@ func TestDeleteProjectKeepsDirectoryAtRecentPath(t *testing.T) {
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		t.Fatalf("directory was removed: %v", err)
 	}
-	if list, err := service.RecentProjects(); err != nil || len(list) != 1 {
+	if list, err := service.RecentProjects(); err != nil || len(list) != 1 || list[0].ModifiedAt != "" {
 		t.Fatalf("failed deletion changed the recent entries: %v, %v", list, err)
 	}
+}
+
+func TestRecentProjectModificationTimeFollowsArchiveSaves(t *testing.T) {
+	directory := t.TempDir()
+	service := newProjectService(directory, filepath.Join(directory, "recent.json"))
+	opened, err := service.Create("Мир", directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalTime := time.Date(2024, 5, 6, 12, 45, 0, 0, time.UTC)
+	if err := os.Chtimes(opened.Project.Path, originalTime, originalTime); err != nil {
+		t.Fatal(err)
+	}
+	list, err := service.RecentProjects()
+	if err != nil || len(list) != 1 || list[0].ModifiedAt != originalTime.Format(time.RFC3339) {
+		t.Fatalf("recent projects did not return the archive time: %v, %v", list, err)
+	}
+
+	opened.Books[0].HTML = "<p>Продолжение истории</p>"
+	if _, err := service.Save(opened.Project.Path, opened.Revision, opened.Books); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := service.RecentProjects()
+	if err != nil || len(updated) != 1 || updated[0].ModifiedAt == list[0].ModifiedAt || updated[0] != recentProjectFromDisk(t, opened.Project) {
+		t.Fatalf("recent projects did not refresh the archive time after saving: %v, %v", updated, err)
+	}
+}
+
+func recentProjectFromDisk(t *testing.T, item project.Project) RecentProject {
+	t.Helper()
+	info, err := os.Stat(item.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return RecentProject{Project: item, ModifiedAt: info.ModTime().UTC().Format(time.RFC3339)}
 }

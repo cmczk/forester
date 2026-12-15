@@ -106,7 +106,8 @@ h1:focus { outline: none; }
 }
 .project-open {
     display: flex;
-    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
     min-width: 0;
     padding: 14px;
     border: 0;
@@ -163,6 +164,13 @@ h1:focus { outline: none; }
 .card-content { display: grid; gap: 5px; width: 100%; }
 .card-content span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-title { font-weight: 650; }
+.card-modified {
+    display: grid;
+    gap: 3px;
+    margin-top: auto;
+    color: var(--muted);
+    font-size: .75rem;
+}
 .card-path, .empty { color: var(--muted); font-size: .875rem; }
 .empty { margin: 16px 0 0; }
 
