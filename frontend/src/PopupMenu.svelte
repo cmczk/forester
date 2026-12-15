@@ -1,7 +1,7 @@
 <script lang="ts" generics="Value extends string | number">
   import { onMount, tick } from 'svelte';
 
-  let { id, label, items, origin, anchor, selected, searchLabel, status, onChoose, onDismiss }: {
+  let { id, label, items, origin, anchor, selected, searchLabel, status, compact = false, onChoose, onDismiss }: {
     id: string;
     label: string;
     items: readonly { value: Value; label: string; destructive?: boolean }[];
@@ -10,6 +10,7 @@
     selected?: Value;
     searchLabel?: string;
     status?: string;
+    compact?: boolean;
     onChoose: (value: Value) => void;
     onDismiss: (restoreFocus: boolean) => void;
   } = $props();
@@ -42,7 +43,9 @@
     const observer = new ResizeObserver(positionMenu);
     observer.observe(menu);
     void tick().then(() => {
-      (searchInput ?? menu?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? menu?.querySelector('button'))?.focus({ preventScroll: true });
+      const first = searchInput ?? menu?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? menu?.querySelector('button');
+      first?.focus({ preventScroll: true });
+      if (compact) first?.scrollIntoView({ block: 'nearest' });
     });
     return () => observer.disconnect();
   });
@@ -86,14 +89,14 @@
     }
     event.preventDefault();
     items[next]?.focus({ preventScroll: true });
-    if (searchLabel) items[next]?.scrollIntoView({ block: 'nearest' });
+    if (searchLabel || compact) items[next]?.scrollIntoView({ block: 'nearest' });
   }
 </script>
 
 <svelte:window onpointerdown={dismissOutside} onkeydown={navigate} onresize={() => onDismiss(false)}
   onscroll={() => onDismiss(false)} onblur={() => onDismiss(false)} />
 
-<div class="popup-menu" class:searchable={searchLabel} {id} role={searchLabel ? 'dialog' : 'menu'} aria-label={label} bind:this={menu}
+<div class="popup-menu" class:searchable={searchLabel} class:compact {id} role={searchLabel ? 'dialog' : 'menu'} aria-label={label} bind:this={menu}
   style:left={`${position.left}px`} style:top={`${position.top}px`} style:visibility={positioned ? 'visible' : 'hidden'}>
   {#if searchLabel}
     <input type="search" aria-label={searchLabel} placeholder={searchLabel} bind:this={searchInput} bind:value={query} />
@@ -131,6 +134,10 @@
     width: min(250px, calc(100vw - 16px));
     max-height: min(360px, calc(100dvh - 16px));
     overflow: hidden;
+  }
+  .compact {
+    width: min(96px, calc(100vw - 16px));
+    max-height: min(320px, calc(100dvh - 16px));
   }
   .searchable .popup-items {
     overflow: auto;
