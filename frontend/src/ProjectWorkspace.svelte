@@ -1,6 +1,14 @@
 <script lang="ts">
   import { flushSync, onMount, tick, untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import BookText from '@lucide/svelte/icons/book-text';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
+  import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
+  import Plus from '@lucide/svelte/icons/plus';
+  import SquareMinus from '@lucide/svelte/icons/square-minus';
+  import SquarePlus from '@lucide/svelte/icons/square-plus';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import type { Book } from '../bindings/changeme/internal/project';
@@ -296,13 +304,19 @@
   <aside class="sidebar" id="project-sidebar" aria-label="Проект" hidden={focusMode}>
     {#if !sidebarCollapsed}
       <div class="project-heading">
-        <button class="back" type="button" aria-label="К проектам" onclick={() => leave(false)} disabled={leaving}></button>
+        <button class="back" type="button" aria-label="К проектам" onclick={() => leave(false)} disabled={leaving}>
+          <ArrowLeft size={18} aria-hidden="true" />
+        </button>
         <p class="project-name" title={project.project.path}>{project.project.title}</p>
       </div>
     {/if}
 
     <details class="sidebar-books" id="project-books" hidden={sidebarCollapsed} open>
-      <summary id="books-heading"><span class="book-disclosure" aria-hidden="true"></span>Книги</summary>
+      <summary id="books-heading">
+        <SquarePlus class="books-expand" size={15} aria-hidden="true" />
+        <SquareMinus class="books-collapse" size={15} aria-hidden="true" />
+        Книги
+      </summary>
       <nav aria-labelledby="books-heading">
         <ul class="book-list">
           {#each books as book, index (book.id)}
@@ -311,8 +325,9 @@
               <button type="button" class="book-button" id={`book-button-${book.id}`} aria-controls={`book-outline-${book.id}`}
                 aria-expanded={expanded} aria-current={book.id === activeID ? 'true' : undefined} disabled={leaving}
                 onclick={() => toggleBook(book.id)} onkeydown={(event) => navigateBooks(event, index)} title={book.title}>
-                <span class="file-icon" aria-hidden="true"></span><span class="book-name">{book.title}</span>
-                <span class="book-caret" aria-hidden="true"></span>
+                <BookText size={16} aria-hidden="true" />
+                <span class="book-name">{book.title}</span>
+                <ChevronRight class="book-caret" size={14} aria-hidden="true" />
               </button>
               <ul class="book-outline" id={`book-outline-${book.id}`} hidden={!expanded}>
                 {#if expanded}
@@ -333,12 +348,18 @@
         </ul>
       </nav>
       <button class="new-book" type="button" onclick={showAddBook} disabled={leaving}>
-        <span aria-hidden="true">+</span> Добавить книгу
+        <Plus size={16} aria-hidden="true" /> Добавить книгу
       </button>
     </details>
 
     <button class="sidebar-toggle" type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-controls="project-books"
-      aria-expanded={!sidebarCollapsed} onclick={toggleSidebar}></button>
+      aria-expanded={!sidebarCollapsed} onclick={toggleSidebar}>
+      {#if sidebarCollapsed}
+        <PanelLeftOpen size={18} aria-hidden="true" />
+      {:else}
+        <PanelLeftClose size={18} aria-hidden="true" />
+      {/if}
+    </button>
   </aside>
 
   {#if !sidebarCollapsed && !focusMode}
@@ -444,34 +465,12 @@
     background: var(--surface);
   }
   :is(.back, .sidebar-toggle):hover:enabled { border-color: var(--border-hover); background: var(--surface-hover); }
-  .back::before {
-    content: '';
-    width: 8px;
-    height: 8px;
-    border: solid currentColor;
-    border-width: 0 0 2px 2px;
-    transform: translateX(2px) rotate(45deg);
-  }
   .sidebar-toggle {
     align-self: flex-end;
-    grid-auto-flow: column;
-    justify-content: center;
-    gap: 4px;
     margin-block: auto 10px;
     margin-inline-end: 16px;
   }
   .sidebar-collapsed .sidebar-toggle { margin: 0; }
-  .sidebar-toggle::before, .sidebar-toggle::after {
-    content: '';
-    background: currentColor;
-  }
-  .sidebar-toggle::before { width: 2px; height: 12px; }
-  .sidebar-toggle::after {
-    width: 6px;
-    height: 10px;
-    clip-path: polygon(0 50%, 80% 0, 100% 14%, 37% 50%, 100% 86%, 80% 100%);
-  }
-  .sidebar-toggle[aria-expanded='false']::after { transform: scaleX(-1); }
   .sidebar-resizer {
     display: grid;
     place-items: center;
@@ -511,24 +510,9 @@
   }
   summary::-webkit-details-marker { display: none; }
   summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  .book-disclosure {
-    display: grid;
-    place-items: center;
-    width: 15px;
-    height: 15px;
-    border: 1px solid var(--border-hover);
-    color: var(--accent);
-  }
-  .book-disclosure::before, .book-disclosure::after {
-    content: '';
-    grid-area: 1 / 1;
-    width: 7px;
-    height: 1px;
-    background: currentColor;
-  }
-  .book-disclosure::after { transform: rotate(90deg); }
-  details[open] .book-disclosure { background: var(--surface-hover); }
-  details[open] .book-disclosure::after { display: none; }
+  summary :global(svg) { flex-shrink: 0; color: var(--accent); }
+  details[open] summary :global(.books-expand),
+  details:not([open]) summary :global(.books-collapse) { display: none; }
   .book-list, .book-outline { padding: 0; border-left: 1px solid var(--border); list-style: none; }
   .book-list { display: grid; gap: 3px; margin: 0 0 0 8px; }
   .book-outline { margin: 2px 0 4px 17px; }
@@ -553,20 +537,11 @@
   }
   :is(.book-button, .heading-button, .new-book):hover:enabled { color: var(--accent); background: var(--surface-hover); }
   .book-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .book-button .file-icon { flex: 0 0 14px; }
-  .book-caret {
-    flex: 0 0 7px;
-    height: 7px;
-    margin-inline-start: 4px;
-    border: solid currentColor;
-    border-width: 0 1px 1px 0;
-    transform: rotate(-45deg);
-  }
-  .book-button[aria-expanded='true'] .book-caret { transform: rotate(45deg); }
+  :is(.book-button, .new-book) :global(svg) { flex-shrink: 0; }
+  .book-button[aria-expanded='true'] :global(.book-caret) { transform: rotate(90deg); }
   .heading-button, .empty-outline { padding: 6px 8px; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
   .heading-button { width: 100%; min-height: 30px; border: 0; background: transparent; text-align: left; }
   .new-book { width: 100%; margin-top: 8px; color: var(--accent); font-weight: 620; }
-  .new-book span { font-size: 1.15rem; }
   .writing-area {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

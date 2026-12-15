@@ -4,6 +4,15 @@
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import Bold from '@lucide/svelte/icons/bold';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import Italic from '@lucide/svelte/icons/italic';
+  import List from '@lucide/svelte/icons/list';
+  import ListOrdered from '@lucide/svelte/icons/list-ordered';
+  import Redo2 from '@lucide/svelte/icons/redo-2';
+  import Strikethrough from '@lucide/svelte/icons/strikethrough';
+  import Underline from '@lucide/svelte/icons/underline';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
   import { Editor, Extension, InputRule } from '@tiptap/core';
   import { FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
   import StarterKit from '@tiptap/starter-kit';
@@ -67,12 +76,12 @@
   let activeFormats = $state<string[]>([]);
 
   const formats = [
-    { type: 'bold', label: 'Полужирный', symbol: 'Ж', shortcut: 'B', apply: (editor: Editor) => editor.chain().focus().toggleBold().run() },
-    { type: 'italic', label: 'Курсив', symbol: 'К', shortcut: 'I', apply: (editor: Editor) => editor.chain().focus().toggleItalic().run() },
-    { type: 'underline', label: 'Подчёркивание', symbol: 'П', shortcut: 'U', apply: (editor: Editor) => editor.chain().focus().toggleUnderline().run() },
-    { type: 'strike', label: 'Зачёркивание', symbol: 'З', shortcut: 'Shift+S', apply: (editor: Editor) => editor.chain().focus().toggleStrike().run() },
-    { type: 'bulletList', label: 'Маркированный список', symbol: '•≡', shortcut: 'Shift+8', apply: (editor: Editor) => editor.chain().focus().toggleBulletList().run() },
-    { type: 'orderedList', label: 'Нумерованный список', symbol: '1≡', shortcut: 'Shift+7', apply: (editor: Editor) => editor.chain().focus().toggleOrderedList().run() },
+    { type: 'bold', label: 'Полужирный', icon: Bold, shortcut: 'B', apply: (editor: Editor) => editor.chain().focus().toggleBold().run() },
+    { type: 'italic', label: 'Курсив', icon: Italic, shortcut: 'I', apply: (editor: Editor) => editor.chain().focus().toggleItalic().run() },
+    { type: 'underline', label: 'Подчёркивание', icon: Underline, shortcut: 'U', apply: (editor: Editor) => editor.chain().focus().toggleUnderline().run() },
+    { type: 'strike', label: 'Зачёркивание', icon: Strikethrough, shortcut: 'Shift+S', apply: (editor: Editor) => editor.chain().focus().toggleStrike().run() },
+    { type: 'bulletList', label: 'Маркированный список', icon: List, shortcut: 'Shift+8', apply: (editor: Editor) => editor.chain().focus().toggleBulletList().run() },
+    { type: 'orderedList', label: 'Нумерованный список', icon: ListOrdered, shortcut: 'Shift+7', apply: (editor: Editor) => editor.chain().focus().toggleOrderedList().run() },
   ];
 
   const paragraphStyleShortcuts = Extension.create({
@@ -532,23 +541,27 @@
 <div class="editor-tools" bind:this={toolbar} hidden={focusMode}>
   <div class="tool-group" role="group" aria-label="История правок">
     <button type="button" title={`Отменить (${modifier}+Z)`} aria-label="Отменить" disabled={disabled || !canUndo}
-      onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().undo().run()}>↶</button>
+      onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().undo().run()}>
+      <Undo2 size={16} aria-hidden="true" />
+    </button>
     <button type="button" title={`Повторить (${modifier}+Shift+Z / ${modifier}+Y)`} aria-label="Повторить" disabled={disabled || !canRedo}
-      onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().redo().run()}>↷</button>
+      onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().redo().run()}>
+      <Redo2 size={16} aria-hidden="true" />
+    </button>
   </div>
   <button type="button" class="style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
     aria-expanded={openMenu?.type === 'paragraph'} aria-controls={openMenu?.type === 'paragraph' ? 'paragraph-style-menu' : undefined}
     aria-label={`Стиль абзаца — ${styleLabel}`} disabled={disabled || !editor}
     onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('paragraph', event.currentTarget)}
     onkeydown={(event) => openWithArrow(event, 'paragraph', event.currentTarget)}>
-    {styleLabel}<span class="style-caret" aria-hidden="true"></span>
+    {styleLabel}<ChevronDown class="style-caret" size={14} aria-hidden="true" />
   </button>
   <button type="button" class="style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
     aria-expanded={openMenu?.type === 'font'} aria-controls={openMenu?.type === 'font' ? 'font-menu' : undefined}
     aria-label={`Шрифт — ${fontLabel}`} title={fontLabel} disabled={disabled || !editor}
     onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('font', event.currentTarget)}
     onkeydown={(event) => openWithArrow(event, 'font', event.currentTarget)}>
-    <span class="font-label">{fontLabel}</span><span class="style-caret" aria-hidden="true"></span>
+    <span class="font-label">{fontLabel}</span><ChevronDown class="style-caret" size={14} aria-hidden="true" />
   </button>
   <div class="font-size-control" bind:this={sizeControl}>
     <input type="text" class="font-size-input" aria-label="Размер шрифта, пт" title="Размер шрифта, пт"
@@ -573,14 +586,16 @@
       disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()}
       onclick={() => sizeControl && toggleMenu('size', sizeControl)}
       onkeydown={(event) => sizeControl && openWithArrow(event, 'size', sizeControl)}>
-      <span class="style-caret" aria-hidden="true"></span>
+      <ChevronDown class="style-caret" size={12} aria-hidden="true" />
     </button>
   </div>
   <div class="tool-group" role="group" aria-label="Форматирование текста">
     {#each formats as format (format.type)}
       <button type="button" class={format.type} title={`${format.label} (${modifier}+${format.shortcut})`} aria-label={format.label}
         aria-pressed={activeFormats.includes(format.type)} disabled={disabled || !editor}
-        onmousedown={(event) => event.preventDefault()} onclick={() => editor && format.apply(editor)}>{format.symbol}</button>
+        onmousedown={(event) => event.preventDefault()} onclick={() => editor && format.apply(editor)}>
+        <format.icon size={16} aria-hidden="true" />
+      </button>
     {/each}
   </div>
   <button type="button" class="focus-trigger" aria-keyshortcuts="F12" title="Режим фокуса (F12)"
@@ -651,6 +666,7 @@
     pointer-events: none;
   }
   .tool-group { display: flex; gap: 2px; }
+  .tool-group button { display: grid; place-items: center; padding: 0; }
   .editor-tools button {
     min-width: 34px;
     height: 34px;
@@ -687,16 +703,11 @@
   }
   .editor-tools .font-trigger { min-width: 104px; max-width: 184px; }
   .font-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .style-caret {
+  .editor-tools :global(.style-caret) {
     flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    margin-bottom: 3px;
-    border: solid var(--accent);
-    border-width: 0 1px 1px 0;
-    transform: rotate(45deg);
+    color: var(--accent);
   }
-  :is(.style-trigger, .font-size-toggle)[aria-expanded='true'] .style-caret { margin: 3px 0 0; transform: rotate(225deg); }
+  :is(.style-trigger, .font-size-toggle)[aria-expanded='true'] :global(.style-caret) { transform: rotate(180deg); }
   .font-size-control {
     display: flex;
     height: 34px;
@@ -715,10 +726,6 @@
     border-left: 1px solid var(--border);
   }
   .editor-tools .font-size-toggle[aria-expanded='true'] { background: var(--surface-hover); }
-  .editor-tools .bold { font-weight: 750; }
-  .editor-tools .italic { font-style: italic; }
-  .editor-tools .underline { text-decoration: underline; text-underline-offset: .15em; }
-  .editor-tools .strike { text-decoration: line-through; }
   .pages-area {
     --page-width: 210mm;
     width: max(100%, var(--page-width) + 40px);

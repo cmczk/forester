@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import Plus from '@lucide/svelte/icons/plus';
   import { Window } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
@@ -241,7 +243,7 @@
       <ul class="project-grid" role="list">
         <li>
           <button class="project-card create-card" type="button" onclick={showCreate} disabled={loading || busy}>
-            <span class="project-icon" aria-hidden="true"><span class="plus-icon"></span></span>
+            <span class="project-icon" aria-hidden="true"><Plus size={22} /></span>
             <span class="card-title">Создать проект</span>
           </button>
         </li>
@@ -260,7 +262,7 @@
                   showContextMenu(project, event.currentTarget);
                 }
               }}>
-              <span class="project-icon" aria-hidden="true"><span class="file-icon"></span></span>
+              <span class="project-icon" aria-hidden="true"><FileText size={22} /></span>
               <span class="card-content">
                 <span class="card-title" title={project.title}>{project.title}</span>
                 <span class="card-path" title={project.path}>{project.path}</span>

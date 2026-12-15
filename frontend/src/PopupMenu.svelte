@@ -1,4 +1,5 @@
 <script lang="ts" generics="Value extends string | number">
+  import Check from '@lucide/svelte/icons/check';
   import { onMount, tick } from 'svelte';
 
   let { id, label, items, origin, anchor, selected, searchLabel, status, compact = false, onChoose, onDismiss }: {
@@ -107,7 +108,7 @@
         aria-checked={selected === undefined ? undefined : selected === item.value} title={item.title} class:destructive={item.destructive}
         onclick={() => onChoose(item.value)}>
         {item.label}
-        {#if selected === item.value}<span aria-hidden="true">✓</span>{/if}
+        {#if selected === item.value}<Check size={14} aria-hidden="true" />{/if}
       </button>
     {/each}
   </div>

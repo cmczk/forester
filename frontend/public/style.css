@@ -96,22 +96,6 @@ h1:focus { outline: none; }
     color: var(--accent);
     background: #2c4032;
 }
-.plus-icon, .file-icon { position: relative; }
-.plus-icon::before, .plus-icon::after {
-    content: '';
-    position: absolute;
-    inset: -1px -9px;
-    background: currentColor;
-}
-.plus-icon::after { transform: rotate(90deg); }
-.file-icon { width: 14px; height: 18px; border: 1.5px solid currentColor; }
-.file-icon::after {
-    content: '';
-    position: absolute;
-    inset: 5px 3px auto;
-    height: 4px;
-    border-block: 1px solid currentColor;
-}
 .card-content { display: grid; gap: 5px; width: 100%; }
 .card-content span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-title { font-weight: 650; }
