@@ -336,15 +336,7 @@
   function dropText(source: TextLocation, target: TextDropTarget, position: DropPosition) {
     if (leaving) return;
     if (!target.collectionID) {
-      if (!target.textID || position === 'inside') return;
-      const reordered = [...standaloneTexts];
-      const from = reordered.findIndex((text) => text.id === source.textID);
-      const anchor = reordered.findIndex((text) => text.id === target.textID);
-      if (moveRelative(reordered, from, anchor, position)) {
-        let index = 0;
-        texts = texts.map((text) => text.collectionOnly ? text : reordered[index++]);
-        recordEdit();
-      }
+      dropTextAtRoot(source, target, position);
       return;
     }
 
@@ -373,9 +365,41 @@
     recordEdit();
   }
 
-  function removeTextLink(collection: Collection, id: string) {
+  function dropTextAtRoot(source: TextLocation, target: TextDropTarget, position: DropPosition) {
+    const text = textsByID.get(source.textID);
+    const collection = collections.find((item) => item.id === source.collectionID);
+    if (!text || (source.collectionID && !collection?.textIds?.includes(text.id))) return;
+
+    const reordered = [...standaloneTexts];
+    const anchor = reordered.findIndex((item) => item.id === target.textID);
+    if (position !== 'inside' && anchor < 0) return;
+    const promoted = !!collection && text.collectionOnly;
+    if (promoted) reordered.push(text);
+    const from = reordered.findIndex((item) => item.id === text.id);
+    const moved = position !== 'inside' && moveRelative(reordered, from, anchor, position);
+    if (!collection && !moved) return;
+
+    if (collection) {
+      text.collectionOnly = false;
+      if (expandedTexts.has(textRowID(text.id, collection.id))) expandedTexts.add(text.id);
+      unlinkText(collection, text.id);
+      textsExpanded = true;
+      if (activeTextID === text.id && activeCollectionID === collection.id) selectText(text.id);
+    }
+    if (promoted || moved) {
+      let index = 0;
+      texts = texts.map((item) => item.collectionOnly ? item : reordered[index++]);
+    }
+    recordEdit();
+  }
+
+  function unlinkText(collection: Collection, id: string) {
     collection.textIds = (collection.textIds ?? []).filter((linkedID) => linkedID !== id);
     expandedTexts.delete(textRowID(id, collection.id));
+  }
+
+  function removeTextLink(collection: Collection, id: string) {
+    unlinkText(collection, id);
     const text = textsByID.get(id);
     if (text?.collectionOnly && !collections.some((item) => item.textIds?.includes(id))) {
       text.collectionOnly = false;
@@ -589,7 +613,8 @@
     <section class="sidebar-texts" id="project-texts" hidden={sidebarCollapsed} aria-labelledby="texts-heading">
       <div class="texts-header">
         <button class="texts-toggle" id="texts-heading" type="button" aria-expanded={textsExpanded}
-          aria-controls="texts-list" onclick={() => { textsExpanded = !textsExpanded; }}>
+          aria-controls="texts-list" title="Перетащите сюда произведение, чтобы вынести его из коллекции"
+          {...textDrag.target({ collectionID: '' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
           {#if textsExpanded}
             <SquareMinus size={14} aria-hidden="true" />
           {:else}
@@ -891,7 +916,7 @@
   .item-button :global(.text-grip) { color: var(--muted); }
   .item-button[data-text-drop='before'] { box-shadow: inset 0 2px var(--accent); }
   .item-button[data-text-drop='after'] { box-shadow: inset 0 -2px var(--accent); }
-  .item-button[data-text-drop='inside'] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface-hover); }
+  :is(.item-button, .texts-toggle)[data-text-drop='inside'] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface-hover); }
   :is(.item-button, .heading-button):hover:enabled { color: var(--accent); background: var(--surface-hover); }
   .item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item-button :global(svg) { flex-shrink: 0; }

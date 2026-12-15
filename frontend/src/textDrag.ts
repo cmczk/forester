@@ -27,7 +27,7 @@ export function createTextDrag(onMove: (source: TextLocation, target: TextDropTa
   function accepts(target: TextDropTarget) {
     if (!source) return false;
     if (source.collectionID === target.collectionID) return !!target.textID && source.textID !== target.textID;
-    return !source.collectionID && !!target.collectionID;
+    return !source.collectionID || !target.collectionID;
   }
 
   function positionAt(event: DragEvent, row: HTMLElement, target: TextDropTarget): DropPosition {
