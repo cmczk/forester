@@ -1,9 +1,10 @@
 <script lang="ts">
   import { flushSync, onMount, tick, untrack } from 'svelte';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import type { Book } from '../bindings/changeme/internal/project';
-  import BookEditor from './BookEditor.svelte';
+  import BookEditor, { type BookHeading } from './BookEditor.svelte';
 
   let { opened, onClose, onDirtyChange }: {
     opened: OpenedProject;
@@ -15,6 +16,8 @@
   let books = $state<Book[]>(project.books ?? []);
   let activeID = $state(project.books?.[0]?.id ?? '');
   let activeBook = $derived(books.find((book) => book.id === activeID));
+  const expandedBooks = new SvelteSet<string>();
+  const bookHeadings = new SvelteMap<string, BookHeading[]>();
   let revision = project.revision;
   let edits = $state(0);
   let savedEdits = $state(0);
@@ -26,7 +29,8 @@
   let leaving = $state(false);
   let quitAfterDiscard = false;
 
-  let panel = $state<HTMLDivElement>();
+  let panel = $state<HTMLElement>();
+  let bookEditor = $state<ReturnType<typeof BookEditor>>();
   let addBookDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
   let newBookTitle = $state('');
@@ -90,6 +94,27 @@
     if (panel) panel.scrollTop = 0;
   }
 
+  function toggleBook(id: string) {
+    selectBook(id);
+    if (expandedBooks.has(id)) expandedBooks.delete(id);
+    else expandedBooks.add(id);
+  }
+
+  function updateBookHeadings(id: string, headings: BookHeading[]) {
+    const previous = bookHeadings.get(id);
+    if (previous?.length !== headings.length || headings.some(({ text, level }, index) => {
+      return text !== previous[index].text || level !== previous[index].level;
+    })) {
+      bookHeadings.set(id, headings);
+    }
+  }
+
+  async function openBookHeading(id: string, index: number) {
+    selectBook(id);
+    await tick();
+    if (activeID === id && panel) bookEditor?.goToHeading(index, panel);
+  }
+
   function navigateBooks(event: KeyboardEvent, index: number) {
     let target: number;
     switch (event.key) {
@@ -101,7 +126,7 @@
     }
     event.preventDefault();
     selectBook(books[target].id);
-    document.getElementById(`book-tab-${books[target].id}`)?.focus();
+    document.getElementById(`book-button-${books[target].id}`)?.focus();
   }
 
   function startTitleEdit(book: Book) {
@@ -195,15 +220,35 @@
 
     <details open>
       <summary id="books-heading"><span class="book-disclosure" aria-hidden="true"></span>Книги</summary>
-      <div class="book-tabs" role="tablist" aria-labelledby="books-heading" aria-orientation="vertical">
-        {#each books as book, index (book.id)}
-          <button type="button" role="tab" id={`book-tab-${book.id}`} aria-controls="book-text"
-            aria-selected={book.id === activeID} tabindex={book.id === activeID ? 0 : -1} disabled={leaving}
-            onclick={() => selectBook(book.id)} onkeydown={(event) => navigateBooks(event, index)} title={book.title}>
-            <span class="file-icon" aria-hidden="true"></span><span>{book.title}</span>
-          </button>
-        {/each}
-      </div>
+      <nav aria-labelledby="books-heading">
+        <ul class="book-list">
+          {#each books as book, index (book.id)}
+            {@const expanded = expandedBooks.has(book.id)}
+            <li>
+              <button type="button" class="book-button" id={`book-button-${book.id}`} aria-controls={`book-outline-${book.id}`}
+                aria-expanded={expanded} aria-current={book.id === activeID ? 'true' : undefined} disabled={leaving}
+                onclick={() => toggleBook(book.id)} onkeydown={(event) => navigateBooks(event, index)} title={book.title}>
+                <span class="file-icon" aria-hidden="true"></span><span class="book-name">{book.title}</span>
+                <span class="book-caret" aria-hidden="true"></span>
+              </button>
+              <ul class="book-outline" id={`book-outline-${book.id}`} hidden={!expanded}>
+                {#if expanded}
+                  {#each bookHeadings.get(book.id) ?? [] as heading, headingIndex}
+                    {@const label = heading.text || 'Заголовок без текста'}
+                    <li>
+                      <button type="button" class="heading-button" style:padding-inline-start={`${8 + (heading.level - 1) * 12}px`}
+                        aria-label={`Заголовок ${heading.level}. ${label}`} disabled={leaving}
+                        onclick={() => openBookHeading(book.id, headingIndex)}>{label}</button>
+                    </li>
+                  {:else}
+                    <li class="empty-outline">В книге пока нет заголовков</li>
+                  {/each}
+                {/if}
+              </ul>
+            </li>
+          {/each}
+        </ul>
+      </nav>
       <button class="new-book" type="button" onclick={showAddBook} disabled={leaving}>
         <span aria-hidden="true">+</span> Добавить книгу
       </button>
@@ -231,12 +276,13 @@
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
         {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
       </header>
-      <div class="writing-panel" id="book-text" role="tabpanel" aria-labelledby={`book-tab-${activeBook.id}`} bind:this={panel}>
+      <section class="writing-panel" id="book-text" aria-labelledby={`book-button-${activeBook.id}`} bind:this={panel}>
         {#key activeBook.id}
           {@const book = activeBook}
-          <BookEditor html={book.html} onChange={(html) => editBook(book.id, html)} disabled={leaving} />
+          <BookEditor bind:this={bookEditor} html={book.html} onChange={(html) => editBook(book.id, html)}
+            onHeadingsChange={(headings) => updateBookHeadings(book.id, headings)} disabled={leaving} />
         {/key}
-      </div>
+      </section>
     </main>
   {/if}
 </div>
@@ -327,8 +373,10 @@
   .book-disclosure::after { transform: rotate(90deg); }
   details[open] .book-disclosure { background: var(--surface-hover); }
   details[open] .book-disclosure::after { display: none; }
-  .book-tabs { display: grid; gap: 3px; margin-left: 8px; border-left: 1px solid var(--border); }
-  .book-tabs button, .new-book {
+  .book-list, .book-outline { padding: 0; border-left: 1px solid var(--border); list-style: none; }
+  .book-list { display: grid; gap: 3px; margin: 0 0 0 8px; }
+  .book-outline { margin: 2px 0 4px 17px; }
+  .book-button, .new-book {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -341,14 +389,26 @@
     text-align: left;
     font-size: 0.875rem;
   }
-  .book-tabs button[aria-selected='true'] {
+  .book-button { width: 100%; padding-inline-end: 14px; }
+  .book-button[aria-current='true'] {
     box-shadow: inset 2px 0 var(--accent);
     color: var(--accent);
     background: var(--surface-hover);
   }
-  .book-tabs button:hover:enabled, .new-book:hover:enabled { color: var(--accent); background: var(--surface-hover); }
-  .book-tabs button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .book-tabs .file-icon { flex: 0 0 14px; }
+  :is(.book-button, .heading-button, .new-book):hover:enabled { color: var(--accent); background: var(--surface-hover); }
+  .book-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .book-button .file-icon { flex: 0 0 14px; }
+  .book-caret {
+    flex: 0 0 7px;
+    height: 7px;
+    margin-inline-start: 4px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: rotate(-45deg);
+  }
+  .book-button[aria-expanded='true'] .book-caret { transform: rotate(45deg); }
+  .heading-button, .empty-outline { padding: 6px 8px; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+  .heading-button { width: 100%; min-height: 30px; border: 0; background: transparent; text-align: left; }
   .new-book { width: 100%; margin-top: 8px; color: var(--accent); font-weight: 620; }
   .new-book span { font-size: 1.15rem; }
   .writing-area {
@@ -392,8 +452,7 @@
     .workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
     .sidebar { max-height: 36vh; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--border); }
     .project-heading { margin-bottom: 10px; }
-    .book-tabs { display: flex; flex-wrap: wrap; }
-    .book-tabs button { max-width: 100%; min-height: 32px; }
+    .book-button { min-height: 32px; }
     .new-book { min-height: 30px; margin-top: 4px; }
   }
 </style>

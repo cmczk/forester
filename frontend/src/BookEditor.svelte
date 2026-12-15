@@ -1,3 +1,7 @@
+<script module lang="ts">
+  export type BookHeading = { text: string; level: number };
+</script>
+
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Editor } from '@tiptap/core';
@@ -6,13 +10,15 @@
   import { FontService } from '../bindings/changeme/internal/desktop';
   import PopupMenu from './PopupMenu.svelte';
 
-  let { html, onChange, disabled }: {
+  let { html, onChange, onHeadingsChange, disabled }: {
     html: string;
     onChange: (html: string) => void;
+    onHeadingsChange: (headings: BookHeading[]) => void;
     disabled: boolean;
   } = $props();
 
   let surface: HTMLDivElement;
+  let toolbar: HTMLDivElement;
   let editor = $state.raw<Editor | null>(null);
   const paragraphStyles = [
     { value: 'paragraph', label: 'Обычный текст' },
@@ -66,13 +72,40 @@
       editorProps: {
         attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Текст книги', spellcheck: 'true' },
       },
-      onCreate: ({ editor }) => updateToolbar(editor),
+      onCreate: ({ editor }) => {
+        updateToolbar(editor);
+        reportHeadings(editor);
+      },
       onTransaction: ({ editor }) => untrack(() => updateToolbar(editor)),
-      onUpdate: ({ editor }) => onChange(editor.getHTML()),
+      onUpdate: ({ editor }) => {
+        onChange(editor.getHTML());
+        reportHeadings(editor);
+      },
     });
     editor = instance;
     return () => instance.destroy();
   });
+
+  function reportHeadings(editor: Editor) {
+    const headings: BookHeading[] = [];
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'heading') {
+        const text = node.textBetween(0, node.content.size, ' ', ' ').replace(/\s+/g, ' ').trim();
+        headings.push({ text, level: node.attrs.level });
+      }
+      return !node.isTextblock;
+    });
+    onHeadingsChange(headings);
+  }
+
+  export function goToHeading(index: number, panel: HTMLElement) {
+    if (!editor || disabled) return;
+    const heading = surface.querySelectorAll('h1, h2, h3, h4, h5, h6')[index];
+    if (!heading) return;
+
+    editor.commands.focus(editor.view.posAtDOM(heading, 0), { scrollIntoView: false });
+    panel.scrollTop += heading.getBoundingClientRect().top - panel.getBoundingClientRect().top - toolbar.offsetHeight - 12;
+  }
 
   $effect(() => {
     const instance = editor;
@@ -279,7 +312,7 @@
   }
 </script>
 
-<div class="editor-tools">
+<div class="editor-tools" bind:this={toolbar}>
   <div class="tool-group" role="group" aria-label="История правок">
     <button type="button" title="Отменить" aria-label="Отменить" disabled={disabled || !canUndo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().undo().run()}>↶</button>
