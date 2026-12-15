@@ -20,7 +20,7 @@
   let current = $state<OpenedProject | null>(null);
   let projectDirty = $state(false);
   let windowTitle = $derived(current
-    ? `${projectDirty ? '*' : ''}${current.project.title} (${current.project.path}) | ${appTitle}`
+    ? `${projectDirty ? '*' : ''}${current.project.title} (${current.project.path}) \u2027 ${appTitle}`
     : appTitle);
   let windowTitleUpdate = Promise.resolve();
   let loading = $state(true);
