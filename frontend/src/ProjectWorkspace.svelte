@@ -36,7 +36,7 @@
   let sidebarToggleLabel = $derived(sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель');
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
-  let sidebarDrag = $state<{ pointerId: number; startX: number; startWidth: number }>();
+  let sidebarDrag = $state.raw<{ handle: HTMLElement; pointerId: number; startX: number; startWidth: number }>();
 
   let panel = $state<HTMLElement>();
   let bookEditor = $state<ReturnType<typeof BookEditor>>();
@@ -64,17 +64,30 @@
   function startSidebarDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
     if (event.button !== 0 || !event.isPrimary || sidebarDrag) return;
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    sidebarDrag = { pointerId: event.pointerId, startX: event.clientX, startWidth: visibleSidebarWidth };
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    sidebarDrag = { handle, pointerId: event.pointerId, startX: event.clientX, startWidth: visibleSidebarWidth };
   }
 
   function moveSidebarDrag(event: PointerEvent) {
     if (sidebarDrag?.pointerId !== event.pointerId) return;
+    if (!(event.buttons & 1)) {
+      endSidebarDrag(event);
+      return;
+    }
     resizeSidebar(sidebarDrag.startWidth + event.clientX - sidebarDrag.startX);
   }
 
-  function endSidebarDrag(event: PointerEvent) {
-    if (sidebarDrag?.pointerId === event.pointerId) sidebarDrag = undefined;
+  function endSidebarDrag(event?: PointerEvent) {
+    const drag = sidebarDrag;
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    sidebarDrag = undefined;
+    if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
+  }
+
+  function toggleSidebar() {
+    endSidebarDrag();
+    sidebarCollapsed = !sidebarCollapsed;
   }
 
   function resizeSidebarWithKey(event: KeyboardEvent) {
@@ -251,7 +264,9 @@
   }
 </script>
 
-<svelte:window onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer} />
+<svelte:window onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
+  onpointermovecapture={moveSidebarDrag} onpointerupcapture={endSidebarDrag} onpointercancelcapture={endSidebarDrag}
+  onblur={() => endSidebarDrag()} onresize={() => endSidebarDrag()} />
 
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
@@ -300,14 +315,14 @@
     </details>
 
     <button class="sidebar-toggle" type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-controls="project-books"
-      aria-expanded={!sidebarCollapsed} onclick={() => { sidebarCollapsed = !sidebarCollapsed; }}></button>
+      aria-expanded={!sidebarCollapsed} onclick={toggleSidebar}></button>
   </aside>
 
   {#if !sidebarCollapsed}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The separator supports keyboard resizing.) -->
     <div class="sidebar-resizer" role="separator" tabindex="0" aria-label="Ширина боковой панели"
       aria-controls="project-sidebar" aria-orientation="vertical" aria-valuemin={minSidebarWidth} aria-valuemax={maxSidebarWidth}
-      aria-valuenow={Math.round(visibleSidebarWidth)} onpointerdown={startSidebarDrag} onpointermove={moveSidebarDrag}
+      aria-valuenow={Math.round(visibleSidebarWidth)} onpointerdown={startSidebarDrag}
       onlostpointercapture={endSidebarDrag} onkeydown={resizeSidebarWithKey}></div>
   {/if}
 
@@ -366,9 +381,10 @@
 
 <style>
   .workspace {
+    --sidebar-resizer-width: 10px;
     position: relative;
     display: grid;
-    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    grid-template-columns: calc(var(--sidebar-width) - var(--sidebar-resizer-width)) var(--sidebar-resizer-width) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     height: 100dvh;
   }
@@ -378,7 +394,6 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    border-right: 1px solid var(--border);
     background: var(--inset);
   }
   .sidebar-collapsed .sidebar {
@@ -386,7 +401,6 @@
     z-index: 2;
     inset-inline-start: 10px;
     inset-block-end: 20px;
-    border: 0;
     background: transparent;
   }
   .project-heading { display: flex; flex: none; align-items: center; gap: 12px; padding: 22px 16px 0; }
@@ -431,20 +445,30 @@
   }
   .sidebar-toggle[aria-expanded='false']::after { transform: scaleX(-1); }
   .sidebar-resizer {
-    position: absolute;
-    z-index: 2;
-    inset-block: 0;
-    inset-inline-start: calc(var(--sidebar-width) - 1px);
-    width: 8px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat var(--inset);
     cursor: col-resize;
     touch-action: none;
   }
-  .sidebar-resizer:is(:hover, :focus-visible), .resizing .sidebar-resizer {
-    box-shadow: inset 3px 0 var(--accent);
-    outline: none;
+  .sidebar-resizer::before {
+    width: 3px;
+    height: 24px;
+    background: var(--border-hover);
+    pointer-events: none;
+    content: '';
+  }
+  .resizing .sidebar-resizer::before { background: var(--accent); }
+  @media (hover: hover) {
+    .sidebar-resizer:hover::before { background: var(--accent); }
+  }
+  .sidebar-resizer:focus-visible { outline: none; }
+  .sidebar-resizer:focus-visible::before {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
   }
   .resizing { cursor: col-resize; user-select: none; }
-  .resizing > :is(.sidebar, .writing-area) { pointer-events: none; }
+  .resizing :global(*) { cursor: inherit !important; }
   .project-name { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 720; }
   .sidebar-books { min-height: 0; overflow: auto; padding: 30px 16px 10px; }
   summary {
@@ -560,7 +584,7 @@
 
   @media (max-width: 680px) {
     .workspace:not(.sidebar-collapsed) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .workspace:not(.sidebar-collapsed) .sidebar { max-height: 36vh; border-right: 0; border-bottom: 1px solid var(--border); }
+    .workspace:not(.sidebar-collapsed) .sidebar { max-height: 36vh; border-bottom: 1px solid var(--border); }
     .sidebar-resizer { display: none; }
     .project-heading { padding-top: 10px; }
     .sidebar-books { padding-block: 10px; }
