@@ -104,7 +104,7 @@ h1:focus { outline: none; }
     text-align: left;
 }
 .create-card:hover:enabled, .create-card:focus-visible, .recent-card:focus-within,
-.recent-card:has(.project-open:hover:enabled, .project-cover:hover .cover-action:not([aria-disabled="true"])) {
+.recent-card:has(.project-open:hover:enabled, .project-menu-trigger:hover:enabled) {
     border-color: var(--border-hover);
     background: var(--surface-hover);
 }
@@ -118,6 +118,7 @@ h1:focus { outline: none; }
     background: #2c4032;
 }
 .recent-card {
+    position: relative;
     display: grid;
     grid-template-columns: 106px minmax(0, 1fr);
     align-items: stretch;
@@ -135,11 +136,26 @@ h1:focus { outline: none; }
     background: transparent;
     text-align: left;
 }
+.recent-card .project-menu-trigger {
+    position: absolute;
+    inset-block-start: 6px;
+    inset-inline-end: 6px;
+    width: 32px;
+    height: 32px;
+    border: 1px solid transparent;
+    color: var(--muted);
+    background: transparent;
+}
+.project-menu-trigger:is(:hover:enabled, [aria-expanded="true"]) {
+    border-color: var(--border-hover);
+    color: var(--accent);
+    background: var(--surface);
+}
+.recent-card .card-title { padding-inline-end: 30px; }
 .project-cover {
     position: relative;
     min-width: 0;
     border-right: 1px solid var(--border);
-    color: var(--accent);
     background: var(--inset);
 }
 .project-cover img {
@@ -150,34 +166,7 @@ h1:focus { outline: none; }
     object-fit: cover;
     object-position: center;
 }
-.cover-action {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 6px;
-    padding: 8px;
-    border: 0;
-    color: inherit;
-    background: transparent;
-    font-size: .75rem;
-    font-weight: 620;
-    line-height: 1.25;
-}
-.cover-action[aria-disabled="true"] { cursor: default; }
-.cover-action:focus-visible, .project-open:focus-visible { outline-offset: -3px; }
-.has-cover .cover-action {
-    inset: auto 6px 6px auto;
-    border: 1px solid #fff3;
-    color: #fff;
-    background: #121914ed;
-    opacity: 0;
-}
-.has-cover:hover .cover-action, .has-cover .cover-action:focus-visible { opacity: 1; }
-@media (hover: none) and (pointer: coarse) {
-    .has-cover .cover-action { opacity: 1; }
-}
+.project-open:focus-visible { outline-offset: -3px; }
 .card-content { display: grid; gap: 5px; width: 100%; }
 .card-content span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-title { font-weight: 650; }

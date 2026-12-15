@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
+  import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
   import FileInput from '@lucide/svelte/icons/file-input';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import ImageUp from '@lucide/svelte/icons/image-up';
   import ListMinus from '@lucide/svelte/icons/list-minus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
@@ -18,6 +20,7 @@
     { value: 'open', label: 'Открыть проект', icon: FileInput },
     { value: 'reveal', label: 'Показать в папке', icon: FolderOpen },
     { value: 'rename', label: 'Переименовать проект…', icon: Pencil },
+    { value: 'change-cover', label: 'Заменить обложку…', icon: ImageUp },
     { value: 'duplicate', label: 'Дублировать', icon: Copy },
     { value: 'remove-from-recent', label: 'Убрать из списка', icon: ListMinus, separatorBefore: true },
     { value: 'delete', label: 'Удалить проект…', icon: Trash, destructive: true },
@@ -30,7 +33,7 @@
     timeStyle: 'short',
   });
   let defaultDirectory = $state('');
-  let recent = $state<RecentProject[]>([]);
+  let recent = $state<(RecentProject & { coverPreview?: string })[]>([]);
   let current = $state<OpenedProject | null>(null);
   let projectDirty = $state(false);
   let windowTitle = $derived(current
@@ -49,7 +52,7 @@
   let dialog: HTMLDialogElement;
   let titleInput: HTMLInputElement;
   let heading = $state<HTMLHeadingElement>();
-  let contextMenu = $state.raw<{ project: Project; trigger: HTMLButtonElement; x: number; y: number } | null>(null);
+  let contextMenu = $state.raw<{ project: Project; trigger: HTMLButtonElement; x: number; y: number; dropdown: boolean } | null>(null);
   let deleteTarget = $state<Project | null>(null);
   let deleteDialog: HTMLDialogElement;
   let deleteError = $state('');
@@ -153,27 +156,33 @@
   }
 
   async function changeCover(path: string) {
-    if (busy) return '';
+    if (busy) return;
     busy = true;
     projectError = '';
     try {
       const { preview, modifiedAt } = await ProjectService.SelectCover(path);
       const project = recent.find((item) => item.path === path);
-      if (preview && project) project.modifiedAt = modifiedAt;
-      return preview;
+      if (preview && project) {
+        project.coverPreview = preview;
+        project.modifiedAt = modifiedAt;
+      }
     } catch (error) {
       projectError = errorMessage(error);
-      return '';
     } finally {
       busy = false;
     }
   }
 
-  function showContextMenu(project: Project, trigger: HTMLButtonElement, point?: MouseEvent) {
+  function showContextMenu(project: Project, trigger: HTMLButtonElement, point?: MouseEvent, dropdown = false) {
     if (busy) return;
     const rect = trigger.getBoundingClientRect();
     const atPointer = point && (point.clientX !== 0 || point.clientY !== 0);
-    contextMenu = { project, trigger, x: atPointer ? point.clientX : rect.left, y: atPointer ? point.clientY : rect.bottom };
+    contextMenu = { project, trigger, dropdown, x: atPointer ? point.clientX : rect.left, y: atPointer ? point.clientY : rect.bottom };
+  }
+
+  function toggleProjectMenu(project: Project, trigger: HTMLButtonElement) {
+    if (contextMenu?.dropdown && contextMenu.trigger === trigger) dismissContextMenu(true);
+    else showContextMenu(project, trigger, undefined, true);
   }
 
   function dismissContextMenu(restoreFocus: boolean) {
@@ -183,8 +192,8 @@
   }
 
   async function chooseProjectAction(action: ProjectAction) {
-    const project = contextMenu?.project;
-    if (!project || busy) return;
+    if (!contextMenu || busy) return;
+    const { project, trigger } = contextMenu;
     dismissContextMenu(true);
 
     switch (action) {
@@ -210,6 +219,11 @@
         await tick();
         dialog.showModal();
         titleInput.select();
+        break;
+      case 'change-cover':
+        await changeCover(project.path);
+        await tick();
+        trigger.focus({ preventScroll: true });
         break;
       case 'duplicate':
         busy = true;
@@ -305,15 +319,17 @@
           </button>
         </li>
         {#each recent as project (project.path)}
+          {@const menuOpen = contextMenu?.project.path === project.path}
+          {@const dropdownOpen = menuOpen && !!contextMenu?.dropdown}
           <li class="project-card recent-card" oncontextmenu={(event) => {
             event.preventDefault();
             const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.project-open');
             if (trigger) showContextMenu(project, trigger, event);
           }}>
-            <ProjectCover path={project.path} title={project.title} {busy} onChange={changeCover} />
+            <ProjectCover path={project.path} updatedPreview={project.coverPreview} />
             <button class="project-open" type="button" onclick={() => openProject(project.path)} disabled={busy}
-              aria-haspopup="menu" aria-expanded={contextMenu?.project.path === project.path}
-              aria-controls={contextMenu?.project.path === project.path ? 'project-context-menu' : undefined}
+              aria-haspopup="menu" aria-expanded={menuOpen && !dropdownOpen}
+              aria-controls={menuOpen && !dropdownOpen ? 'project-context-menu' : undefined}
               onkeydown={(event) => {
                 if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
                   event.preventDefault();
@@ -331,6 +347,12 @@
                 </span>
               {/if}
             </button>
+            <button class="project-menu-trigger icon-button" type="button" title="Действия с проектом"
+              aria-label={`Действия с проектом «${project.title}»`} aria-haspopup="menu" aria-expanded={dropdownOpen}
+              aria-controls={dropdownOpen ? 'project-context-menu' : undefined} disabled={busy}
+              onclick={(event) => toggleProjectMenu(project, event.currentTarget)}>
+              <EllipsisVertical size={20} aria-hidden="true" />
+            </button>
           </li>
         {/each}
       </ul>
@@ -342,6 +364,7 @@
   {#if contextMenu}
     {#key contextMenu}
       <PopupMenu id="project-context-menu" label="Действия с проектом" items={projectActions} origin={contextMenu}
+        anchor={contextMenu.dropdown ? contextMenu.trigger : undefined} alignRight={contextMenu.dropdown}
         onChoose={chooseProjectAction} onDismiss={dismissContextMenu} />
     {/key}
   {/if}
