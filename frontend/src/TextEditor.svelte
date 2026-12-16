@@ -102,14 +102,17 @@
   let canRedo = $state(false);
   let activeFormats = $state<string[]>([]);
 
-  const formats = [
+  const textFormats = [
     { type: 'bold', label: 'Полужирный', icon: Bold, shortcut: 'B', apply: (editor: Editor) => editor.chain().focus().toggleBold().run() },
-    { type: 'italic', label: 'Курсив', icon: Italic, shortcut: 'I', apply: (editor: Editor) => editor.chain().focus().toggleItalic().run() },
-    { type: 'underline', label: 'Подчёркивание', icon: Underline, shortcut: 'U', apply: (editor: Editor) => editor.chain().focus().toggleUnderline().run() },
     { type: 'strike', label: 'Зачёркивание', icon: Strikethrough, shortcut: 'Shift+S', apply: (editor: Editor) => editor.chain().focus().toggleStrike().run() },
+    { type: 'underline', label: 'Подчёркивание', icon: Underline, shortcut: 'U', apply: (editor: Editor) => editor.chain().focus().toggleUnderline().run() },
+    { type: 'italic', label: 'Курсив', icon: Italic, shortcut: 'I', apply: (editor: Editor) => editor.chain().focus().toggleItalic().run() },
+  ];
+  const listFormats = [
     { type: 'bulletList', label: 'Маркированный список', icon: List, shortcut: 'Shift+8', apply: (editor: Editor) => editor.chain().focus().toggleBulletList().run() },
     { type: 'orderedList', label: 'Нумерованный список', icon: ListOrdered, shortcut: 'Shift+7', apply: (editor: Editor) => editor.chain().focus().toggleOrderedList().run() },
   ];
+  const formats = [...textFormats, ...listFormats];
 
   const paragraphStyleShortcuts = Extension.create({
     name: 'paragraphStyleShortcuts',
@@ -641,6 +644,16 @@
   }
 </script>
 
+{#snippet formatButtons(items: typeof formats)}
+  {#each items as format (format.type)}
+    <button type="button" class={['icon-button', format.type]} title={`${format.label} (${modifier}+${format.shortcut})`} aria-label={format.label}
+      aria-pressed={activeFormats.includes(format.type)} disabled={disabled || !editor}
+      onmousedown={(event) => event.preventDefault()} onclick={() => editor && format.apply(editor)}>
+      <format.icon size={16} aria-hidden="true" />
+    </button>
+  {/each}
+{/snippet}
+
 <div class="editor-tools" bind:this={toolbar} hidden={focusMode}>
   <div class="tool-group" role="group" aria-label="История правок">
     <button class="icon-button" type="button" title={`Отменить (${modifier}+Z)`} aria-label="Отменить" disabled={disabled || !canUndo}
@@ -652,71 +665,74 @@
       <Redo2 size={16} aria-hidden="true" />
     </button>
   </div>
-  <button type="button" class="style-trigger zoom-trigger" bind:this={zoomTrigger} aria-haspopup="menu"
-    aria-expanded={openMenu?.type === 'zoom'} aria-controls={openMenu?.type === 'zoom' ? 'zoom-menu' : undefined}
-    aria-label={`Масштаб страниц — ${zoom}%`} title="Масштаб страниц (Ctrl + плюс / Ctrl + минус)" disabled={disabled || !editor}
-    onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('zoom', event.currentTarget)}
-    onkeydown={(event) => openWithArrow(event, 'zoom', event.currentTarget)}>
-    {zoom}%<ChevronDown class="style-caret" size={14} aria-hidden="true" />
-  </button>
-  <button type="button" class="style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
-    aria-expanded={openMenu?.type === 'paragraph'} aria-controls={openMenu?.type === 'paragraph' ? 'paragraph-style-menu' : undefined}
-    aria-label={`Стиль абзаца — ${styleLabel}`} disabled={disabled || !editor}
-    onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('paragraph', event.currentTarget)}
-    onkeydown={(event) => openWithArrow(event, 'paragraph', event.currentTarget)}>
-    {styleLabel}<ChevronDown class="style-caret" size={14} aria-hidden="true" />
-  </button>
-  <button type="button" class="style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
-    aria-expanded={openMenu?.type === 'font'} aria-controls={openMenu?.type === 'font' ? 'font-menu' : undefined}
-    aria-label={`Шрифт — ${fontLabel}`} title={fontLabel} disabled={disabled || !editor}
-    onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('font', event.currentTarget)}
-    onkeydown={(event) => openWithArrow(event, 'font', event.currentTarget)}>
-    <span class="font-label">{fontLabel}</span><ChevronDown class="style-caret" size={14} aria-hidden="true" />
-  </button>
-  <div class="numeric-control" bind:this={sizeControl}>
-    <input type="text" aria-label="Размер шрифта, пт" title="Размер шрифта, пт"
-      inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="—" bind:this={sizeInput}
-      value={sizeDraft ?? sizeLabel} disabled={disabled || !editor}
-      onfocus={(event) => {
-        if (openMenu?.type === 'size') dismissMenu(false);
-        event.currentTarget.select();
-      }}
-      oninput={(event) => {
-        event.currentTarget.setCustomValidity('');
-        sizeDraft = event.currentTarget.value;
-      }}
-      onblur={(event) => {
-        event.currentTarget.setCustomValidity('');
-        if (openMenu?.type === 'size') sizeDraft = undefined;
-        else commitSize(event.currentTarget, false);
-      }}
-      onkeydown={(event) => handleSizeKey(event, event.currentTarget)} />
-    <button type="button" class="numeric-toggle icon-button" aria-label="Предложенные размеры шрифта" title="Предложенные размеры шрифта"
-      aria-haspopup="menu" aria-expanded={openMenu?.type === 'size'} aria-controls={openMenu?.type === 'size' ? 'font-size-menu' : undefined}
-      disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()}
-      onclick={() => sizeControl && toggleMenu('size', sizeControl)}
-      onkeydown={(event) => sizeControl && openWithArrow(event, 'size', sizeControl)}>
-      <ChevronDown class="style-caret" size={14} aria-hidden="true" />
+  <div class="tool-group">
+    <button type="button" class="style-trigger zoom-trigger" bind:this={zoomTrigger} aria-haspopup="menu"
+      aria-expanded={openMenu?.type === 'zoom'} aria-controls={openMenu?.type === 'zoom' ? 'zoom-menu' : undefined}
+      aria-label={`Масштаб страниц — ${zoom}%`} title="Масштаб страниц (Ctrl + плюс / Ctrl + минус)" disabled={disabled || !editor}
+      onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('zoom', event.currentTarget)}
+      onkeydown={(event) => openWithArrow(event, 'zoom', event.currentTarget)}>
+      {zoom}%<ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
   </div>
-  <button type="button" class="spacing-trigger icon-button" bind:this={spacingTrigger} aria-label="Интервалы строк и абзацев"
-    title="Интервалы строк и абзацев" aria-haspopup="menu" aria-expanded={openMenu?.type === 'spacing'}
-    aria-controls={openMenu?.type === 'spacing' ? 'spacing-menu' : undefined}
-    disabled={disabled || !spacing} onmousedown={(event) => event.preventDefault()}
-    onclick={(event) => toggleMenu('spacing', event.currentTarget)}
-    onkeydown={(event) => openWithArrow(event, 'spacing', event.currentTarget)}>
-    <LineHeight size={16} aria-hidden="true" />
-  </button>
-  <div class="tool-group" role="group" aria-label="Форматирование текста">
-    {#each formats as format (format.type)}
-      <button type="button" class={['icon-button', format.type]} title={`${format.label} (${modifier}+${format.shortcut})`} aria-label={format.label}
-        aria-pressed={activeFormats.includes(format.type)} disabled={disabled || !editor}
-        onmousedown={(event) => event.preventDefault()} onclick={() => editor && format.apply(editor)}>
-        <format.icon size={16} aria-hidden="true" />
-      </button>
-    {/each}
+  <div class="tool-group">
+    <button type="button" class="style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
+      aria-expanded={openMenu?.type === 'paragraph'} aria-controls={openMenu?.type === 'paragraph' ? 'paragraph-style-menu' : undefined}
+      aria-label={`Стиль абзаца — ${styleLabel}`} disabled={disabled || !editor}
+      onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('paragraph', event.currentTarget)}
+      onkeydown={(event) => openWithArrow(event, 'paragraph', event.currentTarget)}>
+      {styleLabel}<ChevronDown class="style-caret" size={14} aria-hidden="true" />
+    </button>
   </div>
-  <button type="button" class="focus-trigger icon-button" aria-label="Режим фокуса" aria-keyshortcuts="F12" title="Режим фокуса (F12)"
+  <div class="tool-group select-tools" role="group" aria-label="Шрифт и размер">
+    <button type="button" class="style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
+      aria-expanded={openMenu?.type === 'font'} aria-controls={openMenu?.type === 'font' ? 'font-menu' : undefined}
+      aria-label={`Шрифт — ${fontLabel}`} title={fontLabel} disabled={disabled || !editor}
+      onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('font', event.currentTarget)}
+      onkeydown={(event) => openWithArrow(event, 'font', event.currentTarget)}>
+      <span class="font-label">{fontLabel}</span><ChevronDown class="style-caret" size={14} aria-hidden="true" />
+    </button>
+    <div class="numeric-control" bind:this={sizeControl}>
+      <input type="text" aria-label="Размер шрифта, пт" title="Размер шрифта, пт"
+        inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="—" bind:this={sizeInput}
+        value={sizeDraft ?? sizeLabel} disabled={disabled || !editor}
+        onfocus={(event) => {
+          if (openMenu?.type === 'size') dismissMenu(false);
+          event.currentTarget.select();
+        }}
+        oninput={(event) => {
+          event.currentTarget.setCustomValidity('');
+          sizeDraft = event.currentTarget.value;
+        }}
+        onblur={(event) => {
+          event.currentTarget.setCustomValidity('');
+          if (openMenu?.type === 'size') sizeDraft = undefined;
+          else commitSize(event.currentTarget, false);
+        }}
+        onkeydown={(event) => handleSizeKey(event, event.currentTarget)} />
+      <button type="button" class="numeric-toggle icon-button" aria-label="Предложенные размеры шрифта" title="Предложенные размеры шрифта"
+        aria-haspopup="menu" aria-expanded={openMenu?.type === 'size'} aria-controls={openMenu?.type === 'size' ? 'font-size-menu' : undefined}
+        disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()}
+        onclick={() => sizeControl && toggleMenu('size', sizeControl)}
+        onkeydown={(event) => sizeControl && openWithArrow(event, 'size', sizeControl)}>
+        <ChevronDown class="style-caret" size={14} aria-hidden="true" />
+      </button>
+    </div>
+  </div>
+  <div class="tool-group" role="group" aria-label="Начертание текста">
+    {@render formatButtons(textFormats)}
+  </div>
+  <div class="tool-group" role="group" aria-label="Интервалы и списки">
+    <button type="button" class="spacing-trigger icon-button" bind:this={spacingTrigger} aria-label="Интервалы строк и абзацев"
+      title="Интервалы строк и абзацев" aria-haspopup="menu" aria-expanded={openMenu?.type === 'spacing'}
+      aria-controls={openMenu?.type === 'spacing' ? 'spacing-menu' : undefined}
+      disabled={disabled || !spacing} onmousedown={(event) => event.preventDefault()}
+      onclick={(event) => toggleMenu('spacing', event.currentTarget)}
+      onkeydown={(event) => openWithArrow(event, 'spacing', event.currentTarget)}>
+      <LineHeight size={16} aria-hidden="true" />
+    </button>
+    {@render formatButtons(listFormats)}
+  </div>
+  <button type="button" class="icon-button focus-trigger" aria-label="Режим фокуса" aria-keyshortcuts="F12" title="Режим фокуса (F12)"
     disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()} onclick={onFocusMode}>
     <Focus size={16} aria-hidden="true" />
   </button>
@@ -791,10 +807,10 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 16px;
     padding: 8px 16px;
     /* Align with the page when the toolbar has room for all controls. */
-    padding-inline-start: clamp(16px, calc(100% - 1048px), max(16px, calc((100% - 800px) / 2)));
+    padding-inline-start: clamp(16px, calc(100% - 1064px), max(16px, calc((100% - 800px) / 2)));
     border-bottom: 1px solid var(--border);
     background: var(--inset);
   }
@@ -813,7 +829,18 @@
     font-size: .875rem;
     pointer-events: none;
   }
-  .tool-group { display: flex; gap: 2px; }
+  .tool-group { display: flex; align-items: center; gap: 2px; }
+  .select-tools { gap: 8px; }
+  .editor-tools > .tool-group + .tool-group { position: relative; }
+  .editor-tools > .tool-group + .tool-group::before {
+    content: '';
+    position: absolute;
+    inset-block: 4px;
+    inset-inline-start: -8px;
+    width: 1px;
+    background: var(--border);
+  }
+  .focus-trigger { margin-inline-start: auto; }
   .editor-tools button {
     height: var(--control-height);
     border: 1px solid transparent;
@@ -826,7 +853,6 @@
     border-color: var(--border);
     background: var(--surface-hover);
   }
-  .focus-trigger { margin-inline-start: auto; }
   .editor-tools .style-trigger {
     display: flex;
     align-items: center;
