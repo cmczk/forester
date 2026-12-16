@@ -1,0 +1,19 @@
+@font-face {
+    font-family: Inter;
+    src: url("./Inter-Medium.ttf") format("truetype");
+    font-weight: 500;
+    font-display: swap;
+}
+
+.writing-typography {
+    font: 14pt/var(--paragraph-line-height, 1.7) Inter, sans-serif;
+}
+
+.writing-typography :is(h1, h2, h3) {
+    line-height: var(--heading-line-height, 1.2);
+    letter-spacing: normal;
+}
+
+.writing-typography h1 { font-size: 24pt; }
+.writing-typography h2 { font-size: 20pt; }
+.writing-typography h3 { font-size: 16pt; }

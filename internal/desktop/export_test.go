@@ -98,3 +98,50 @@ func TestExportTextPDF(t *testing.T) {
 		t.Errorf("PDF has %d pages, want at least 2", pages)
 	}
 }
+
+func TestExportTextHTML(t *testing.T) {
+	directory := t.TempDir()
+	service := &ProjectService{}
+	work := project.Text{
+		Title: "Глава & <финал>",
+		HTML: `<h2>Раздел</h2><p style="line-height: 1.5">Текст &amp; ` +
+			`<span style="font-family: &quot;DejaVu Serif&quot;; font-size: 18pt"><strong>выделение</strong></span>.</p>` +
+			`<ol start="3"><li><p>Пункт</p></li></ol>`,
+	}
+	options, err := service.TextExportOptions(filepath.Join(directory, "Мир.fst"), work.Title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	format := ExportFormat{ID: "html", Label: "HTML", Extension: ".html"}
+	if !slices.Contains(options.Formats, format) {
+		t.Fatalf("HTML is missing from export options: %+v", options.Formats)
+	}
+	result, err := service.ExportText(work, format.ID, directory, "Глава", false, false)
+	if err != nil || !result.Written || result.Warning != "" {
+		t.Fatalf("export returned %+v, %v", result, err)
+	}
+	data, err := os.ReadFile(filepath.Join(directory, "Глава.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(data)
+	if !strings.HasPrefix(source, "<!doctype html>\n") || !strings.HasSuffix(source, "</body>\n</html>\n") {
+		t.Error("expected a standalone HTML document")
+	}
+	for _, want := range []string{
+		`<meta charset="utf-8">`,
+		"<title>Глава &amp; &lt;финал&gt;</title>",
+		`<body class="writing-typography">`,
+		"<h1>Глава &amp; &lt;финал&gt;</h1>",
+		`src: url("data:font/ttf;base64,`,
+		"font: 14pt/var(--paragraph-line-height, 1.7) Inter, sans-serif",
+		".writing-typography h1 { font-size: 24pt; }",
+		".writing-typography h2 { font-size: 20pt; }",
+		".writing-typography h3 { font-size: 16pt; }",
+		work.HTML,
+	} {
+		if !strings.Contains(source, want) {
+			t.Errorf("missing %q in exported HTML", want)
+		}
+	}
+}

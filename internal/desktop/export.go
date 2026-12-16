@@ -37,6 +37,7 @@ type textExportFormat struct {
 var textExportFormats = []textExportFormat{
 	{ExportFormat{ID: "markdown", Label: "Markdown", Extension: ".md"}, encodeMarkdown},
 	{ExportFormat{ID: "pdf", Label: "PDF", Extension: ".pdf"}, encodePDF},
+	{ExportFormat{ID: "html", Label: "HTML", Extension: ".html"}, encodeHTML},
 }
 
 func (s *ProjectService) TextExportOptions(path, title string) (TextExportOptions, error) {

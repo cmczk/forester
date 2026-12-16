@@ -230,7 +230,8 @@
       ],
       content: html,
       editorProps: {
-        attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Текст произведения', spellcheck: 'true' },
+        attributes: { class: 'writing-typography', role: 'textbox', 'aria-multiline': 'true',
+          'aria-label': 'Текст произведения', spellcheck: 'true' },
         handleKeyDown: handleUnicodeKey,
         handleDOMEvents: {
           keyup: handleUnicodeKeyUp,
@@ -962,7 +963,6 @@
     caret-color: transparent;
     outline: none;
     overflow-wrap: anywhere;
-    font: 14pt/var(--paragraph-line-height) Inter, sans-serif;
   }
   /* Keep a custom opening margin inside the pagination mask. */
   .writing-pages :global(.tiptap:has(> :first-child[style*="margin-top:"], > :first-child > li:first-child > p[style*="margin-top:"]))::before {
@@ -1018,8 +1018,4 @@
     color: var(--muted);
     pointer-events: none;
   }
-  .writing-pages :global(.tiptap :is(h1, h2, h3)) { line-height: var(--heading-line-height); letter-spacing: normal; }
-  .writing-pages :global(.tiptap h1) { font-size: 24pt; }
-  .writing-pages :global(.tiptap h2) { font-size: 20pt; }
-  .writing-pages :global(.tiptap h3) { font-size: 16pt; }
 </style>
