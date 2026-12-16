@@ -2,17 +2,18 @@
   import { flushSync, onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import BookOpen from '@lucide/svelte/icons/book-open';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileText from '@lucide/svelte/icons/file-text';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LibraryBig from '@lucide/svelte/icons/library-big';
+  import MapPin from '@lucide/svelte/icons/map-pin';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import Plus from '@lucide/svelte/icons/plus';
-  import SquareMinus from '@lucide/svelte/icons/square-minus';
-  import SquarePlus from '@lucide/svelte/icons/square-plus';
+  import Users from '@lucide/svelte/icons/users';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import { CollectionKind, TextKind, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
@@ -41,6 +42,7 @@
   ];
   const initialOrder = project.rootOrder!;
   let texts = $state<Text[]>(project.texts ?? []);
+  let hasTexts = $derived(texts.some((text) => !text.trashed));
   let collections = $state<Collection[]>(project.collections ?? []);
   let rootOrder = $state<RootItem[]>(initialOrder);
   let textsByID = $derived(new Map(texts.map((text) => [text.id, text])));
@@ -91,6 +93,8 @@
   let sidebarCollapsed = $state(false);
   let sidebarToggle: HTMLButtonElement;
   let textsExpanded = $state(true);
+  let charactersExpanded = $state(false);
+  let locationsExpanded = $state(false);
   let sidebarToggleLabel = $derived(sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель');
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
@@ -810,6 +814,21 @@
   </li>
 {/snippet}
 
+{#snippet emptySidebarSection(id: string, title: string, Icon: typeof FileText, emptyMessage: string, expanded: boolean, toggle: () => void)}
+  <section class="sidebar-section" aria-labelledby={`${id}-heading`}>
+    <div class="texts-header">
+      <button class="texts-toggle" id={`${id}-heading`} type="button" aria-expanded={expanded}
+        aria-controls={`${id}-list`} onclick={toggle}>
+        <Icon size={16} aria-hidden="true" />
+        <span>{title}</span>
+      </button>
+    </div>
+    <div id={`${id}-list`} hidden={!expanded}>
+      <p class="empty-sidebar-section">{emptyMessage}</p>
+    </div>
+  </section>
+{/snippet}
+
 {#snippet sidebar(trashSection: Snippet)}
   <aside class="sidebar" id="project-sidebar" aria-label="Проект" hidden={focusMode}>
     {#if !sidebarCollapsed}
@@ -827,11 +846,7 @@
           <button class="texts-toggle" id="texts-heading" type="button" aria-expanded={textsExpanded}
             aria-controls="texts-list" title="Перетащите сюда произведение, чтобы вынести его из коллекции"
             {...itemDrag.target({ kind: 'root' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
-            {#if textsExpanded}
-              <SquareMinus size={14} aria-hidden="true" />
-            {:else}
-              <SquarePlus size={14} aria-hidden="true" />
-            {/if}
+            <BookOpen size={16} aria-hidden="true" />
             <span>Произведения</span>
           </button>
           <div class="texts-actions">
@@ -857,8 +872,15 @@
               {/if}
             {/each}
           </ul>
+          {#if !hasTexts}
+            <p class="empty-sidebar-section">Произведений пока нет</p>
+          {/if}
         </nav>
       </section>
+      {@render emptySidebarSection('characters', 'Персонажи', Users, 'Персонажей пока нет', charactersExpanded,
+        () => { charactersExpanded = !charactersExpanded; })}
+      {@render emptySidebarSection('locations', 'Локации', MapPin, 'Локаций пока нет', locationsExpanded,
+        () => { locationsExpanded = !locationsExpanded; })}
       {@render trashSection()}
     </div>
 
@@ -1069,7 +1091,6 @@
   .sidebar :global(.texts-header) {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
     gap: 4px;
     margin: 0 -8px 8px;
   }
@@ -1077,9 +1098,9 @@
     display: flex;
     flex: 1;
     align-items: center;
-    gap: 5px;
-    min-width: max-content;
-    min-height: 28px;
+    gap: 8px;
+    min-width: 0;
+    min-height: var(--control-height);
     padding: 0;
     border: 0;
     color: inherit;
@@ -1089,6 +1110,9 @@
     font-weight: 680;
   }
   .sidebar :global(.texts-toggle svg) { flex-shrink: 0; color: var(--accent); }
+  .sidebar :global(.texts-toggle span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar-section { margin-top: 12px; }
+  .empty-sidebar-section { margin: 0 0 0 8px; padding: 6px 10px; color: var(--muted); font-size: .8rem; }
   .sidebar :global(.texts-actions) { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
   .sidebar :global(.texts-actions button) {
     border: 0;

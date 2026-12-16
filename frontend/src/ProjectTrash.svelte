@@ -22,9 +22,8 @@
   import { tick, type Snippet } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-  import SquareMinus from '@lucide/svelte/icons/square-minus';
-  import SquarePlus from '@lucide/svelte/icons/square-plus';
   import Trash from '@lucide/svelte/icons/trash';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import PopupMenu from './PopupMenu.svelte';
   import { nextSidebarRow } from './sidebarNavigation';
 
@@ -165,11 +164,7 @@
     <div class="texts-header">
       <button class="texts-toggle" id="trash-heading" type="button" aria-expanded={expanded} bind:this={heading}
         aria-controls="trash-list" onclick={() => { expanded = !expanded; }}>
-        {#if expanded}
-          <SquareMinus size={14} aria-hidden="true" />
-        {:else}
-          <SquarePlus size={14} aria-hidden="true" />
-        {/if}
+        <Trash2 size={16} aria-hidden="true" />
         <span>Корзина</span>
       </button>
       <div class="texts-actions">
