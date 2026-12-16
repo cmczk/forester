@@ -167,6 +167,10 @@ func ValidatePath(path string) error {
 }
 
 func projectFilename(title string) string {
+	return Filename(title, projectExtension, "Проект")
+}
+
+func Filename(title, extension, fallback string) string {
 	stem := strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`<>:"/\|?*`, r) || unicode.IsControl(r) {
 			return '-'
@@ -175,11 +179,11 @@ func projectFilename(title string) string {
 	}, title)
 	stem = strings.Trim(stem, ". ")
 	if stem == "" {
-		stem = "Проект"
+		stem = fallback
 	}
-	name := stem + projectExtension
+	name := stem + extension
 	if !filepath.IsLocal(name) {
-		return "Проект " + name
+		return fallback + " " + name
 	}
 	return name
 }

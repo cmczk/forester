@@ -9,8 +9,11 @@ export {
 };
 
 export type {
+    ExportFormat,
     OpenedProject,
     RecentProject,
     RenamedProject,
+    TextExportOptions,
+    TextExportResult,
     UpdatedCover
 } from "./models.js";

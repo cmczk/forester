@@ -20,6 +20,7 @@
   import { CollectionKind, TextKind, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
+  import TextExport from './TextExport.svelte';
   import ProjectTrash, { type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
   import { createItemDrag, moveRelative, type DropPosition, type DropTarget, type ItemLocation, type TextLocation } from './itemDrag';
@@ -116,6 +117,7 @@
   let addCollectionDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
   let projectTrash: ReturnType<typeof ProjectTrash>;
+  let textExport: ReturnType<typeof TextExport>;
   let newTextTitle = $state('');
   let newTextKind = $state<TextKind>();
   let newTextCollection = $state<Collection>();
@@ -176,7 +178,7 @@
   }
 
   function toggleFocusMode() {
-    if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || discardDialog.open || projectTrash?.isOpen()) return;
+    if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || discardDialog.open || projectTrash?.isOpen() || textExport?.isOpen()) return;
     commitTitleEdit();
     endSidebarDrag();
     textEditor?.focusText();
@@ -187,7 +189,7 @@
   }
 
   function useWorkspaceShortcut(event: KeyboardEvent) {
-    if (projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || discardDialog.open) return;
+    if (projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || discardDialog.open || textExport?.isOpen()) return;
     const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing;
     if (event.key === sidebarShortcut && unmodified && !focusMode && !leaving) {
       event.preventDefault();
@@ -677,11 +679,18 @@
   }
 
   function showTextMenu(event: TrashMenuEvent, id: string, collectionID: string) {
-    projectTrash.showMenu(event, { kind: 'text', id }, () => duplicateText(id, collectionID));
+    projectTrash.showMenu(event, { kind: 'text', id }, {
+      onDuplicate: () => duplicateText(id, collectionID),
+      onExport: async () => {
+        commitTitleEdit();
+        const text = textsByID.get(id);
+        if (text) await textExport.show(text);
+      },
+    });
   }
 
   function showCollectionMenu(event: TrashMenuEvent, id: string) {
-    projectTrash.showMenu(event, { kind: 'collection', id }, () => duplicateCollection(id));
+    projectTrash.showMenu(event, { kind: 'collection', id }, { onDuplicate: () => duplicateCollection(id) });
   }
 
   async function addText(event: SubmitEvent) {
@@ -726,7 +735,7 @@
   }
 
   async function leave(quit: boolean) {
-    if (leaving || discardDialog.open) return;
+    if (leaving || discardDialog.open || (textExport?.isOpen() && !textExport.close())) return;
     commitTitleEdit();
     endSidebarDrag();
     leaving = true;
@@ -1015,6 +1024,8 @@
     </main>
   {/if}
 </div>
+
+<TextExport bind:this={textExport} projectPath={project.project.path} />
 
 <dialog bind:this={addTextDialog} aria-labelledby="text-dialog-title">
   <form onsubmit={addText}>

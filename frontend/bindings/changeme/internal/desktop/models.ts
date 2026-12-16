@@ -5,6 +5,12 @@
 // @ts-ignore: Unused imports
 import * as project$0 from "../project/models.js";
 
+export interface ExportFormat {
+    "id": string;
+    "label": string;
+    "extension": string;
+}
+
 export interface OpenedProject {
     "project": project$0.Project;
     "texts": project$0.Text[] | null;
@@ -25,6 +31,17 @@ export interface RecentProject {
 export interface RenamedProject {
     "project": project$0.Project;
     "recent": RecentProject[] | null;
+    "warning": string;
+}
+
+export interface TextExportOptions {
+    "directory": string;
+    "filename": string;
+    "formats": ExportFormat[] | null;
+}
+
+export interface TextExportResult {
+    "written": boolean;
     "warning": string;
 }
 

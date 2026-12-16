@@ -11,8 +11,8 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-func showProjectInFileManager(path string) error {
-	selectionErr := selectProjectInFileManager(path)
+func showFileInFileManager(path string) error {
+	selectionErr := selectFileInFileManager(path)
 	if selectionErr == nil {
 		return nil
 	}
@@ -24,7 +24,7 @@ func showProjectInFileManager(path string) error {
 	return nil
 }
 
-func selectProjectInFileManager(path string) error {
+func selectFileInFileManager(path string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	bus, err := dbus.ConnectSessionBus(dbus.WithContext(ctx))

@@ -41,6 +41,13 @@ export function Duplicate(path: string): $CancellablePromise<string> {
     return $Call.ByID(1139754011, path);
 }
 
+/**
+ * ExportText returns an empty result without an error if the destination needs overwrite confirmation.
+ */
+export function ExportText(text: project$0.Text, formatID: string, directory: string, filename: string, overwrite: boolean, reveal: boolean): $CancellablePromise<$models.TextExportResult> {
+    return $Call.ByID(4248467487, text, formatID, directory, filename, overwrite, reveal);
+}
+
 export function Open(path: string): $CancellablePromise<$models.OpenedProject> {
     return $Call.ByID(1642196898, path);
 }
@@ -73,6 +80,10 @@ export function SelectDirectory(directory: string): $CancellablePromise<string> 
     return $Call.ByID(840392001, directory);
 }
 
+export function SelectExportDirectory(directory: string): $CancellablePromise<string> {
+    return $Call.ByID(3476150723, directory);
+}
+
 export function SelectProject(): $CancellablePromise<string> {
     return $Call.ByID(836046915);
 }
@@ -83,4 +94,8 @@ export function SetEditorZoom(path: string, zoom: number): $CancellablePromise<v
 
 export function SetSidebarWidth(path: string, width: number): $CancellablePromise<void> {
     return $Call.ByID(4156599330, path, width);
+}
+
+export function TextExportOptions(path: string, title: string): $CancellablePromise<$models.TextExportOptions> {
+    return $Call.ByID(36456243, path, title);
 }

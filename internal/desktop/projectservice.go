@@ -98,6 +98,10 @@ func projectModificationTime(path string) string {
 }
 
 func (s *ProjectService) SelectDirectory(directory string) (string, error) {
+	return s.selectDirectory(directory, "Выберите папку проекта")
+}
+
+func (s *ProjectService) selectDirectory(directory, title string) (string, error) {
 	directory, err := expandHomeDirectory(directory)
 	if err != nil {
 		return "", err
@@ -106,7 +110,7 @@ func (s *ProjectService) SelectDirectory(directory string) (string, error) {
 		directory = s.defaultDirectory
 	}
 	return application.Get().Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
-		Title:                "Выберите папку проекта",
+		Title:                title,
 		ButtonText:           "Выбрать",
 		CanChooseDirectories: true,
 		CanCreateDirectories: true,
@@ -263,7 +267,7 @@ func (s *ProjectService) Reveal(path string) error {
 	if !info.Mode().IsRegular() {
 		return errors.New("по этому пути нет файла проекта")
 	}
-	if err := showProjectInFileManager(path); err != nil {
+	if err := showFileInFileManager(path); err != nil {
 		return fmt.Errorf("не удалось открыть папку проекта: %w", err)
 	}
 	return nil

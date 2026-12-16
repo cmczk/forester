@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func showProjectInFileManager(path string) error {
+func showFileInFileManager(path string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "explorer.exe")

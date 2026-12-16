@@ -21,6 +21,7 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
+  import Download from '@lucide/svelte/icons/download';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Trash from '@lucide/svelte/icons/trash';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -37,11 +38,8 @@
   } = $props();
 
   const moveAction = { value: 'trash', label: 'Отправить в корзину', icon: Trash } as const;
-  const moveActions = [moveAction] as const;
-  const duplicateActions = [
-    { value: 'duplicate', label: 'Дублировать', icon: Copy },
-    { ...moveAction, separatorBefore: true },
-  ] as const;
+  const duplicateAction = { value: 'duplicate', label: 'Дублировать', icon: Copy } as const;
+  const exportAction = { value: 'export', label: 'Экспорт…', icon: Download, opensDialog: true } as const;
   const trashActions = [
     { value: 'restore', label: 'Восстановить', icon: RotateCcw },
     { value: 'delete', label: 'Удалить', icon: Trash, destructive: true },
@@ -57,9 +55,15 @@
     x: number;
     y: number;
     onDuplicate?: () => Promise<void>;
+    onExport?: () => Promise<void>;
   }>();
   let deleteTarget = $state.raw<TrashItemRef | 'all'>();
   let menuEntry = $derived(contextMenu && findEntry(contextMenu.target));
+  let itemActions = $derived([
+    ...(contextMenu?.onDuplicate ? [duplicateAction] : []),
+    ...(contextMenu?.onExport ? [exportAction] : []),
+    { ...moveAction, separatorBefore: !!(contextMenu?.onDuplicate || contextMenu?.onExport) },
+  ]);
   let deletingAll = $derived(deleteTarget === 'all');
   let deleteEntry = $derived(deleteTarget && deleteTarget !== 'all' ? findEntry(deleteTarget) : undefined);
   let deletionEntries = $derived(deletingAll ? entries : deleteEntry?.item.trashed ? [deleteEntry] : []);
@@ -74,14 +78,17 @@
     return !!menuEntry || !!deleteDialog?.open;
   }
 
-  export function showMenu(event: TrashMenuEvent, target: TrashItemRef, onDuplicate?: () => Promise<void>) {
+  export function showMenu(event: TrashMenuEvent, target: TrashItemRef, actions?: {
+    onDuplicate?: () => Promise<void>;
+    onExport?: () => Promise<void>;
+  }) {
     if (event instanceof KeyboardEvent && event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
     event.preventDefault();
     if (disabled || !findEntry(target)) return;
     const trigger = event.currentTarget;
     const rect = trigger.getBoundingClientRect();
     const atPointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0);
-    contextMenu = { target, trigger, x: atPointer ? event.clientX : rect.left, y: atPointer ? event.clientY : rect.bottom, onDuplicate };
+    contextMenu = { target, trigger, x: atPointer ? event.clientX : rect.left, y: atPointer ? event.clientY : rect.bottom, ...actions };
   }
 
   function dismissMenu(restoreFocus: boolean) {
@@ -94,13 +101,17 @@
     return Array.from(list.querySelectorAll<HTMLButtonElement>('.item-button'));
   }
 
-  async function chooseAction(action: 'duplicate' | 'trash' | 'restore' | 'delete') {
+  async function chooseAction(action: 'duplicate' | 'export' | 'trash' | 'restore' | 'delete') {
     if (!contextMenu || !menuEntry || disabled) return;
-    const { target, onDuplicate } = contextMenu;
+    const { target, onDuplicate, onExport } = contextMenu;
     const { source, item } = menuEntry;
     dismissMenu(true);
     if (action === 'duplicate') {
       if (!item.trashed) await onDuplicate?.();
+      return;
+    }
+    if (action === 'export') {
+      if (!item.trashed) await onExport?.();
       return;
     }
     if (action === 'trash') {
@@ -213,7 +224,7 @@
 {#if contextMenu && menuEntry}
   {#key contextMenu}
     <PopupMenu id="item-context-menu" label={menuEntry.source.menuLabel}
-      items={menuEntry.item.trashed ? trashActions : contextMenu.onDuplicate ? duplicateActions : moveActions}
+      items={menuEntry.item.trashed ? trashActions : itemActions}
       origin={contextMenu} onChoose={chooseAction} onDismiss={dismissMenu} />
   {/key}
 {/if}
