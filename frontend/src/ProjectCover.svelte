@@ -1,9 +1,11 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { ProjectService } from '../bindings/changeme/internal/desktop';
 
-  let { path, preview = $bindable() }: {
+  let { path, preview = $bindable(), empty }: {
     path: string;
     preview?: string;
+    empty: Snippet;
   } = $props();
 
   let failedPreview = $state('');
@@ -26,5 +28,7 @@
 <div class="project-cover">
   {#if preview && preview !== failedPreview}
     <img src={preview} alt="" draggable="false" onerror={() => { failedPreview = preview ?? ''; }} />
+  {:else if preview === ''}
+    {@render empty()}
   {/if}
 </div>

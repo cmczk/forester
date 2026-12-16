@@ -151,9 +151,21 @@ h1:focus { outline: none; }
 .recent-card .card-title { padding-inline-end: 30px; }
 .project-cover {
     position: relative;
+    display: grid;
+    place-items: center;
     min-width: 0;
+    padding: 8px;
     border-right: 1px solid var(--border);
     background: var(--inset);
+}
+.project-cover-add {
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    padding: 8px;
+    color: var(--accent);
+    font-size: .75rem;
+    text-align: center;
 }
 .project-cover img {
     position: absolute;

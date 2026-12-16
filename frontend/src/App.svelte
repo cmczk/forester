@@ -180,6 +180,13 @@
     }
   }
 
+  async function addCover(path: string, button: HTMLButtonElement) {
+    const openButton = button.closest('.recent-card')?.querySelector<HTMLButtonElement>('.project-open');
+    await changeCover(path);
+    await tick();
+    (button.isConnected ? button : openButton)?.focus({ preventScroll: true });
+  }
+
   function showContextMenu(project: ProjectCard, trigger: HTMLButtonElement, point?: MouseEvent, dropdown = false) {
     if (busy) return;
     const rect = trigger.getBoundingClientRect();
@@ -334,7 +341,15 @@
             const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.project-open');
             if (trigger) showContextMenu(project, trigger, event);
           }}>
-            <ProjectCover path={project.path} bind:preview={project.coverPreview} />
+            <ProjectCover path={project.path} bind:preview={project.coverPreview}>
+              {#snippet empty()}
+                <button class="project-cover-add secondary" type="button" disabled={busy}
+                  onclick={(event) => addCover(project.path, event.currentTarget)}>
+                  <ImageUp size={20} aria-hidden="true" />
+                  <span>Добавить обложку</span>
+                </button>
+              {/snippet}
+            </ProjectCover>
             <button class="project-open" type="button" onclick={() => openProject(project.path)} disabled={busy}
               aria-haspopup="menu" aria-expanded={menuOpen && !dropdownOpen}
               aria-controls={menuOpen && !dropdownOpen ? 'project-context-menu' : undefined}
