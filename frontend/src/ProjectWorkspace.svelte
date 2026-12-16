@@ -4,6 +4,7 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Crosshair from '@lucide/svelte/icons/crosshair';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileText from '@lucide/svelte/icons/file-text';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
@@ -93,6 +94,7 @@
   let sidebarCollapsed = $state(false);
   let sidebarToggle: HTMLButtonElement;
   let textsExpanded = $state(false);
+  let revealedRowID = $state('');
   let charactersExpanded = $state(false);
   let locationsExpanded = $state(false);
   let sidebarToggleLabel = $derived(sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель');
@@ -327,6 +329,26 @@
 
   function textRowID(id: string, collectionID: string) {
     return collectionID ? `${collectionID}-${id}` : id;
+  }
+
+  async function revealActiveItem() {
+    const rowID = activeText
+      ? `text-row-${textRowID(activeTextID, activeCollectionID)}`
+      : `collection-row-${activeCollectionID}`;
+    sidebarCollapsed = false;
+    textsExpanded = true;
+    if (activeText && activeCollectionID) expandedCollections.add(activeCollectionID);
+    await tick();
+
+    const row = document.getElementById(rowID);
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    revealedRowID = rowID;
+  }
+
+  function clearRevealedRow(event: FocusEvent & { currentTarget: HTMLButtonElement }) {
+    if (revealedRowID === event.currentTarget.id) revealedRowID = '';
   }
 
   function toggleText(id: string, collectionID: string) {
@@ -750,16 +772,18 @@
 
 {#snippet textRow(text: Text, collectionID: string)}
   {@const rowID = textRowID(text.id, collectionID)}
+  {@const buttonID = `text-row-${rowID}`}
   {@const expanded = expandedTexts.has(rowID)}
   {@const location = { kind: 'text' as const, id: text.id, collectionID }}
   <li>
-    <button type="button" class="item-button" aria-controls={`text-outline-${rowID}`}
+    <button type="button" class="item-button" class:revealed-row={revealedRowID === buttonID}
+      id={buttonID} aria-controls={`text-outline-${rowID}`}
       aria-expanded={expanded} aria-current={text.id === activeTextID && collectionID === activeCollectionID ? 'true' : undefined}
       data-text-id={text.id} data-collection-id={collectionID} title={text.title} disabled={leaving}
       draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
       {...itemDrag.target(location, leaving)}
       aria-haspopup="menu" oncontextmenu={(event) => showTextMenu(event, text.id, collectionID)}
-      onclick={() => toggleText(text.id, collectionID)} onkeydown={(event) => {
+      onclick={() => toggleText(text.id, collectionID)} onblur={clearRevealedRow} onkeydown={(event) => {
         showTextMenu(event, text.id, collectionID);
         navigateItems(event);
       }}>
@@ -786,16 +810,18 @@
 {/snippet}
 
 {#snippet collectionRow(collection: Collection)}
+  {@const buttonID = `collection-row-${collection.id}`}
   {@const expanded = expandedCollections.has(collection.id)}
   {@const location = { kind: 'collection' as const, id: collection.id }}
   <li>
-    <button type="button" class="item-button" aria-controls={`collection-members-${collection.id}`}
+    <button type="button" class="item-button" class:revealed-row={revealedRowID === buttonID}
+      id={buttonID} aria-controls={`collection-members-${collection.id}`}
       aria-expanded={expanded} aria-current={!activeText && collection.id === activeCollectionID ? 'true' : undefined}
       data-collection-id={collection.id} title={collection.title} disabled={leaving}
       draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
       {...itemDrag.target(location, leaving)}
       aria-haspopup="menu" oncontextmenu={(event) => showCollectionMenu(event, collection.id)}
-      onclick={() => toggleCollection(collection.id)} onkeydown={(event) => {
+      onclick={() => toggleCollection(collection.id)} onblur={clearRevealedRow} onkeydown={(event) => {
         showCollectionMenu(event, collection.id);
         navigateItems(event);
       }}>
@@ -909,6 +935,7 @@
   {/if}
 
   {#if activeItem}
+    {@const revealLabel = activeText ? 'Показать произведение в списке' : 'Показать коллекцию в списке'}
     <main class="writing-area">
       <header class="item-header" hidden={focusMode}>
         {#if activeText && activeCollection}
@@ -917,20 +944,26 @@
             <ArrowLeft size={16} aria-hidden="true" /> {collection.title}
           </button>
         {/if}
-        <h1>
-          <span class="item-title-field">
-            <span class="item-title-measure" aria-hidden="true">{titleEdit?.draft ?? activeItem.title}</span>
-            {#if titleEdit}
-              <input class="item-title-input" type="text" aria-label={`Название ${itemNoun}`} autocomplete="off"
-                enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
-            {:else}
-              <button class="item-title-button" type="button" bind:this={titleButton} title={activeItem.title}
-                aria-label={`Изменить название ${itemNoun} «${activeItem.title}»`} onclick={() => startTitleEdit(activeItem)} disabled={leaving}>
-                {activeItem.title}
-              </button>
-            {/if}
-          </span>
-        </h1>
+        <div class="item-heading">
+          <h1>
+            <span class="item-title-field">
+              <span class="item-title-measure" aria-hidden="true">{titleEdit?.draft ?? activeItem.title}</span>
+              {#if titleEdit}
+                <input class="item-title-input" type="text" aria-label={`Название ${itemNoun}`} autocomplete="off"
+                  enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
+              {:else}
+                <button class="item-title-button" type="button" bind:this={titleButton} title={activeItem.title}
+                  aria-label={`Изменить название ${itemNoun} «${activeItem.title}»`} onclick={() => startTitleEdit(activeItem)} disabled={leaving}>
+                  {activeItem.title}
+                </button>
+              {/if}
+            </span>
+          </h1>
+          <button type="button" class="icon-button reveal-item" aria-label={revealLabel}
+            title={revealLabel} aria-controls="texts-list" onclick={revealActiveItem} disabled={leaving}>
+            <Crosshair size={18} aria-hidden="true" />
+          </button>
+        </div>
         {#if activeText}
           <ChoiceMenu id="text-kind" label="Тип произведения" placeholder="Тип не указан"
             items={textKinds} value={activeText.kind} disabled={leaving} alignRight onChoose={changeTextKind} />
@@ -1163,6 +1196,7 @@
     color: var(--accent);
     background: var(--surface-hover);
   }
+  .item-button.revealed-row { outline: 2px solid var(--accent); outline-offset: -2px; }
   .item-button[draggable='true'] { cursor: grab; user-select: none; }
   .item-button :global(.item-grip) { color: var(--muted); }
   .item-button[data-item-drop='before'] { box-shadow: inset 0 2px var(--accent); }
@@ -1206,7 +1240,11 @@
     padding: 14px clamp(16px, 3vw, 36px);
     border-bottom: 1px solid var(--border);
   }
-  .item-header h1 { flex: 1 1 200px; min-width: 0; font-size: 1.3rem; line-height: 1.25; letter-spacing: -.025em; }
+  .item-heading { display: flex; flex: 1 1 200px; align-items: center; gap: 4px; min-width: 0; }
+  .item-heading h1 { min-width: 0; font-size: 1.3rem; line-height: 1.25; letter-spacing: -.025em; }
+  .reveal-item { flex: none; border: 0; color: var(--accent); background: transparent; }
+  .reveal-item :global(svg) { transform: translateY(1px); }
+  .reveal-item:hover:enabled { background: var(--surface-hover); }
   .parent-collection {
     display: flex;
     flex-basis: 100%;
