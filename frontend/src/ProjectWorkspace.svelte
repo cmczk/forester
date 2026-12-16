@@ -817,7 +817,7 @@
 {#snippet emptySidebarSection(id: string, title: string, Icon: typeof FileText, emptyMessage: string, expanded: boolean, toggle: () => void)}
   <section class="sidebar-section" aria-labelledby={`${id}-heading`}>
     <div class="texts-header">
-      <button class="texts-toggle" id={`${id}-heading`} type="button" aria-expanded={expanded}
+      <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={expanded}
         aria-controls={`${id}-list`} onclick={toggle}>
         <Icon size={16} aria-hidden="true" />
         <span>{title}</span>
@@ -843,7 +843,7 @@
     <div class="sidebar-texts" id="project-texts" hidden={sidebarCollapsed}>
       <section aria-labelledby="texts-heading">
         <div class="texts-header">
-          <button class="texts-toggle" id="texts-heading" type="button" aria-expanded={textsExpanded}
+          <button class="texts-toggle" id="texts-heading" type="button" data-ripple-parent aria-expanded={textsExpanded}
             aria-controls="texts-list" title="Перетащите сюда произведение, чтобы вынести его из коллекции"
             {...itemDrag.target({ kind: 'root' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
             <BookOpen size={16} aria-hidden="true" />
@@ -1096,11 +1096,14 @@
     padding-inline: 28px 16px;
   }
   .sidebar :global(.texts-header) {
+    position: relative;
+    isolation: isolate;
     display: flex;
     align-items: center;
     gap: 4px;
     margin: 0 -8px 8px;
   }
+  .sidebar :global(.texts-header > .button-ripple) { z-index: -1; }
   .sidebar :global(.texts-toggle) {
     display: flex;
     flex: 1;

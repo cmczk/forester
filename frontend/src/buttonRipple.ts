@@ -1,14 +1,18 @@
 function startRipple(button: HTMLButtonElement, point?: PointerEvent) {
-  const { clientWidth: width, clientHeight: height } = button;
-  const bounds = point && button.getBoundingClientRect();
-  const x = point && bounds ? Math.max(0, Math.min(width, point.clientX - bounds.left - button.clientLeft)) : width / 2;
-  const y = point && bounds ? Math.max(0, Math.min(height, point.clientY - bounds.top - button.clientTop)) : height / 2;
+  const surface = button.hasAttribute('data-ripple-parent') ? button.parentElement ?? button : button;
+  const { clientWidth: width, clientHeight: height } = surface;
+  const bounds = surface.getBoundingClientRect();
+  const buttonBounds = button.getBoundingClientRect();
+  const clientX = point?.clientX ?? buttonBounds.left + buttonBounds.width / 2;
+  const clientY = point?.clientY ?? buttonBounds.top + buttonBounds.height / 2;
+  const x = Math.max(0, Math.min(width, clientX - bounds.left - surface.clientLeft));
+  const y = Math.max(0, Math.min(height, clientY - bounds.top - surface.clientTop));
   const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
 
   const layer = document.createElement('span');
   layer.className = 'button-ripple';
   layer.setAttribute('aria-hidden', 'true');
-  button.append(layer);
+  surface.append(layer);
 
   const center = `at ${x}px ${y}px`;
   const expansion = layer.animate([

@@ -162,7 +162,7 @@
 {#snippet section()}
   <section class="sidebar-trash" aria-labelledby="trash-heading">
     <div class="texts-header">
-      <button class="texts-toggle" id="trash-heading" type="button" aria-expanded={expanded} bind:this={heading}
+      <button class="texts-toggle" id="trash-heading" type="button" data-ripple-parent aria-expanded={expanded} bind:this={heading}
         aria-controls="trash-list" onclick={() => { expanded = !expanded; }}>
         <Trash2 size={16} aria-hidden="true" />
         <span>Корзина</span>
