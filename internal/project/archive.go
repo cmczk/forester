@@ -6,12 +6,13 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"changeme/internal/i18n"
 )
 
 const (
@@ -95,11 +96,11 @@ type projectManifest struct {
 func Create(title, directory string, createDirectory bool) (Document, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return Document{}, errors.New("введите название проекта")
+		return Document{}, errors.New(i18n.Text("native_project_title_required"))
 	}
 	directory = filepath.Clean(directory)
 	if !filepath.IsAbs(directory) {
-		return Document{}, errors.New("укажите абсолютный путь к папке проекта")
+		return Document{}, errors.New(i18n.Text("native_absolute_project_directory_required"))
 	}
 	if !createDirectory {
 		if err := checkProjectDirectory(directory); err != nil {
@@ -115,26 +116,26 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 	}
 	var archive bytes.Buffer
 	if err := writeProjectArchive(&archive, metadata, texts, nil); err != nil {
-		return Document{}, fmt.Errorf("не удалось подготовить файл проекта: %w", err)
+		return Document{}, i18n.Errorf("native_project_prepare_failed", err)
 	}
 	if createDirectory {
 		if err := os.MkdirAll(directory, 0755); err != nil {
-			return Document{}, fmt.Errorf("не удалось создать папку проекта: %w", err)
+			return Document{}, i18n.Errorf("native_project_mkdir_failed", err)
 		}
 	}
 
 	path := filepath.Join(directory, projectFilename(title))
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 	if errors.Is(err, os.ErrExist) {
-		return Document{}, fmt.Errorf("файл %q уже существует в этой папке", filepath.Base(path))
+		return Document{}, i18n.Errorf("native_filename_exists", filepath.Base(path))
 	}
 	if err != nil {
-		return Document{}, fmt.Errorf("не удалось создать файл проекта: %w", err)
+		return Document{}, i18n.Errorf("native_project_create_failed", err)
 	}
 	_, writeErr := file.Write(archive.Bytes())
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		_ = os.Remove(path)
-		return Document{}, fmt.Errorf("не удалось записать файл проекта: %w", err)
+		return Document{}, i18n.Errorf("native_project_write_failed", err)
 	}
 	return Document{
 		Project:     Project{Title: title, Path: path},
@@ -148,26 +149,26 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 func checkProjectDirectory(directory string) error {
 	info, err := os.Stat(directory)
 	if errors.Is(err, os.ErrNotExist) {
-		return errors.New("указанная папка проекта не существует")
+		return errors.New(i18n.Text("native_project_folder_missing"))
 	}
 	if err != nil {
-		return fmt.Errorf("не удалось проверить папку проекта: %w", err)
+		return i18n.Errorf("native_project_folder_stat_failed", err)
 	}
 	if !info.IsDir() {
-		return errors.New("указанный путь ведёт к файлу. Укажите папку проекта")
+		return errors.New(i18n.Text("native_project_folder_is_file"))
 	}
 	return nil
 }
 
 func ValidatePath(path string) error {
 	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), projectExtension) {
-		return errors.New("неверный путь к файлу проекта")
+		return errors.New(i18n.Text("native_invalid_project_path"))
 	}
 	return nil
 }
 
 func projectFilename(title string) string {
-	return Filename(title, projectExtension, "Проект")
+	return Filename(title, projectExtension, i18n.Text("native_untitled_project_filename"))
 }
 
 func Filename(title, extension, fallback string) string {
@@ -198,7 +199,7 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 	}
 	for _, text := range texts {
 		if len(text.HTML) > maxTextSize {
-			return projectManifest{}, fmt.Errorf("текст произведения %q слишком большой", text.Title)
+			return projectManifest{}, i18n.Errorf("native_work_too_large", text.Title)
 		}
 		metadata.Texts = append(metadata.Texts, textEntry{
 			ID: text.ID, Title: strings.TrimSpace(text.Title), Kind: text.Kind, CollectionOnly: text.CollectionOnly, Trashed: text.Trashed,
@@ -216,7 +217,7 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 
 func (metadata projectManifest) validateRootOrder(activeLinks map[string]bool) error {
 	if metadata.RootOrder == nil {
-		return errors.New("в manifest.json отсутствует порядок произведений и коллекций")
+		return errors.New(i18n.Text("native_manifest_order_missing"))
 	}
 	remaining := make(map[RootItem]bool, len(metadata.Texts)+len(metadata.Collections))
 	// An item in the trash may keep its position. Older archives may omit it.
@@ -230,13 +231,13 @@ func (metadata projectManifest) validateRootOrder(activeLinks map[string]bool) e
 	}
 	for _, item := range metadata.RootOrder {
 		if _, ok := remaining[item]; !ok {
-			return errors.New("порядок произведений и коллекций содержит недопустимый или повторяющийся элемент")
+			return errors.New(i18n.Text("native_manifest_order_invalid"))
 		}
 		delete(remaining, item)
 	}
 	for _, required := range remaining {
 		if required {
-			return errors.New("в порядке произведений и коллекций отсутствует элемент верхнего уровня")
+			return errors.New(i18n.Text("native_manifest_order_incomplete"))
 		}
 	}
 	return nil
@@ -247,18 +248,18 @@ func (metadata projectManifest) validateContents() error {
 	textIDs := make(map[string]bool, len(texts))
 	for _, text := range texts {
 		if !validItemID(text.ID) {
-			return errors.New("архив содержит недопустимый идентификатор произведения")
+			return errors.New(i18n.Text("native_archive_work_id_invalid"))
 		}
 		if textIDs[text.ID] {
-			return errors.New("архив содержит повторяющийся идентификатор произведения")
+			return errors.New(i18n.Text("native_archive_work_id_duplicate"))
 		}
 		if strings.TrimSpace(text.Title) == "" {
-			return errors.New("введите название произведения")
+			return errors.New(i18n.Text("native_work_title_required"))
 		}
 		switch text.Kind {
 		case TextKindShortStory, TextKindNovella, TextKindNovel, TextKindUnspecified:
 		default:
-			return fmt.Errorf("недопустимый тип произведения %q", text.Title)
+			return i18n.Errorf("native_invalid_work_type", text.Title)
 		}
 		textIDs[text.ID] = true
 	}
@@ -267,21 +268,21 @@ func (metadata projectManifest) validateContents() error {
 	activeLinks := make(map[string]bool, len(texts))
 	for _, collection := range collections {
 		if !validItemID(collection.ID) || collectionIDs[collection.ID] {
-			return errors.New("архив содержит недопустимый или повторяющийся идентификатор коллекции")
+			return errors.New(i18n.Text("native_archive_collection_id_invalid"))
 		}
 		collectionIDs[collection.ID] = true
 		if strings.TrimSpace(collection.Title) == "" {
-			return errors.New("введите название коллекции")
+			return errors.New(i18n.Text("native_collection_title_required"))
 		}
 		switch collection.Kind {
 		case CollectionKindCompilation, CollectionKindCycle:
 		default:
-			return fmt.Errorf("недопустимый тип коллекции %q", collection.Title)
+			return i18n.Errorf("native_invalid_collection_type", collection.Title)
 		}
 		members := make(map[string]bool, len(collection.TextIDs))
 		for _, id := range collection.TextIDs {
 			if !textIDs[id] || members[id] {
-				return fmt.Errorf("коллекция %q содержит ссылку на отсутствующее или повторяющееся произведение", collection.Title)
+				return i18n.Errorf("native_collection_work_reference_invalid", collection.Title)
 			}
 			members[id] = true
 			linkedTexts[id] = true
@@ -292,7 +293,7 @@ func (metadata projectManifest) validateContents() error {
 	}
 	for _, text := range texts {
 		if !text.Trashed && text.CollectionOnly && !linkedTexts[text.ID] {
-			return fmt.Errorf("произведение %q должно входить хотя бы в одну коллекцию", text.Title)
+			return i18n.Errorf("native_work_requires_collection", text.Title)
 		}
 	}
 	return metadata.validateRootOrder(activeLinks)
@@ -314,7 +315,7 @@ func writeProjectArchive(out io.Writer, metadata projectManifest, texts []Text, 
 
 func writeArchiveContents(out io.Writer, data []byte, texts []Text, extra []*zip.File) error {
 	if len(data) > maxManifestSize {
-		return errors.New("слишком много данных о произведениях в проекте")
+		return errors.New(i18n.Text("native_project_work_data_too_large"))
 	}
 	archive := zip.NewWriter(out)
 	manifest, err := archive.Create(manifestName)
@@ -343,7 +344,7 @@ func writeArchiveContents(out io.Writer, data []byte, texts []Text, extra []*zip
 
 func Open(path string) (Document, error) {
 	if !strings.EqualFold(filepath.Ext(path), projectExtension) {
-		return Document{}, errors.New("выберите файл Forester с расширением .fst")
+		return Document{}, errors.New(i18n.Text("native_forester_file_required"))
 	}
 	path, err := filepath.Abs(path)
 	if err != nil {
@@ -354,10 +355,10 @@ func Open(path string) (Document, error) {
 		defer archive.Close()
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		return Document{}, errors.New("файл проекта не найден. Если он был перемещён, откройте его по новому пути")
+		return Document{}, errors.New(i18n.Text("native_project_file_moved"))
 	}
 	if err != nil {
-		return Document{}, fmt.Errorf("не удалось открыть архив проекта: %w", err)
+		return Document{}, i18n.Errorf("native_archive_open_failed", err)
 	}
 	entries, err := indexArchive(&archive.Reader)
 	if err != nil {
@@ -371,7 +372,7 @@ func Open(path string) (Document, error) {
 	for _, text := range metadata.Texts {
 		data, err := readArchiveEntry(entries, text.filename(), maxTextSize)
 		if err != nil {
-			return Document{}, fmt.Errorf("не удалось открыть произведение %q: %w", text.Title, err)
+			return Document{}, i18n.Errorf("native_work_open_failed", text.Title, err)
 		}
 		texts = append(texts, Text{
 			ID: text.ID, Title: text.Title, Kind: text.Kind, HTML: string(data), CollectionOnly: text.CollectionOnly, Trashed: text.Trashed,
@@ -390,7 +391,7 @@ func indexArchive(archive *zip.Reader) (map[string]*zip.File, error) {
 	entries := make(map[string]*zip.File, len(archive.File))
 	for _, entry := range archive.File {
 		if entries[entry.Name] != nil {
-			return nil, fmt.Errorf("в архиве несколько записей %q", entry.Name)
+			return nil, i18n.Errorf("native_archive_entry_duplicate", entry.Name)
 		}
 		entries[entry.Name] = entry
 	}
@@ -400,22 +401,22 @@ func indexArchive(archive *zip.Reader) (map[string]*zip.File, error) {
 func readArchiveEntry(entries map[string]*zip.File, name string, limit int64) ([]byte, error) {
 	entry := entries[name]
 	if entry == nil || entry.FileInfo().IsDir() {
-		return nil, fmt.Errorf("в архиве проекта отсутствует %s", name)
+		return nil, i18n.Errorf("native_archive_entry_missing", name)
 	}
 	if entry.UncompressedSize64 > uint64(limit) {
-		return nil, fmt.Errorf("файл %s слишком большой", name)
+		return nil, i18n.Errorf("native_archive_entry_too_large", name)
 	}
 	reader, err := entry.Open()
 	if err != nil {
-		return nil, fmt.Errorf("не удалось открыть %s: %w", name, err)
+		return nil, i18n.Errorf("native_archive_entry_open_failed", name, err)
 	}
 	defer reader.Close()
 	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("не удалось прочитать %s: %w", name, err)
+		return nil, i18n.Errorf("native_archive_entry_read_failed", name, err)
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("файл %s слишком большой", name)
+		return nil, i18n.Errorf("native_archive_entry_too_large", name)
 	}
 	return data, nil
 }
@@ -427,17 +428,17 @@ func readManifest(entries map[string]*zip.File) (projectManifest, error) {
 	}
 	var metadata projectManifest
 	if err := json.Unmarshal(data, &metadata); err != nil {
-		return projectManifest{}, fmt.Errorf("не удалось прочитать manifest.json: %w", err)
+		return projectManifest{}, i18n.Errorf("native_manifest_read_failed", err)
 	}
 	metadata.Title = strings.TrimSpace(metadata.Title)
 	if metadata.Title == "" {
-		return projectManifest{}, errors.New("в manifest.json отсутствует название проекта")
+		return projectManifest{}, errors.New(i18n.Text("native_manifest_title_missing"))
 	}
 	if metadata.Revision == "" {
-		return projectManifest{}, errors.New("в manifest.json отсутствует ревизия проекта")
+		return projectManifest{}, errors.New(i18n.Text("native_manifest_revision_missing"))
 	}
 	if metadata.Texts == nil {
-		return projectManifest{}, errors.New("в manifest.json отсутствует список произведений")
+		return projectManifest{}, errors.New(i18n.Text("native_manifest_works_missing"))
 	}
 	return metadata, metadata.validateContents()
 }

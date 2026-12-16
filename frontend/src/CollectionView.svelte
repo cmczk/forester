@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from './paraglide/messages.js';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
@@ -23,13 +24,13 @@
   } = $props();
 </script>
 
-<section class="collection-view" aria-label="Состав коллекции">
+<section class="collection-view" aria-label={m.collection_contents()}>
   <div class="collection-actions">
     <button class="secondary" type="button" onclick={onCreate} {disabled}>
-      <Plus size={16} aria-hidden="true" /> Создать произведение
+      <Plus size={16} aria-hidden="true" /> {m.create_work()}
     </button>
-    <ChoiceMenu id="add-existing-text" label="Добавить существующее" placeholder="Добавить существующее"
-      items={available} searchLabel="Поиск произведения" disabled={disabled || available.length === 0} onChoose={onLink} />
+    <ChoiceMenu id="add-existing-text" label={m.add_existing_work()} placeholder={m.add_existing_work()}
+      items={available} searchLabel={m.search_works()} disabled={disabled || available.length === 0} onChoose={onLink} />
   </div>
   {#if texts.length}
     <ol>
@@ -43,15 +44,15 @@
           </button>
           <div class="row-actions">
             <button class="icon-button" type="button" onclick={() => onMove(text.id, -1)} disabled={disabled || index === 0}
-              aria-label={`Поднять «${text.title}»`} title="Поднять">
+              aria-label={m.move_up_work({ title: text.title })} title={m.move_up()}>
               <ArrowUp size={16} aria-hidden="true" />
             </button>
             <button class="icon-button" type="button" onclick={() => onMove(text.id, 1)} disabled={disabled || index === texts.length - 1}
-              aria-label={`Опустить «${text.title}»`} title="Опустить">
+              aria-label={m.move_down_work({ title: text.title })} title={m.move_down()}>
               <ArrowDown size={16} aria-hidden="true" />
             </button>
             <button class="icon-button" type="button" onclick={() => onRemove(text.id)} {disabled}
-              aria-label={`Убрать «${text.title}» из коллекции`} title="Убрать из коллекции">
+              aria-label={m.remove_work_from_collection({ title: text.title })} title={m.remove_from_collection()}>
               <X size={16} aria-hidden="true" />
             </button>
           </div>
@@ -59,7 +60,7 @@
       {/each}
     </ol>
   {:else}
-    <p>В коллекции пока нет произведений</p>
+    <p>{m.empty_collection()}</p>
   {/if}
 </section>
 

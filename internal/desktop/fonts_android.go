@@ -6,6 +6,8 @@ import (
 	"encoding/xml"
 	"errors"
 	"os"
+
+	"changeme/internal/i18n"
 )
 
 func systemFontFamilies() ([]string, error) {
@@ -41,7 +43,7 @@ func systemFontFamilies() ([]string, error) {
 		}
 	}
 	if len(families) == 0 {
-		return nil, errors.New("не удалось прочитать конфигурацию шрифтов Android")
+		return nil, errors.New(i18n.Text("native_android_font_config_failed"))
 	}
 	return families, nil
 }

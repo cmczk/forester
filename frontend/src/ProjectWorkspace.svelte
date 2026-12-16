@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from './paraglide/messages.js';
   import { flushSync, onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -34,13 +35,13 @@
 
   const project = untrack(() => opened);
   const textKinds = [
-    { value: TextKind.TextKindShortStory, label: 'Рассказ' },
-    { value: TextKind.TextKindNovella, label: 'Повесть' },
-    { value: TextKind.TextKindNovel, label: 'Роман' },
+    { value: TextKind.TextKindShortStory, label: m.short_story() },
+    { value: TextKind.TextKindNovella, label: m.novella() },
+    { value: TextKind.TextKindNovel, label: m.novel() },
   ];
   const collectionKinds = [
-    { value: CollectionKind.CollectionKindCompilation, label: 'Сборник' },
-    { value: CollectionKind.CollectionKindCycle, label: 'Цикл' },
+    { value: CollectionKind.CollectionKindCompilation, label: m.compilation() },
+    { value: CollectionKind.CollectionKindCycle, label: m.cycle() },
   ];
   const initialOrder = project.rootOrder!;
   let texts = $state<Text[]>(project.texts ?? []);
@@ -56,18 +57,17 @@
   let activeText = $derived(textsByID.get(activeTextID));
   let activeCollection = $derived(collectionsByID.get(activeCollectionID));
   let activeItem = $derived(activeText ?? activeCollection);
-  let itemNoun = $derived(activeText ? 'произведения' : 'коллекции');
   let availableTexts = $derived(texts.filter((text) => !text.trashed && !activeCollection?.textIds?.includes(text.id))
     .map((text) => ({ value: text.id, label: text.title })));
   let trashSources: TrashSource[] = $derived([
     {
-      kind: 'text', items: texts, icon: FileText, menuLabel: 'Действия с произведением', deleteNoun: 'произведение',
-      deleteDescription: 'Произведение будет удалено из проекта навсегда.',
+      kind: 'text', items: texts, icon: FileText, menuLabel: m.work_actions(), deleteTitle: (title) => m.delete_work_confirm({ title }),
+      deleteDescription: m.delete_work_description(),
       moveToTrash: trashText, restore: restoreText, deletePermanently: deleteText,
     },
     {
-      kind: 'collection', items: collections, icon: LibraryBig, menuLabel: 'Действия с коллекцией', deleteNoun: 'коллекцию',
-      deleteDescription: 'Коллекция будет удалена навсегда. Её произведения сохранятся в проекте.',
+      kind: 'collection', items: collections, icon: LibraryBig, menuLabel: m.collection_actions(), deleteTitle: (title) => m.delete_collection_confirm({ title }),
+      deleteDescription: m.delete_collection_description(),
       moveToTrash: trashCollection, restore: restoreCollection, deletePermanently: deleteCollection,
     },
   ]);
@@ -98,7 +98,7 @@
   let revealedRowID = $state('');
   let charactersExpanded = $state(false);
   let locationsExpanded = $state(false);
-  let sidebarToggleLabel = $derived(sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель');
+  let sidebarToggleLabel = $derived(sidebarCollapsed ? m.expand_sidebar() : m.collapse_sidebar());
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
   let sidebarDrag = $state.raw<{ handle: HTMLElement; pointerId: number; startX: number; startWidth: number }>();
@@ -258,7 +258,7 @@
         }
       }
     } catch (error) {
-      settingsSaveError = `Не удалось сохранить настройки проекта. ${error instanceof Error ? error.message : String(error)}`;
+      settingsSaveError = m.settings_save_failed({ error: error instanceof Error ? error.message : String(error) });
     }
   }
 
@@ -648,7 +648,7 @@
     if (!text || text.trashed || collection?.trashed || index < 0) return;
 
     commitTitleEdit();
-    const copy = copyText(text, !!collectionID, `${text.title} (копия)`);
+    const copy = copyText(text, !!collectionID, m.copy_title({ title: text.title }));
     texts.push(copy);
     if (ids) ids.splice(index + 1, 0, copy.id);
     else rootOrder.splice(index + 1, 0, { id: copy.id });
@@ -668,7 +668,7 @@
     const copyID = newItemID();
     const members = collectionMembers(collection).map((text) => copyText(text, true));
     texts.push(...members);
-    collections.push({ id: copyID, title: `${collection.title} (копия)`, kind: collection.kind, textIds: members.map((text) => text.id) });
+    collections.push({ id: copyID, title: m.copy_title({ title: collection.title }), kind: collection.kind, textIds: members.map((text) => text.id) });
     rootOrder.splice(index + 1, 0, { id: copyID, collection: true });
     textsExpanded = true;
     selectCollection(copyID);
@@ -804,14 +804,14 @@
     <ul class="item-children" id={`text-outline-${rowID}`} hidden={!expanded}>
       {#if expanded}
         {#each textHeadings.get(text.id) ?? [] as heading, headingIndex}
-          {@const label = heading.text || 'Заголовок без текста'}
+          {@const label = heading.text || m.untitled_heading()}
           <li>
             <button type="button" class="heading-button" style:padding-inline-start={`${8 + (heading.level - 1) * 12}px`}
-              aria-label={`Заголовок ${heading.level}. ${label}`} disabled={leaving}
+              aria-label={m.outline_heading({ level: heading.level, title: label })} disabled={leaving}
               onclick={() => openTextHeading(text.id, collectionID, headingIndex)}>{label}</button>
           </li>
         {:else}
-          <li class="empty-outline">В произведении пока нет заголовков</li>
+          <li class="empty-outline">{m.empty_outline()}</li>
         {/each}
       {/if}
     </ul>
@@ -865,9 +865,9 @@
 {/snippet}
 
 {#snippet sidebar(trashSection: Snippet)}
-  <aside class="sidebar" id="project-sidebar" aria-label="Проект" hidden={focusMode}>
+  <aside class="sidebar" id="project-sidebar" aria-label={m.project()} hidden={focusMode}>
     {#if !sidebarCollapsed}
-      <button class="back" type="button" aria-label={`К проектам из «${project.project.title}»`} title={project.project.path}
+      <button class="back" type="button" aria-label={m.back_from_project({ title: project.project.title })} title={project.project.path}
         onclick={() => leave(false)} disabled={leaving}>
         <ArrowLeft size={18} aria-hidden="true" />
         <span class="project-name">{project.project.title}</span>
@@ -878,17 +878,17 @@
       <section aria-labelledby="texts-heading">
         <div class="texts-header">
           <button class="texts-toggle" id="texts-heading" type="button" data-ripple-parent aria-expanded={textsExpanded}
-            aria-controls="texts-list" title="Перетащите сюда произведение, чтобы вынести его из коллекции"
+            aria-controls="texts-list" title={m.move_work_to_root()}
             {...itemDrag.target({ kind: 'root' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
             <BookOpen size={16} aria-hidden="true" />
-            <span>Произведения</span>
+            <span>{m.works()}</span>
           </button>
           <div class="texts-actions">
-            <button class="icon-button" type="button" aria-label="Добавить произведение" title="Добавить произведение"
+            <button class="icon-button" type="button" aria-label={m.add_work()} title={m.add_work()}
               onclick={() => showAddText()} disabled={leaving}>
               <FilePlus size={20} aria-hidden="true" />
             </button>
-            <button class="icon-button" type="button" aria-label="Создать коллекцию" title="Создать коллекцию"
+            <button class="icon-button" type="button" aria-label={m.create_collection()} title={m.create_collection()}
               onclick={showAddCollection} disabled={leaving}>
               <FolderPlus size={20} aria-hidden="true" />
             </button>
@@ -907,13 +907,13 @@
             {/each}
           </ul>
           {#if !hasTexts}
-            <p class="empty-sidebar-section">Произведений пока нет</p>
+            <p class="empty-sidebar-section">{m.no_works()}</p>
           {/if}
         </nav>
       </section>
-      {@render emptySidebarSection('characters', 'Персонажи', Users, 'Персонажей пока нет', charactersExpanded,
+      {@render emptySidebarSection('characters', m.characters(), Users, m.no_characters(), charactersExpanded,
         () => { charactersExpanded = !charactersExpanded; })}
-      {@render emptySidebarSection('locations', 'Локации', MapPin, 'Локаций пока нет', locationsExpanded,
+      {@render emptySidebarSection('locations', m.locations(), MapPin, m.no_locations(), locationsExpanded,
         () => { locationsExpanded = !locationsExpanded; })}
       {@render trashSection()}
     </div>
@@ -937,14 +937,14 @@
 
   {#if !sidebarCollapsed && !focusMode}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The separator supports keyboard resizing.) -->
-    <div class="sidebar-resizer" role="separator" tabindex="0" aria-label="Ширина боковой панели"
+    <div class="sidebar-resizer" role="separator" tabindex="0" aria-label={m.sidebar_width()}
       aria-controls="project-sidebar" aria-orientation="vertical" aria-valuemin={minSidebarWidth} aria-valuemax={maxSidebarWidth}
       aria-valuenow={Math.round(visibleSidebarWidth)} onpointerdown={startSidebarDrag}
       onlostpointercapture={endSidebarDrag} onkeydown={resizeSidebarWithKey}></div>
   {/if}
 
   {#if activeItem}
-    {@const revealLabel = activeText ? 'Показать произведение в списке' : 'Показать коллекцию в списке'}
+    {@const revealLabel = activeText ? m.reveal_work() : m.reveal_collection()}
     <main class="writing-area">
       <header class="item-header" hidden={focusMode}>
         {#if activeText && activeCollection}
@@ -958,11 +958,11 @@
             <span class="item-title-field">
               <span class="item-title-measure" aria-hidden="true">{titleEdit?.draft ?? activeItem.title}</span>
               {#if titleEdit}
-                <input class="item-title-input" type="text" aria-label={`Название ${itemNoun}`} autocomplete="off"
+                <input class="item-title-input" type="text" aria-label={activeText ? m.work_title() : m.collection_title()} autocomplete="off"
                   enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
               {:else}
                 <button class="item-title-button" type="button" bind:this={titleButton} title={activeItem.title}
-                  aria-label={`Изменить название ${itemNoun} «${activeItem.title}»`} onclick={() => startTitleEdit(activeItem)} disabled={leaving}>
+                  aria-label={activeText ? m.edit_work_title({ title: activeItem.title }) : m.edit_collection_title({ title: activeItem.title })} onclick={() => startTitleEdit(activeItem)} disabled={leaving}>
                   {activeItem.title}
                 </button>
               {/if}
@@ -974,13 +974,13 @@
           </button>
         </div>
         {#if activeText}
-          <ChoiceMenu id="text-kind" label="Тип произведения" placeholder="Тип не указан"
+          <ChoiceMenu id="text-kind" label={m.work_kind()} placeholder={m.work_kind_unspecified()}
             items={textKinds} value={activeText.kind} disabled={leaving} alignRight onChoose={changeTextKind} />
         {:else if activeCollection}
-          <ChoiceMenu id="collection-kind" label="Тип коллекции" placeholder="Выберите тип"
+          <ChoiceMenu id="collection-kind" label={m.collection_kind()} placeholder={m.choose_kind()}
             items={collectionKinds} value={activeCollection.kind} disabled={leaving} alignRight onChoose={changeCollectionKind} />
         {/if}
-        <span class="save-status" role="status">{saving ? 'Сохранение…' : dirty ? 'Есть изменения' : 'Сохранено'}</span>
+        <span class="save-status" role="status">{saving ? m.saving() : dirty ? m.unsaved() : m.saved()}</span>
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
         {#if settingsSaveError}<p class="error" role="alert">{settingsSaveError}</p>{/if}
         {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
@@ -995,7 +995,7 @@
           {/key}
         </section>
         <div class="focus-hint" role="status">
-          {#if showFocusHint}<p>Чтобы выйти из режима фокуса, нажмите <kbd>F12</kbd> или <kbd>Escape</kbd></p>{/if}
+          {#if showFocusHint}<p>{m.focus_exit_hint({ toggle: 'F12', escape: 'Escape' })}</p>{/if}
         </div>
       {:else if activeCollection}
         {@const collection = activeCollection}
@@ -1009,13 +1009,13 @@
     </main>
   {:else}
     <main class="empty-workspace">
-      <h1>В проекте пока нет произведений</h1>
+      <h1>{m.project_no_works()}</h1>
       <div class="empty-actions">
         <button class="primary" type="button" onclick={() => showAddText()} disabled={leaving}>
-          <Plus size={16} aria-hidden="true" /> Добавить произведение
+          <Plus size={16} aria-hidden="true" /> {m.add_work()}
         </button>
         <button class="secondary" type="button" onclick={showAddCollection} disabled={leaving}>
-          <LibraryBig size={16} aria-hidden="true" /> Создать коллекцию
+          <LibraryBig size={16} aria-hidden="true" /> {m.create_collection()}
         </button>
       </div>
       {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
@@ -1029,40 +1029,40 @@
 
 <dialog bind:this={addTextDialog} aria-labelledby="text-dialog-title">
   <form onsubmit={addText}>
-    <h2 id="text-dialog-title">{newTextCollection ? 'Создать произведение' : 'Добавить произведение'}</h2>
-    <label for="text-title">Название произведения</label>
+    <h2 id="text-dialog-title">{newTextCollection ? m.create_work() : m.add_work()}</h2>
+    <label for="text-title">{m.work_title()}</label>
     <input id="text-title" type="text" bind:value={newTextTitle} autocomplete="off" required />
-    <label for="new-text-kind">Тип произведения</label>
-    <ChoiceMenu id="new-text-kind" label="Тип произведения" placeholder="Выберите тип" items={textKinds}
+    <label for="new-text-kind">{m.work_kind()}</label>
+    <ChoiceMenu id="new-text-kind" label={m.work_kind()} placeholder={m.choose_kind()} items={textKinds}
       value={newTextKind} fullWidth onChoose={(kind) => { newTextKind = kind; }} />
     <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => addTextDialog.close()}>Отмена</button>
-      <button class="primary" type="submit" disabled={!newTextTitle.trim() || !newTextKind}>Добавить</button>
+      <button class="secondary" type="button" onclick={() => addTextDialog.close()}>{m.cancel()}</button>
+      <button class="primary" type="submit" disabled={!newTextTitle.trim() || !newTextKind}>{m.add()}</button>
     </div>
   </form>
 </dialog>
 
 <dialog bind:this={addCollectionDialog} aria-labelledby="collection-dialog-title">
   <form onsubmit={addCollection}>
-    <h2 id="collection-dialog-title">Создать коллекцию</h2>
-    <label for="collection-title">Название коллекции</label>
+    <h2 id="collection-dialog-title">{m.create_collection()}</h2>
+    <label for="collection-title">{m.collection_title()}</label>
     <input id="collection-title" type="text" bind:value={newCollectionTitle} autocomplete="off" required />
-    <label for="new-collection-kind">Тип коллекции</label>
-    <ChoiceMenu id="new-collection-kind" label="Тип коллекции" placeholder="Выберите тип" items={collectionKinds}
+    <label for="new-collection-kind">{m.collection_kind()}</label>
+    <ChoiceMenu id="new-collection-kind" label={m.collection_kind()} placeholder={m.choose_kind()} items={collectionKinds}
       value={newCollectionKind} fullWidth onChoose={(kind) => { newCollectionKind = kind; }} />
     <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => addCollectionDialog.close()}>Отмена</button>
-      <button class="primary" type="submit" disabled={!newCollectionTitle.trim() || !newCollectionKind}>Создать</button>
+      <button class="secondary" type="button" onclick={() => addCollectionDialog.close()}>{m.cancel()}</button>
+      <button class="primary" type="submit" disabled={!newCollectionTitle.trim() || !newCollectionKind}>{m.create()}</button>
     </div>
   </form>
 </dialog>
 
 <dialog bind:this={discardDialog} aria-labelledby="discard-title">
-  <h2 id="discard-title">Изменения не сохранены</h2>
+  <h2 id="discard-title">{m.discard_title()}</h2>
   <p>{saveError}</p>
   <div class="dialog-actions">
-    <button class="secondary" type="button" onclick={() => discardDialog.close()}>Вернуться в редактор</button>
-    <button class="secondary" type="button" onclick={discardAndLeave}>Закрыть без сохранения</button>
+    <button class="secondary" type="button" onclick={() => discardDialog.close()}>{m.return_to_editor()}</button>
+    <button class="secondary" type="button" onclick={discardAndLeave}>{m.close_without_saving()}</button>
   </div>
 </dialog>
 
@@ -1311,7 +1311,6 @@
     font-size: .875rem;
     text-align: center;
   }
-  .focus-hint kbd { color: var(--accent); }
 
   @media (max-width: 680px) {
     .workspace:not(.sidebar-collapsed, .focus-mode) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"changeme/internal/i18n"
 	"changeme/internal/project"
 	"changeme/internal/recent"
 	"changeme/internal/settings"
@@ -77,7 +77,7 @@ func (s *ProjectService) DefaultDirectory() string {
 func (s *ProjectService) RecentProjects() ([]RecentProject, error) {
 	projects, err := s.recent.List()
 	if err != nil {
-		return nil, fmt.Errorf("не удалось загрузить список недавних проектов: %w", err)
+		return nil, i18n.Errorf("native_recent_load_failed", err)
 	}
 	return recentProjectsWithFileStatus(projects), nil
 }
@@ -103,7 +103,7 @@ func projectFileStatus(path string) (modifiedAt string, missing bool) {
 }
 
 func (s *ProjectService) SelectDirectory(directory string) (string, error) {
-	return s.selectDirectory(directory, "Выберите папку проекта")
+	return s.selectDirectory(directory, i18n.Text("native_choose_project_folder"))
 }
 
 func (s *ProjectService) selectDirectory(directory, title string) (string, error) {
@@ -116,7 +116,7 @@ func (s *ProjectService) selectDirectory(directory, title string) (string, error
 	}
 	return application.Get().Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
 		Title:                title,
-		ButtonText:           "Выбрать",
+		ButtonText:           i18n.Text("native_choose"),
 		CanChooseDirectories: true,
 		CanCreateDirectories: true,
 		Directory:            existingDirectory(directory),
@@ -126,12 +126,12 @@ func (s *ProjectService) selectDirectory(directory, title string) (string, error
 
 func (s *ProjectService) SelectProject() (string, error) {
 	return application.Get().Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
-		Title:          "Открыть проект Forester",
-		ButtonText:     "Открыть",
+		Title:          i18n.Text("native_open_project"),
+		ButtonText:     i18n.Text("native_open"),
 		CanChooseFiles: true,
 		Directory:      existingDirectory(s.defaultDirectory),
 		Window:         s.window,
-		Filters:        []application.FileFilter{{DisplayName: "Проекты Forester", Pattern: "*.fst;*.FST"}},
+		Filters:        []application.FileFilter{{DisplayName: i18n.Text("native_project_filter"), Pattern: "*.fst;*.FST"}},
 	}).PromptForSingleSelection()
 }
 
@@ -148,12 +148,12 @@ func (s *ProjectService) SelectCover(path string) (UpdatedCover, error) {
 		return UpdatedCover{}, err
 	}
 	imagePath, err := application.Get().Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
-		Title:          "Выберите обложку проекта",
-		ButtonText:     "Выбрать",
+		Title:          i18n.Text("native_choose_cover"),
+		ButtonText:     i18n.Text("native_choose"),
 		CanChooseFiles: true,
 		Window:         s.window,
 		Filters: []application.FileFilter{{
-			DisplayName: "Изображения (JPEG, PNG, GIF, WebP)",
+			DisplayName: i18n.Text("native_image_filter"),
 			Pattern:     "*.jpg;*.jpeg;*.png;*.gif;*.webp;*.JPG;*.JPEG;*.PNG;*.GIF;*.WEBP",
 		}},
 	}).PromptForSingleSelection()
@@ -164,7 +164,7 @@ func (s *ProjectService) SelectCover(path string) (UpdatedCover, error) {
 	defer s.archiveMu.Unlock()
 	preview, err := project.SetCover(path, imagePath)
 	if err != nil {
-		return UpdatedCover{}, fmt.Errorf("не удалось сохранить обложку: %w", err)
+		return UpdatedCover{}, i18n.Errorf("native_cover_save_failed", err)
 	}
 	modifiedAt, _ := projectFileStatus(path)
 	return UpdatedCover{Preview: preview, ModifiedAt: modifiedAt}, nil
@@ -192,7 +192,7 @@ func expandHomeDirectory(directory string) (string, error) {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("не удалось определить домашнюю папку: %w", err)
+		return "", i18n.Errorf("native_home_directory_failed", err)
 	}
 	return filepath.Join(home, directory[1:]), nil
 }
@@ -207,7 +207,7 @@ func (s *ProjectService) Open(path string) (OpenedProject, error) {
 
 func (s *ProjectService) SetEditorZoom(path string, zoom int) error {
 	if !validEditorZoom(zoom) {
-		return errors.New("недопустимый масштаб редактора")
+		return errors.New(i18n.Text("native_invalid_zoom"))
 	}
 	return s.updateProjectSettings(path, func(preferences *settings.Project) {
 		preferences.EditorZoom = zoom
@@ -224,7 +224,7 @@ func validEditorZoom(zoom int) bool {
 
 func (s *ProjectService) SetSidebarWidth(path string, width int) error {
 	if !validSidebarWidth(width) {
-		return errors.New("недопустимая ширина боковой панели")
+		return errors.New(i18n.Text("native_invalid_sidebar_width"))
 	}
 	return s.updateProjectSettings(path, func(preferences *settings.Project) {
 		preferences.SidebarWidth = width
@@ -254,7 +254,7 @@ func (s *ProjectService) Save(path, revision string, texts []project.Text, colle
 	defer s.archiveMu.Unlock()
 	updated, err := project.Save(path, revision, texts, collections, rootOrder)
 	if err != nil {
-		return "", fmt.Errorf("не удалось сохранить проект: %w", err)
+		return "", i18n.Errorf("native_project_save_failed", err)
 	}
 	return updated, nil
 }
@@ -265,16 +265,16 @@ func (s *ProjectService) Reveal(path string) error {
 	}
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return errors.New("файл проекта не найден")
+		return errors.New(i18n.Text("native_project_file_missing"))
 	}
 	if err != nil {
-		return fmt.Errorf("не удалось проверить файл проекта: %w", err)
+		return i18n.Errorf("native_project_stat_failed", err)
 	}
 	if !info.Mode().IsRegular() {
-		return errors.New("по этому пути нет файла проекта")
+		return errors.New(i18n.Text("native_not_a_project_file"))
 	}
 	if err := showFileInFileManager(path); err != nil {
-		return fmt.Errorf("не удалось открыть папку проекта: %w", err)
+		return i18n.Errorf("native_project_reveal_failed", err)
 	}
 	return nil
 }
@@ -285,18 +285,18 @@ func (s *ProjectService) Duplicate(path string) (string, error) {
 
 	copy, err := project.Duplicate(path)
 	if err != nil {
-		return "", fmt.Errorf("не удалось дублировать проект: %w", err)
+		return "", i18n.Errorf("native_project_copy_failed", err)
 	}
 	var warnings []string
 	if err := s.recent.Remember(copy); err != nil {
-		warnings = append(warnings, fmt.Sprintf("Копия сохранена в %q. Не удалось обновить список недавних проектов: %v", copy.Path, err))
+		warnings = append(warnings, i18n.Format("native_project_copy_recent_warning", copy.Path, err))
 	}
 	preferences, err := s.settings.ReadProject(path)
 	if err == nil {
 		err = s.settings.WriteProject(copy.Path, preferences)
 	}
 	if err != nil {
-		warnings = append(warnings, fmt.Sprintf("Не удалось скопировать настройки проекта: %v", err))
+		warnings = append(warnings, i18n.Format("native_project_copy_settings_warning", err))
 	}
 	return strings.Join(warnings, "\n"), nil
 }
@@ -306,7 +306,7 @@ func (s *ProjectService) RemoveFromRecent(path string) error {
 		return slices.DeleteFunc(projects, func(item project.Project) bool { return item.Path == path }), nil
 	})
 	if err != nil {
-		return fmt.Errorf("не удалось убрать проект из списка: %w", err)
+		return i18n.Errorf("native_recent_remove_failed", err)
 	}
 	return nil
 }
@@ -325,7 +325,7 @@ func (s *ProjectService) Delete(path string) (string, error) {
 			return nil, err
 		}
 		if err := project.Delete(path); err != nil {
-			return nil, fmt.Errorf("не удалось удалить файл проекта: %w", err)
+			return nil, i18n.Errorf("native_project_delete_failed", err)
 		}
 		removed = true
 		return slices.Delete(projects, index, index+1), nil
@@ -335,10 +335,10 @@ func (s *ProjectService) Delete(path string) (string, error) {
 	}
 	var warnings []string
 	if err != nil {
-		warnings = append(warnings, fmt.Sprintf("Файла больше нет на диске. Не удалось обновить список недавних проектов: %v", err))
+		warnings = append(warnings, i18n.Format("native_project_delete_recent_warning", err))
 	}
 	if err := s.settings.RemoveProject(path); err != nil {
-		warnings = append(warnings, fmt.Sprintf("Не удалось удалить настройки проекта: %v", err))
+		warnings = append(warnings, i18n.Format("native_project_delete_settings_warning", err))
 	}
 	return strings.Join(warnings, "\n"), nil
 }
@@ -355,7 +355,7 @@ func (s *ProjectService) Rename(path, title string) (RenamedProject, error) {
 		}
 		renamed, err := project.Rename(path, title)
 		if err != nil {
-			return nil, fmt.Errorf("не удалось переименовать проект: %w", err)
+			return nil, i18n.Errorf("native_project_rename_failed", err)
 		}
 		updated := make([]project.Project, 0, len(projects))
 		for i, item := range projects {
@@ -373,10 +373,10 @@ func (s *ProjectService) Rename(path, title string) (RenamedProject, error) {
 	}
 	var warnings []string
 	if err != nil {
-		warnings = append(warnings, fmt.Sprintf("Проект переименован. Не удалось обновить список недавних проектов: %v", err))
+		warnings = append(warnings, i18n.Format("native_project_rename_recent_warning", err))
 	}
 	if err := s.settings.RenameProject(path, result.Project.Path); err != nil {
-		warnings = append(warnings, fmt.Sprintf("Не удалось перенести настройки проекта: %v", err))
+		warnings = append(warnings, i18n.Format("native_project_rename_settings_warning", err))
 	}
 	result.Warning = strings.Join(warnings, "\n")
 	return result, nil
@@ -385,7 +385,7 @@ func (s *ProjectService) Rename(path, title string) (RenamedProject, error) {
 func recentProjectIndex(projects []project.Project, path string) (int, error) {
 	index := slices.IndexFunc(projects, func(item project.Project) bool { return item.Path == path })
 	if index < 0 {
-		return -1, errors.New("проекта уже нет в списке недавних")
+		return -1, errors.New(i18n.Text("native_project_no_longer_recent"))
 	}
 	return index, nil
 }
@@ -414,12 +414,12 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 	var warnings []string
 	if isNew {
 		if err := s.settings.RemoveProject(document.Project.Path); err != nil {
-			warnings = append(warnings, fmt.Sprintf("не удалось сбросить настройки проекта: %v", err))
+			warnings = append(warnings, i18n.Format("native_project_settings_reset_warning", err))
 		}
 	} else {
 		preferences, err := s.settings.ReadProject(document.Project.Path)
 		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("не удалось прочитать настройки проекта: %v", err))
+			warnings = append(warnings, i18n.Format("native_project_settings_read_warning", err))
 		} else {
 			if validEditorZoom(preferences.EditorZoom) {
 				opened.EditorZoom = preferences.EditorZoom
@@ -430,7 +430,7 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 		}
 	}
 	if err := s.recent.Remember(document.Project); err != nil {
-		warnings = append(warnings, fmt.Sprintf("не удалось сохранить список недавних проектов: %v", err))
+		warnings = append(warnings, i18n.Format("native_recent_save_warning", err))
 	}
 	opened.Warning = strings.Join(warnings, "\n")
 	return opened

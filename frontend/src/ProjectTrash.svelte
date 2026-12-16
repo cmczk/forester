@@ -10,7 +10,7 @@
     items: readonly { id: string; title: string; trashed?: boolean }[];
     icon: typeof FileText;
     menuLabel: string;
-    deleteNoun: string;
+    deleteTitle: (title: string) => string;
     deleteDescription: string;
     moveToTrash: (id: string) => void;
     restore: (id: string) => void;
@@ -19,6 +19,7 @@
 </script>
 
 <script lang="ts">
+  import { m } from './paraglide/messages.js';
   import { tick, type Snippet } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
@@ -37,12 +38,12 @@
     children: Snippet<[Snippet]>;
   } = $props();
 
-  const moveAction = { value: 'trash', label: 'Отправить в корзину', icon: Trash } as const;
-  const duplicateAction = { value: 'duplicate', label: 'Дублировать', icon: Copy } as const;
-  const exportAction = { value: 'export', label: 'Экспорт…', icon: Download, opensDialog: true } as const;
+  const moveAction = { value: 'trash', label: m.move_to_trash(), icon: Trash } as const;
+  const duplicateAction = { value: 'duplicate', label: m.duplicate(), icon: Copy } as const;
+  const exportAction = { value: 'export', label: m.export_menu(), icon: Download, opensDialog: true } as const;
   const trashActions = [
-    { value: 'restore', label: 'Восстановить', icon: RotateCcw },
-    { value: 'delete', label: 'Удалить', icon: Trash, destructive: true },
+    { value: 'restore', label: m.restore(), icon: RotateCcw },
+    { value: 'delete', label: m.delete(), icon: Trash, destructive: true },
   ] as const;
   let entries = $derived(sources.flatMap((source) => source.items.filter((item) => item.trashed).map((item) => ({ source, item }))));
   let expanded = $state(false);
@@ -176,14 +177,14 @@
       <button class="texts-toggle" id="trash-heading" type="button" data-ripple-parent aria-expanded={expanded} bind:this={heading}
         aria-controls="trash-list" onclick={() => { expanded = !expanded; }}>
         <Trash2 size={16} aria-hidden="true" />
-        <span>Корзина</span>
+        <span>{m.trash()}</span>
       </button>
       <div class="texts-actions">
-        <button class="icon-button" type="button" title="Восстановить всё" aria-label="Восстановить всё"
+        <button class="icon-button" type="button" title={m.restore_all()} aria-label={m.restore_all()}
           disabled={disabled || !entries.length} onclick={restoreAll}>
           <RotateCcw size={20} aria-hidden="true" />
         </button>
-        <button class="icon-button" type="button" title="Удалить всё" aria-label="Удалить всё"
+        <button class="icon-button" type="button" title={m.delete_all()} aria-label={m.delete_all()}
           disabled={disabled || !entries.length} onclick={() => confirmDeletion('all')}>
           <Trash size={20} aria-hidden="true" />
         </button>
@@ -201,11 +202,11 @@
                 <source.icon size={16} aria-hidden="true" />
                 <span class="item-name">{item.title}</span>
               </button>
-              <button type="button" class="icon-button" title="Восстановить" aria-label={`Восстановить «${item.title}»`} {disabled}
+              <button type="button" class="icon-button" title={m.restore()} aria-label={m.restore_item({ title: item.title })} {disabled}
                 onclick={() => restoreItem(target)}>
                 <RotateCcw size={16} aria-hidden="true" />
               </button>
-              <button type="button" class="icon-button delete-button" title="Удалить" aria-label={`Удалить «${item.title}»`} {disabled}
+              <button type="button" class="icon-button delete-button" title={m.delete()} aria-label={m.delete_item({ title: item.title })} {disabled}
                 onclick={() => confirmDeletion(target)}>
                 <Trash size={16} aria-hidden="true" />
               </button>
@@ -213,7 +214,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="empty-trash">Корзина пуста</p>
+        <p class="empty-trash">{m.trash_empty()}</p>
       {/if}
     </nav>
   </section>
@@ -232,14 +233,14 @@
 <dialog bind:this={deleteDialog} aria-labelledby="delete-item-title" aria-describedby="delete-item-description">
   <form onsubmit={deleteItems}>
     <h2 id="delete-item-title">
-      {#if deletingAll}Удалить всё из корзины?{:else}Удалить {deleteEntry?.source.deleteNoun} «{deleteEntry?.item.title}»?{/if}
+      {#if deletingAll}{m.delete_all_confirm()}{:else}{deleteEntry?.source.deleteTitle(deleteEntry.item.title)}{/if}
     </h2>
     <p id="delete-item-description">
-      {deletingAll ? 'Все элементы корзины будут удалены из проекта навсегда.' : deleteEntry?.source.deleteDescription}
+      {deletingAll ? m.delete_all_description() : deleteEntry?.source.deleteDescription}
     </p>
     <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => deleteDialog.close()}>Отмена</button>
-      <button class="danger" type="submit" disabled={disabled || !deletionEntries.length}>{deletingAll ? 'Удалить всё' : 'Удалить'}</button>
+      <button class="secondary" type="button" onclick={() => deleteDialog.close()}>{m.cancel()}</button>
+      <button class="danger" type="submit" disabled={disabled || !deletionEntries.length}>{deletingAll ? m.delete_all() : m.delete()}</button>
     </div>
   </form>
 </dialog>

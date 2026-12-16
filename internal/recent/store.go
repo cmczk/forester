@@ -3,12 +3,12 @@ package recent
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"sync"
 
+	"changeme/internal/i18n"
 	"changeme/internal/project"
 )
 
@@ -57,7 +57,7 @@ func (r *Store) Update(change func([]project.Project) ([]project.Project, error)
 
 	projects, err := r.List()
 	if err != nil {
-		return fmt.Errorf("не удалось прочитать список недавних проектов: %w", err)
+		return i18n.Errorf("native_recent_read_failed", err)
 	}
 	updated, err := change(projects)
 	if err != nil {

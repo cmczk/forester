@@ -144,7 +144,7 @@ func TestDuplicateProjectAddsRecentAndCopiesSettings(t *testing.T) {
 	if service.projectOpen.Load() {
 		t.Fatal("duplicating a project opened it")
 	}
-	duplicated := project.Project{Title: "Мир (копия)", Path: filepath.Join(directory, "Мир (копия).fst")}
+	duplicated := project.Project{Title: "Мир (copy)", Path: filepath.Join(directory, "Мир (copy).fst")}
 	want := []RecentProject{recentProjectFromDisk(t, duplicated), recentProjectFromDisk(t, original.Project)}
 	if recent, err := service.RecentProjects(); err != nil || !reflect.DeepEqual(recent, want) {
 		t.Fatalf("recent projects = %+v, %v, want %+v", recent, err, want)

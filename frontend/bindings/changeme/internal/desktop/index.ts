@@ -3,9 +3,11 @@
 
 import * as FontService from "./fontservice.js";
 import * as ProjectService from "./projectservice.js";
+import * as UserSettingsService from "./usersettingsservice.js";
 export {
     FontService,
-    ProjectService
+    ProjectService,
+    UserSettingsService
 };
 
 export type {

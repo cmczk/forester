@@ -43,14 +43,19 @@ func (s *Store) ReadProject(path string) (Project, error) {
 }
 
 func (s *Store) WriteProject(path string, settings Project) error {
-	data, err := json.Marshal(settings)
+	return writeJSON(s.projectFile(path), settings)
+}
+
+func writeJSON(path string, value any) error {
+	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(s.directory, 0700); err != nil {
+	directory := filepath.Dir(path)
+	if err := os.MkdirAll(directory, 0700); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(s.directory, ".project-*.json")
+	file, err := os.CreateTemp(directory, ".settings-*.json")
 	if err != nil {
 		return err
 	}
@@ -59,7 +64,7 @@ func (s *Store) WriteProject(path string, settings Project) error {
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), s.projectFile(path))
+	return os.Rename(file.Name(), path)
 }
 
 func (s *Store) RenameProject(oldPath, newPath string) error {

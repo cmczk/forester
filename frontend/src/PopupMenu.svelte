@@ -1,12 +1,13 @@
 <script lang="ts" generics="Value extends string | number">
+  import { m } from './paraglide/messages.js';
   import Check from '@lucide/svelte/icons/check';
   import { onMount, tick } from 'svelte';
 
-  let { id, label, items, origin, anchor, alignRight = false, width, selected, searchLabel, status, emptyLabel = 'Ничего не найдено',
+  let { id, label, items, origin, anchor, alignRight = false, width, selected, searchLabel, status, emptyLabel = m.no_results(),
     compact = false, onChoose, onDismiss }: {
     id: string;
     label: string;
-    items: readonly { value: Value; label: string; title?: string; destructive?: boolean; icon?: typeof Check;
+    items: readonly { value: Value; label: string; lang?: string; title?: string; destructive?: boolean; icon?: typeof Check;
       separatorBefore?: boolean; opensDialog?: boolean }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
@@ -118,7 +119,7 @@
         aria-haspopup={item.opensDialog ? 'dialog' : undefined} title={item.title} class:destructive={item.destructive}
         onclick={() => onChoose(item.value)}>
         {#if item.icon}<item.icon class="item-icon" size={16} aria-hidden="true" />{/if}
-        <span class="item-label">{item.label}</span>
+        <span class="item-label" lang={item.lang}>{item.label}</span>
         {#if selected === item.value}<Check size={14} aria-hidden="true" />{/if}
       </button>
     {/each}

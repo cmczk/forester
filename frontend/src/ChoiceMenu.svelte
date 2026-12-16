@@ -6,7 +6,7 @@
     id: string;
     label: string;
     placeholder: string;
-    items: readonly { value: Value; label: string }[];
+    items: readonly { value: Value; label: string; lang?: string }[];
     value?: Value;
     disabled?: boolean;
     fullWidth?: boolean;
@@ -18,7 +18,12 @@
   let trigger = $state<HTMLButtonElement>();
   let origin = $state<{ x: number; y: number; width: number }>();
   const menuID = $derived(`${id}-menu`);
-  const displayLabel = $derived(items.find((item) => item.value === value)?.label ?? placeholder);
+  const selectedItem = $derived(items.find((item) => item.value === value));
+  const displayLabel = $derived(selectedItem?.label ?? placeholder);
+
+  export function focus() {
+    trigger?.focus({ preventScroll: true });
+  }
 
   function openMenu() {
     if (!trigger) return;
@@ -28,7 +33,7 @@
 
   function dismiss(restoreFocus: boolean) {
     origin = undefined;
-    if (restoreFocus) trigger?.focus({ preventScroll: true });
+    if (restoreFocus) focus();
   }
 
   function choose(value: Value) {
@@ -48,7 +53,7 @@
   aria-haspopup={searchLabel ? 'dialog' : 'menu'} aria-expanded={!!origin && !disabled}
   aria-controls={origin && !disabled ? menuID : undefined}
   onclick={() => origin ? dismiss(true) : openMenu()} onkeydown={handleKey}>
-  <span>{displayLabel}</span>
+  <span lang={selectedItem?.lang}>{displayLabel}</span>
   <ChevronDown class="caret" size={14} aria-hidden="true" />
 </button>
 

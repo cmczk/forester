@@ -32,12 +32,16 @@ static char *fontFamily(FcFontSet *fonts, int index) {
 */
 import "C"
 
-import "errors"
+import (
+	"errors"
+
+	"changeme/internal/i18n"
+)
 
 func systemFontFamilies() ([]string, error) {
 	fonts := C.availableFonts()
 	if fonts == nil {
-		return nil, errors.New("Fontconfig не вернул список шрифтов")
+		return nil, errors.New(i18n.Text("native_fontconfig_no_fonts"))
 	}
 	defer C.FcFontSetDestroy(fonts)
 

@@ -3,13 +3,14 @@ package project
 import (
 	"archive/zip"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"changeme/internal/i18n"
 )
 
-var ErrChanged = errors.New("файл проекта изменился на диске. Откройте актуальную версию, чтобы продолжить работу с ней")
+const ErrChanged = i18n.Error("native_project_changed_on_disk")
 
 type editableProjectArchive struct {
 	path     string
@@ -76,7 +77,7 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 	}
 	for _, text := range metadata.Texts {
 		if source.entries[text.filename()] != nil {
-			return "", fmt.Errorf("путь %q уже занят в архиве", text.filename())
+			return "", i18n.Errorf("native_archive_path_in_use", text.filename())
 		}
 	}
 	var extra []*zip.File

@@ -6,6 +6,7 @@ import (
 	"html"
 	"log"
 
+	"changeme/internal/i18n"
 	"changeme/internal/project"
 
 	"github.com/benoitkugler/go-weasyprint"
@@ -63,7 +64,7 @@ func fetchPDFFont(url string) (utils.RemoteRessource, error) {
 	case "forester:go-bold-italic":
 		data = gobolditalic.TTF
 	default:
-		return utils.RemoteRessource{}, errors.New("ресурс недоступен для экспорта в PDF")
+		return utils.RemoteRessource{}, errors.New(i18n.Text("native_pdf_resource_unavailable"))
 	}
 	return utils.RemoteRessource{Content: bytes.NewReader(data), MimeType: "font/ttf"}, nil
 }

@@ -5,18 +5,19 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"changeme/internal/i18n"
 )
 
 func Rename(path, title string) (Project, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return Project{}, errors.New("введите название проекта")
+		return Project{}, errors.New(i18n.Text("native_project_title_required"))
 	}
 	source, err := openEditableProjectArchive(path)
 	if err != nil {
@@ -88,7 +89,7 @@ func (source *editableProjectArchive) renameTo(destination string, write func(io
 	}
 	published, err := publishProjectArchive(staged, destination)
 	if errors.Is(err, os.ErrExist) {
-		return fmt.Errorf("файл %q уже существует в этой папке", filepath.Base(destination))
+		return i18n.Errorf("native_filename_exists", filepath.Base(destination))
 	}
 	if err != nil {
 		return err
@@ -133,7 +134,7 @@ func (source *editableProjectArchive) caseOnlyDestination(destination string) (b
 			return true, nil
 		}
 	}
-	return false, fmt.Errorf("файл %q уже существует в этой папке", newName)
+	return false, i18n.Errorf("native_filename_exists", newName)
 }
 
 func publishProjectArchive(staged, destination string) (os.FileInfo, error) {

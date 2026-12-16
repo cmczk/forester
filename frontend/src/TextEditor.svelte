@@ -3,6 +3,8 @@
 </script>
 
 <script lang="ts">
+  import { m } from './paraglide/messages.js';
+  import { getLocale } from './paraglide/runtime.js';
   import { onMount, tick, untrack } from 'svelte';
   import Bold from '@lucide/svelte/icons/bold';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -45,8 +47,8 @@
   const modifier = /Mac|iP(hone|[oa]d)/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
   const headingLevels = [1, 2, 3] as const;
   const paragraphStyles = [
-    { value: 'paragraph' as const, label: 'Обычный текст', shortcut: 'Ctrl+0' },
-    ...headingLevels.map((value) => ({ value, label: `Заголовок ${value}`, shortcut: `Ctrl+${value}` })),
+    { value: 'paragraph' as const, label: m.normal_text(), shortcut: 'Ctrl+0' },
+    ...headingLevels.map((value) => ({ value, label: m.heading_level({ level: value }), shortcut: `Ctrl+${value}` })),
   ];
   const paragraphMenuItems = paragraphStyles.map(({ value, label, shortcut }) => {
     const text = `${label} (${shortcut})`;
@@ -60,17 +62,17 @@
   const fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 48, 72]
     .map((size) => ({ value: size, label: String(size) }));
   const spacingItems = [
-    { value: 1, label: 'Одинарный' },
-    { value: 1.15, label: '1,15' },
-    { value: 1.5, label: '1,5' },
-    { value: 2, label: 'Двойной' },
-    { value: 'default', label: 'По умолчанию', separatorBefore: true },
-    { value: 'custom', label: 'Настроить интервалы…', separatorBefore: true, opensDialog: true },
+    { value: 1, label: m.single_spacing() },
+    { value: 1.15, label: formatDecimal(1.15) },
+    { value: 1.5, label: formatDecimal(1.5) },
+    { value: 2, label: m.double_spacing() },
+    { value: 'default', label: m.default_value(), separatorBefore: true },
+    { value: 'custom', label: m.custom_spacing_menu(), separatorBefore: true, opensDialog: true },
   ] as const;
   const spacingFields = [
-    { attribute: 'lineHeight', label: 'Межстрочный интервал', min: 0.1, max: 10 },
-    { attribute: 'marginTop', label: 'Перед абзацем, пт', min: 0, max: 500 },
-    { attribute: 'marginBottom', label: 'После абзаца, пт', min: 0, max: 500 },
+    { attribute: 'lineHeight', label: m.line_spacing(), min: 0.1, max: 10 },
+    { attribute: 'marginTop', label: m.spacing_before(), min: 0, max: 500 },
+    { attribute: 'marginBottom', label: m.spacing_after(), min: 0, max: 500 },
   ] as const;
   const zoomLevels = [50, 75, 90, 100, 125, 150, 200];
   const zoomItems = zoomLevels.map((value) => ({ value, label: `${value}%` }));
@@ -98,20 +100,20 @@
   let fontItems = $derived([defaultFont, ...(fonts ?? [])]);
   let familyName = $derived(fontFamily && unquoteFontFamily(fontFamily));
   let selectedFont = $derived(fontItems.find(({ value, label }) => value === fontFamily || (value && label.toLowerCase() === familyName?.toLowerCase())));
-  let fontLabel = $derived(selectedFont?.label ?? familyName ?? 'Разные шрифты');
+  let fontLabel = $derived(selectedFont?.label ?? familyName ?? m.mixed_fonts());
   let canUndo = $state(false);
   let canRedo = $state(false);
   let activeFormats = $state<string[]>([]);
 
   const textFormats = [
-    { type: 'bold', label: 'Полужирный', icon: Bold, shortcut: 'B', apply: (editor: Editor) => editor.chain().focus().toggleBold().run() },
-    { type: 'strike', label: 'Зачёркивание', icon: Strikethrough, shortcut: 'Shift+S', apply: (editor: Editor) => editor.chain().focus().toggleStrike().run() },
-    { type: 'underline', label: 'Подчёркивание', icon: Underline, shortcut: 'U', apply: (editor: Editor) => editor.chain().focus().toggleUnderline().run() },
-    { type: 'italic', label: 'Курсив', icon: Italic, shortcut: 'I', apply: (editor: Editor) => editor.chain().focus().toggleItalic().run() },
+    { type: 'bold', label: m.bold(), icon: Bold, shortcut: 'B', apply: (editor: Editor) => editor.chain().focus().toggleBold().run() },
+    { type: 'strike', label: m.strikethrough(), icon: Strikethrough, shortcut: 'Shift+S', apply: (editor: Editor) => editor.chain().focus().toggleStrike().run() },
+    { type: 'underline', label: m.underline(), icon: Underline, shortcut: 'U', apply: (editor: Editor) => editor.chain().focus().toggleUnderline().run() },
+    { type: 'italic', label: m.italic(), icon: Italic, shortcut: 'I', apply: (editor: Editor) => editor.chain().focus().toggleItalic().run() },
   ];
   const listFormats = [
-    { type: 'bulletList', label: 'Маркированный список', icon: List, shortcut: 'Shift+8', apply: (editor: Editor) => editor.chain().focus().toggleBulletList().run() },
-    { type: 'orderedList', label: 'Нумерованный список', icon: ListOrdered, shortcut: 'Shift+7', apply: (editor: Editor) => editor.chain().focus().toggleOrderedList().run() },
+    { type: 'bulletList', label: m.bullet_list(), icon: List, shortcut: 'Shift+8', apply: (editor: Editor) => editor.chain().focus().toggleBulletList().run() },
+    { type: 'orderedList', label: m.numbered_list(), icon: ListOrdered, shortcut: 'Shift+7', apply: (editor: Editor) => editor.chain().focus().toggleOrderedList().run() },
   ];
   const formats = [...textFormats, ...listFormats];
 
@@ -240,7 +242,7 @@
       content: html,
       editorProps: {
         attributes: { class: 'writing-typography', role: 'textbox', 'aria-multiline': 'true',
-          'aria-label': 'Текст произведения', spellcheck: 'true' },
+          'aria-label': m.editor_content(), spellcheck: 'true' },
         handleKeyDown: (view, event) => handleUnicodeKey(view, event) || moveAcrossPageBreak(view, event),
         handleDOMEvents: {
           keyup: handleUnicodeKeyUp,
@@ -600,16 +602,16 @@
 
   async function loadFonts() {
     loadingFonts = true;
-    fontStatus = 'Загрузка шрифтов…';
+    fontStatus = m.fonts_loading();
     try {
       const families = await FontService.SystemFonts();
       fonts = (families ?? [])
         .filter((label) => label.toLowerCase() !== defaultFont.label.toLowerCase())
-        .sort((a, b) => a.localeCompare(b))
+        .sort((a, b) => a.localeCompare(b, getLocale()))
         .map((label) => ({ value: cssFontFamily(label), label }));
       fontStatus = '';
     } catch {
-      fontStatus = 'Не удалось загрузить системные шрифты';
+      fontStatus = m.fonts_load_failed();
     } finally {
       loadingFonts = false;
     }
@@ -683,7 +685,8 @@
   }
 
   function formatDecimal(value: number | null | undefined) {
-    return value == null ? '' : String(value).replace('.', ',');
+    if (value == null) return '';
+    return getLocale() === 'ru' ? String(value).replace('.', ',') : String(value);
   }
 
   function parseDecimal(value: string) {
@@ -700,7 +703,7 @@
     const size = parseDecimal(sizeDraft);
     if (!Number.isFinite(size) || size <= 0) {
       if (refocus) {
-        input.setCustomValidity('Введите положительный размер шрифта в пунктах');
+        input.setCustomValidity(m.font_size_invalid());
         input.reportValidity();
       } else {
         sizeDraft = undefined;
@@ -752,7 +755,7 @@
       const amount = value ? parseDecimal(value) : null;
       if (amount !== null && !(amount >= min && amount <= max)) {
         const input = event.currentTarget.elements.namedItem(attribute) as HTMLInputElement;
-        input.setCustomValidity(`Введите число от ${formatDecimal(min)} до ${max}`);
+        input.setCustomValidity(m.number_range({ min: formatDecimal(min), max: formatDecimal(max) }));
         input.reportValidity();
         return;
       }
@@ -774,12 +777,12 @@
 {/snippet}
 
 <div class="editor-tools" bind:this={toolbar} hidden={focusMode}>
-  <div class="tool-group" role="group" aria-label="История правок">
-    <button class="icon-button" type="button" title={`Отменить (${modifier}+Z)`} aria-label="Отменить" disabled={disabled || !canUndo}
+  <div class="tool-group" role="group" aria-label={m.edit_history()}>
+    <button class="icon-button" type="button" title={m.undo_shortcut({ modifier })} aria-label={m.undo()} disabled={disabled || !canUndo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().undo().run()}>
       <Undo2 size={16} aria-hidden="true" />
     </button>
-    <button class="icon-button" type="button" title={`Повторить отмененное действие (${modifier}+Shift+Z / ${modifier}+Y)`} aria-label="Повторить" disabled={disabled || !canRedo}
+    <button class="icon-button" type="button" title={m.redo_shortcut({ modifier })} aria-label={m.redo()} disabled={disabled || !canRedo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().redo().run()}>
       <Redo2 size={16} aria-hidden="true" />
     </button>
@@ -787,7 +790,7 @@
   <div class="tool-group">
     <button type="button" class="style-trigger zoom-trigger" bind:this={zoomTrigger} aria-haspopup="menu"
       aria-expanded={openMenu?.type === 'zoom'} aria-controls={openMenu?.type === 'zoom' ? 'zoom-menu' : undefined}
-      aria-label={`Масштаб страниц — ${zoom}%`} title="Масштаб страниц (Ctrl + плюс / Ctrl + минус)" disabled={disabled || !editor}
+      aria-label={m.page_zoom_value({ zoom })} title={m.page_zoom_shortcuts()} disabled={disabled || !editor}
       onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('zoom', event.currentTarget)}
       onkeydown={(event) => openWithArrow(event, 'zoom', event.currentTarget)}>
       {zoom}%<ChevronDown class="style-caret" size={14} aria-hidden="true" />
@@ -796,22 +799,22 @@
   <div class="tool-group">
     <button type="button" class="style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
       aria-expanded={openMenu?.type === 'paragraph'} aria-controls={openMenu?.type === 'paragraph' ? 'paragraph-style-menu' : undefined}
-      aria-label={`Стиль абзаца — ${styleLabel}`} disabled={disabled || !editor}
+      aria-label={m.paragraph_style_value({ style: styleLabel })} disabled={disabled || !editor}
       onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('paragraph', event.currentTarget)}
       onkeydown={(event) => openWithArrow(event, 'paragraph', event.currentTarget)}>
       {styleLabel}<ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
   </div>
-  <div class="tool-group select-tools" role="group" aria-label="Шрифт и размер">
+  <div class="tool-group select-tools" role="group" aria-label={m.font_and_size()}>
     <button type="button" class="style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
       aria-expanded={openMenu?.type === 'font'} aria-controls={openMenu?.type === 'font' ? 'font-menu' : undefined}
-      aria-label={`Шрифт — ${fontLabel}`} title={fontLabel} disabled={disabled || !editor}
+      aria-label={m.font_value({ font: fontLabel })} title={fontLabel} disabled={disabled || !editor}
       onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('font', event.currentTarget)}
       onkeydown={(event) => openWithArrow(event, 'font', event.currentTarget)}>
       <span class="font-label">{fontLabel}</span><ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
     <div class="numeric-control" bind:this={sizeControl}>
-      <input type="text" aria-label="Размер шрифта, пт" title="Размер шрифта, пт"
+      <input type="text" aria-label={m.font_size()} title={m.font_size()}
         inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="—" bind:this={sizeInput}
         value={sizeDraft ?? sizeLabel} disabled={disabled || !editor}
         onfocus={(event) => {
@@ -828,7 +831,7 @@
           else commitSize(event.currentTarget, false);
         }}
         onkeydown={(event) => handleSizeKey(event, event.currentTarget)} />
-      <button type="button" class="numeric-toggle icon-button" aria-label="Предложенные размеры шрифта" title="Предложенные размеры шрифта"
+      <button type="button" class="numeric-toggle icon-button" aria-label={m.font_size_suggestions()} title={m.font_size_suggestions()}
         aria-haspopup="menu" aria-expanded={openMenu?.type === 'size'} aria-controls={openMenu?.type === 'size' ? 'font-size-menu' : undefined}
         disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()}
         onclick={() => sizeControl && toggleMenu('size', sizeControl)}
@@ -837,12 +840,12 @@
       </button>
     </div>
   </div>
-  <div class="tool-group" role="group" aria-label="Начертание текста">
+  <div class="tool-group" role="group" aria-label={m.text_formatting()}>
     {@render formatButtons(textFormats)}
   </div>
-  <div class="tool-group" role="group" aria-label="Интервалы и списки">
-    <button type="button" class="spacing-trigger icon-button" bind:this={spacingTrigger} aria-label="Интервалы строк и абзацев"
-      title="Интервалы строк и абзацев" aria-haspopup="menu" aria-expanded={openMenu?.type === 'spacing'}
+  <div class="tool-group" role="group" aria-label={m.spacing_and_lists()}>
+    <button type="button" class="spacing-trigger icon-button" bind:this={spacingTrigger} aria-label={m.paragraph_spacing()}
+      title={m.paragraph_spacing()} aria-haspopup="menu" aria-expanded={openMenu?.type === 'spacing'}
       aria-controls={openMenu?.type === 'spacing' ? 'spacing-menu' : undefined}
       disabled={disabled || !spacing} onmousedown={(event) => event.preventDefault()}
       onclick={(event) => toggleMenu('spacing', event.currentTarget)}
@@ -851,49 +854,49 @@
     </button>
     {@render formatButtons(listFormats)}
   </div>
-  <button type="button" class="icon-button focus-trigger" aria-label="Режим фокуса" aria-keyshortcuts="F12" title="Режим фокуса (F12)"
+  <button type="button" class="icon-button focus-trigger" aria-label={m.focus_mode()} aria-keyshortcuts="F12" title={m.focus_mode_shortcut()}
     disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()} onclick={onFocusMode}>
     <Focus size={16} aria-hidden="true" />
   </button>
   {#if unicodeEntry}
     <div class="unicode-entry" role="status">
-      Ввод Unicode <code>U+{unicodeEntry.hex || '…'}</code>
-      {#if unicodeEntry.invalid}<span>Недопустимый код</span>{/if}
+      {m.unicode_entry()} <code>U+{unicodeEntry.hex || '…'}</code>
+      {#if unicodeEntry.invalid}<span>{m.invalid_unicode()}</span>{/if}
     </div>
   {/if}
 </div>
 
 {#if openMenu?.type === 'zoom' && !disabled}
-  <PopupMenu id="zoom-menu" label="Масштаб страниц" items={zoomItems} origin={openMenu.origin}
+  <PopupMenu id="zoom-menu" label={m.page_zoom()} items={zoomItems} origin={openMenu.origin}
     anchor={zoomTrigger} selected={zoom} compact onChoose={chooseZoom} onDismiss={dismissMenu} />
 {:else if openMenu?.type === 'paragraph' && !disabled}
-  <PopupMenu id="paragraph-style-menu" label="Стиль абзаца" items={paragraphMenuItems} origin={openMenu.origin}
+  <PopupMenu id="paragraph-style-menu" label={m.paragraph_style()} items={paragraphMenuItems} origin={openMenu.origin}
     anchor={styleTrigger} selected={style} onChoose={changeStyle} onDismiss={dismissMenu} />
 {:else if openMenu?.type === 'font' && !disabled}
-  <PopupMenu id="font-menu" label="Шрифт" items={fontItems} origin={openMenu.origin}
-    anchor={fontTrigger} selected={selectedFont?.value} searchLabel="Поиск шрифта" status={fontStatus} emptyLabel="Шрифты не найдены"
+  <PopupMenu id="font-menu" label={m.font()} items={fontItems} origin={openMenu.origin}
+    anchor={fontTrigger} selected={selectedFont?.value} searchLabel={m.search_fonts()} status={fontStatus} emptyLabel={m.no_fonts()}
     onChoose={changeFont} onDismiss={dismissMenu} />
 {:else if openMenu?.type === 'size' && !disabled}
-  <PopupMenu id="font-size-menu" label="Размер шрифта, пт" items={fontSizes} origin={openMenu.origin}
+  <PopupMenu id="font-size-menu" label={m.font_size()} items={fontSizes} origin={openMenu.origin}
     anchor={sizeControl} selected={fontSize} compact onChoose={chooseSize} onDismiss={dismissMenu} />
 {:else if openMenu?.type === 'spacing' && !disabled}
-  <PopupMenu id="spacing-menu" label="Интервалы строк и абзацев" items={spacingItems} origin={openMenu.origin}
+  <PopupMenu id="spacing-menu" label={m.paragraph_spacing()} items={spacingItems} origin={openMenu.origin}
     anchor={spacingTrigger} selected={selectedSpacing} onChoose={chooseSpacing} onDismiss={dismissMenu} />
 {/if}
 
 <dialog class="spacing-dialog" bind:this={spacingDialog} aria-labelledby="spacing-title"
   onclose={() => { if (!disabled) focusText(); }}>
   <form onsubmit={saveSpacing}>
-    <h2 id="spacing-title">Настройка интервалов</h2>
+    <h2 id="spacing-title">{m.custom_spacing()}</h2>
     {#each spacingFields as { attribute, label } (attribute)}
       <label for={`spacing-${attribute}`}>{label}</label>
       <input id={`spacing-${attribute}`} name={attribute} type="text" inputmode="decimal" autocomplete="off"
-        placeholder={spacing?.[attribute] === undefined ? 'Разные значения' : 'По умолчанию'}
+        placeholder={spacing?.[attribute] === undefined ? m.mixed_values() : m.default_value()}
         bind:value={spacingDraft[attribute]} oninput={(event) => event.currentTarget.setCustomValidity('')} />
     {/each}
     <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => spacingDialog.close()}>Отмена</button>
-      <button class="primary" type="submit">Применить</button>
+      <button class="secondary" type="button" onclick={() => spacingDialog.close()}>{m.cancel()}</button>
+      <button class="primary" type="submit">{m.apply()}</button>
     </div>
   </form>
 </dialog>
@@ -901,6 +904,7 @@
 <div class="pages-area" style:--page-scale={zoom / 100} style:--page-count={pageCount}>
   <div class="page-stack" bind:this={pageStack}>
     <div class="writing-pages"
+      style:--editor-placeholder={JSON.stringify(m.editor_placeholder())}
       style:--paragraph-line-height={paragraphLineHeight} style:--heading-line-height={headingLineHeight}>
       <div class="page-flow" aria-hidden="true" bind:this={pageFlow}>
         {#each Array(pageCount) as _}
@@ -1135,7 +1139,7 @@
   .writing-pages :global(.tiptap > :last-child) { margin-bottom: 0; }
   .writing-pages :global(.tiptap > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)) { position: relative; }
   .writing-pages :global(.tiptap > p:only-child:has(> br.ProseMirror-trailingBreak:only-child))::before {
-    content: 'Начните писать…';
+    content: var(--editor-placeholder);
     position: absolute;
     inset: 0 auto auto 0;
     color: var(--muted);

@@ -2,13 +2,13 @@ package desktop
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
 
+	"changeme/internal/i18n"
 	"changeme/internal/project"
 )
 
@@ -50,20 +50,20 @@ func (s *ProjectService) TextExportOptions(path, title string) (TextExportOption
 	}
 	return TextExportOptions{
 		Directory: existingDirectory(filepath.Dir(path)),
-		Filename:  project.Filename(title, "", "Произведение"),
+		Filename:  project.Filename(title, "", i18n.Text("native_untitled_work_filename")),
 		Formats:   formats,
 	}, nil
 }
 
 func (s *ProjectService) SelectExportDirectory(directory string) (string, error) {
-	return s.selectDirectory(strings.TrimSpace(directory), "Выберите папку для экспорта")
+	return s.selectDirectory(strings.TrimSpace(directory), i18n.Text("native_choose_export_folder"))
 }
 
 // ExportText returns an empty result without an error if the destination needs overwrite confirmation.
 func (s *ProjectService) ExportText(text project.Text, formatID, directory, filename string, overwrite, reveal bool) (TextExportResult, error) {
 	index := slices.IndexFunc(textExportFormats, func(format textExportFormat) bool { return format.ID == formatID })
 	if index < 0 {
-		return TextExportResult{}, errors.New("неизвестный формат экспорта")
+		return TextExportResult{}, errors.New(i18n.Text("native_unknown_export_format"))
 	}
 	format := textExportFormats[index]
 	directory, err := expandHomeDirectory(strings.TrimSpace(directory))
@@ -71,12 +71,12 @@ func (s *ProjectService) ExportText(text project.Text, formatID, directory, file
 		return TextExportResult{}, err
 	}
 	if !filepath.IsAbs(directory) {
-		return TextExportResult{}, errors.New("укажите абсолютный путь к папке экспорта")
+		return TextExportResult{}, errors.New(i18n.Text("native_absolute_export_directory_required"))
 	}
 	filename = strings.TrimSpace(filename)
 	if filename == "." || !filepath.IsLocal(filename) || strings.ContainsAny(filename, `<>:"/\|?*`) ||
 		strings.ContainsFunc(filename, unicode.IsControl) {
-		return TextExportResult{}, errors.New("укажите допустимое имя файла")
+		return TextExportResult{}, errors.New(i18n.Text("native_valid_export_filename_required"))
 	}
 	if !strings.HasSuffix(strings.ToLower(filename), format.Extension) {
 		filename += format.Extension
@@ -85,16 +85,16 @@ func (s *ProjectService) ExportText(text project.Text, formatID, directory, file
 	info, err := os.Lstat(path)
 	switch {
 	case err == nil && !info.Mode().IsRegular():
-		return TextExportResult{}, fmt.Errorf("по пути %q уже существует другой объект", path)
+		return TextExportResult{}, i18n.Errorf("native_export_path_in_use", path)
 	case err == nil && !overwrite:
 		return TextExportResult{}, nil
 	case err != nil && !errors.Is(err, os.ErrNotExist):
-		return TextExportResult{}, fmt.Errorf("не удалось проверить файл экспорта: %w", err)
+		return TextExportResult{}, i18n.Errorf("native_export_stat_failed", err)
 	}
 
 	data, err := format.encode(text)
 	if err != nil {
-		return TextExportResult{}, fmt.Errorf("не удалось подготовить файл экспорта: %w", err)
+		return TextExportResult{}, i18n.Errorf("native_export_prepare_failed", err)
 	}
 	if info != nil {
 		err = replaceExport(path, data, info.Mode().Perm())
@@ -105,12 +105,12 @@ func (s *ProjectService) ExportText(text project.Text, formatID, directory, file
 		}
 	}
 	if err != nil {
-		return TextExportResult{}, fmt.Errorf("не удалось сохранить файл экспорта: %w", err)
+		return TextExportResult{}, i18n.Errorf("native_export_save_failed", err)
 	}
 	result := TextExportResult{Written: true}
 	if reveal {
 		if err := showFileInFileManager(path); err != nil {
-			result.Warning = fmt.Sprintf("Файл «%s» сохранён. Не удалось показать его в папке: %v", filename, err)
+			result.Warning = i18n.Format("native_export_reveal_warning", filename, err)
 		}
 	}
 	return result, nil

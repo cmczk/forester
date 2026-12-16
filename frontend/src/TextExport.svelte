@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from './paraglide/messages.js';
   import { tick } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
@@ -116,25 +117,25 @@
 <dialog bind:this={dialog} aria-labelledby="export-dialog-title" aria-describedby="export-text-title"
   oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <form onsubmit={(event) => { event.preventDefault(); void exportText(); }}>
-    <h2 id="export-dialog-title">Экспорт произведения</h2>
+    <h2 id="export-dialog-title">{m.export_work()}</h2>
     <p id="export-text-title">{text?.title}</p>
     {#if warning}
       <p class="error" role="alert">{warning}</p>
       <div class="dialog-actions">
-        <button class="primary" type="button" bind:this={warningClose} onclick={close}>Закрыть</button>
+        <button class="primary" type="button" bind:this={warningClose} onclick={close}>{m.close()}</button>
       </div>
     {:else}
-      <label for="export-format">Формат файла</label>
-      <ChoiceMenu id="export-format" label="Формат файла" placeholder="Выберите формат" items={formatItems}
+      <label for="export-format">{m.export_format()}</label>
+      <ChoiceMenu id="export-format" label={m.export_format()} placeholder={m.choose_export_format()} items={formatItems}
         value={formatID} disabled={busy || !formats.length} fullWidth onChoose={(id) => { formatID = id; resetFeedback(); }} />
-      <label for="export-directory">Папка сохранения</label>
+      <label for="export-directory">{m.export_directory()}</label>
       <div class="directory-field">
         <input id="export-directory" type="text" bind:value={directory} oninput={resetFeedback} disabled={busy} autocomplete="off" required />
-        <button class="secondary icon-button" type="button" aria-label="Выбрать папку" title="Выбрать папку" disabled={busy} onclick={chooseDirectory}>
+        <button class="secondary icon-button" type="button" aria-label={m.choose_folder()} title={m.choose_folder()} disabled={busy} onclick={chooseDirectory}>
           <FolderOpen size={18} aria-hidden="true" />
         </button>
       </div>
-      <label for="export-filename">Имя файла</label>
+      <label for="export-filename">{m.export_filename()}</label>
       <input id="export-filename" type="text" bind:this={filenameInput} bind:value={filename} oninput={resetFeedback}
         disabled={busy} autocomplete="off" required />
       <label class="reveal-option" class:busy>
@@ -142,16 +143,16 @@
         <span class="reveal-mark" aria-hidden="true">
           <Check size={18} strokeWidth={2.5} />
         </span>
-        Показать в папке после экспорта
+        {m.reveal_after_export()}
       </label>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
-      {#if overwriteRequired}<p class="error" role="alert">Файл «{outputName}» уже существует. Заменить его?</p>{/if}
+      {#if overwriteRequired}<p class="error" role="alert">{m.overwrite_export_confirm({ filename: outputName })}</p>{/if}
       <div class="dialog-actions">
-        <button class="secondary" type="button" disabled={busy} onclick={close}>Отмена</button>
+        <button class="secondary" type="button" disabled={busy} onclick={close}>{m.cancel()}</button>
         {#if overwriteRequired}
-          <button class="danger" type="button" disabled={!canExport} onclick={() => exportText(true)}>Заменить файл</button>
+          <button class="danger" type="button" disabled={!canExport} onclick={() => exportText(true)}>{m.replace_file()}</button>
         {:else}
-          <button class="primary" type="submit" disabled={!canExport}>Экспортировать</button>
+          <button class="primary" type="submit" disabled={!canExport}>{m.export()}</button>
         {/if}
       </div>
     {/if}

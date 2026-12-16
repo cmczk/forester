@@ -2,10 +2,11 @@ package project
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"changeme/internal/i18n"
 )
 
 func Duplicate(path string) (Project, error) {
@@ -18,9 +19,9 @@ func Duplicate(path string) (Project, error) {
 	directory := filepath.Dir(path)
 	var copy Project
 	for number := 1; ; number++ {
-		title := source.manifest.Title + " (копия)"
+		title := i18n.Format("native_project_copy_title", source.manifest.Title)
 		if number > 1 {
-			title = fmt.Sprintf("%s (копия %d)", source.manifest.Title, number)
+			title = i18n.Format("native_project_copy_title_numbered", source.manifest.Title, number)
 		}
 		destination := filepath.Join(directory, projectFilename(title))
 		if _, err := os.Lstat(destination); err == nil {

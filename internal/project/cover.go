@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"image"
+
+	"changeme/internal/i18n"
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
@@ -38,7 +40,7 @@ func CoverOriginal(path string) (string, error) {
 		return "", err
 	}
 	if original == nil {
-		return "", errors.New("в проекте отсутствует оригинал обложки")
+		return "", errors.New(i18n.Text("native_cover_original_missing"))
 	}
 	_, format, err := coverImageConfig(original)
 	if err != nil {
@@ -115,10 +117,10 @@ func readCoverImage(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("выберите файл изображения")
+		return nil, errors.New(i18n.Text("native_image_file_required"))
 	}
 	if info.Size() > maxCoverSize {
-		return nil, errors.New("размер файла обложки превышает 20 МБ")
+		return nil, errors.New(i18n.Text("native_cover_file_too_large"))
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -131,7 +133,7 @@ func readCoverImage(path string) ([]byte, error) {
 		return nil, err
 	}
 	if len(data) > maxCoverSize {
-		return nil, errors.New("размер файла обложки превышает 20 МБ")
+		return nil, errors.New(i18n.Text("native_cover_file_too_large"))
 	}
 	return data, nil
 }
@@ -139,10 +141,10 @@ func readCoverImage(path string) ([]byte, error) {
 func coverImageConfig(data []byte) (image.Config, string, error) {
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return config, "", errors.New("выберите изображение в формате JPEG, PNG, GIF или WebP")
+		return config, "", errors.New(i18n.Text("native_cover_format_invalid"))
 	}
 	if config.Width <= 0 || config.Height <= 0 || config.Width > maxCoverPixels/config.Height {
-		return config, "", errors.New("размер изображения превышает 32 мегапикселя")
+		return config, "", errors.New(i18n.Text("native_cover_resolution_too_high"))
 	}
 	return config, format, nil
 }
@@ -154,7 +156,7 @@ func makeCoverPreview(data []byte) ([]byte, error) {
 	}
 	original, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, errors.New("не удалось прочитать изображение. Возможно, файл повреждён")
+		return nil, errors.New(i18n.Text("native_image_read_failed"))
 	}
 
 	scale := min(1, 224/float64(config.Width), 336/float64(config.Height))

@@ -38,7 +38,7 @@ func TestDuplicatePreservesArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conflict := filepath.Join(directory, "Мир (копия).fst")
+	conflict := filepath.Join(directory, "Мир (copy).fst")
 	if err := os.WriteFile(conflict, []byte("existing"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestDuplicatePreservesArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := Project{Title: "Мир (копия 2)", Path: filepath.Join(directory, "Мир (копия 2).fst")}
+	expected := Project{Title: "Мир (copy 2)", Path: filepath.Join(directory, "Мир (copy 2).fst")}
 	if duplicated != expected {
 		t.Fatalf("duplicate = %+v, want %+v", duplicated, expected)
 	}

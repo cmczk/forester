@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"changeme/internal/i18n"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -18,15 +20,18 @@ func Run(assets fs.FS) error {
 	if err != nil {
 		return err
 	}
-	projects := newProjectService(filepath.Join(home, "Documents", "Forester"), filepath.Join(config, "Forester", "recent.json"))
+	configDirectory := filepath.Join(config, "Forester")
+	userSettings := newUserSettingsService(filepath.Join(configDirectory, "settings.json"))
+	projects := newProjectService(filepath.Join(home, "Documents", "Forester"), filepath.Join(configDirectory, "recent.json"))
 
 	app := application.New(application.Options{
 		Name:        "Forester",
-		Description: "Приложение для создателей миров",
+		Description: i18n.Text("native_app_description"),
 		ShouldQuit:  projects.canQuit,
 		Services: []application.Service{
 			application.NewService(projects),
 			application.NewService(&FontService{}),
+			application.NewService(userSettings),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

@@ -15,12 +15,14 @@ import "C"
 import (
 	"errors"
 	"unsafe"
+
+	"changeme/internal/i18n"
 )
 
 func systemFontFamilies() ([]string, error) {
 	names := C.CTFontManagerCopyAvailableFontFamilyNames()
 	if names == 0 {
-		return nil, errors.New("Core Text не вернул список шрифтов")
+		return nil, errors.New(i18n.Text("native_core_text_no_fonts"))
 	}
 	defer C.CFRelease(C.CFTypeRef(names))
 

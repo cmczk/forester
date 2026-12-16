@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from './paraglide/messages.js';
   import type { Snippet } from 'svelte';
   import { ProjectService } from '../bindings/changeme/internal/desktop';
 
@@ -21,7 +22,7 @@
     }).catch((error) => {
       if (active) {
         preview = '';
-        console.warn('Не удалось загрузить обложку проекта', error);
+        console.warn(m.cover_load_failed(), error);
       }
     });
     return () => { active = false; };
@@ -31,7 +32,7 @@
 <div class="project-cover">
   {#if preview && preview !== failedPreview}
     <button class="project-cover-open" type="button" {disabled} onclick={onOpen} aria-haspopup="dialog"
-      aria-label={`Показать обложку проекта «${title}»`} title="Показать обложку">
+      aria-label={m.show_cover_for({ title })} title={m.show_cover()}>
       <img src={preview} alt="" draggable="false" onerror={() => { failedPreview = preview ?? ''; }} />
     </button>
   {:else if preview === ''}

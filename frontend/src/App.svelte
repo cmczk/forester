@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from './paraglide/messages.js';
   import { onMount, tick } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
@@ -8,31 +9,34 @@
   import ListMinus from '@lucide/svelte/icons/list-minus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import Settings from '@lucide/svelte/icons/settings';
   import Trash from '@lucide/svelte/icons/trash';
   import X from '@lucide/svelte/icons/x';
   import { Window } from '@wailsio/runtime';
-  import { ProjectService, type OpenedProject, type RecentProject } from '../bindings/changeme/internal/desktop';
+  import { ProjectService, UserSettingsService, type OpenedProject, type RecentProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
   import PopupMenu from './PopupMenu.svelte';
   import ProjectCover from './ProjectCover.svelte';
   import ProjectWorkspace from './ProjectWorkspace.svelte';
-
-  const removeFromRecentAction = { value: 'remove-from-recent', label: 'Убрать из списка', icon: ListMinus } as const;
+  import UserSettings from './UserSettings.svelte';
+  import { applyLanguage } from './locale.svelte';
+  import { getLocale } from './paraglide/runtime.js';
 
   function projectActions({ missing, coverPreview }: ProjectCard) {
+    const removeFromRecentAction = { value: 'remove-from-recent', label: m.remove_from_recent(), icon: ListMinus } as const;
     if (missing) return [removeFromRecentAction] as const;
     return [
-      { value: 'open', label: 'Открыть проект', icon: FileInput },
-      { value: 'reveal', label: 'Показать в папке', icon: FolderOpen },
-      { value: 'rename', label: 'Переименовать проект…', icon: Pencil },
+      { value: 'open', label: m.open_project(), icon: FileInput },
+      { value: 'reveal', label: m.show_in_folder(), icon: FolderOpen },
+      { value: 'rename', label: m.rename_project_menu(), icon: Pencil },
       ...(coverPreview === undefined ? [] : [{
         value: 'change-cover',
-        label: coverPreview ? 'Заменить обложку…' : 'Добавить обложку…',
+        label: coverPreview ? m.change_cover_menu() : m.add_cover_menu(),
         icon: ImageUp,
       }] as const),
-      { value: 'duplicate', label: 'Дублировать', icon: Copy },
+      { value: 'duplicate', label: m.duplicate(), icon: Copy },
       { ...removeFromRecentAction, separatorBefore: true },
-      { value: 'delete', label: 'Удалить проект…', icon: Trash, destructive: true },
+      { value: 'delete', label: m.delete_project_menu(), icon: Trash, destructive: true },
     ] as const;
   }
   type ProjectAction = ReturnType<typeof projectActions>[number]['value'];
@@ -40,10 +44,12 @@
 
   const appTitle = 'Forester';
   const appVersion = '0.1.0 Dev';
-  const modificationDateFormat = new Intl.DateTimeFormat('ru-RU', {
+  let modificationDateFormat = $derived(new Intl.DateTimeFormat(getLocale(), {
     dateStyle: 'short',
     timeStyle: 'short',
-  });
+  }));
+  let settingsOpen = $state(false);
+  let settingsButton = $state<HTMLButtonElement>();
   let defaultDirectory = $state('');
   let recent = $state<ProjectCard[]>([]);
   let current = $state<OpenedProject | null>(null);
@@ -77,10 +83,15 @@
     document.title = title;
     windowTitleUpdate = windowTitleUpdate
       .then(() => Window.SetTitle(title))
-      .catch((error) => console.error('Не удалось изменить заголовок окна', error));
+      .catch((error) => console.error(m.window_title_failed(), error));
   });
 
   onMount(async () => {
+    try {
+      applyLanguage(await UserSettingsService.Language());
+    } catch (error) {
+      console.error(m.settings_load_failed(), error);
+    }
     try {
       defaultDirectory = await ProjectService.DefaultDirectory();
       await loadRecent();
@@ -92,7 +103,7 @@
   });
 
   $effect(() => {
-    if (current) return;
+    if (current || settingsOpen) return;
     const timer = window.setInterval(refreshRecent, 2000);
     return () => window.clearInterval(timer);
   });
@@ -107,7 +118,7 @@
   }
 
   async function refreshRecent() {
-    if (loading || busy || current || refreshingRecent || recent.length === 0) return;
+    if (loading || busy || current || settingsOpen || refreshingRecent || recent.length === 0) return;
     const cards = recent;
     refreshingRecent = true;
     try {
@@ -123,7 +134,7 @@
         }
       }
     } catch (error) {
-      console.warn('Не удалось проверить файлы недавних проектов', error);
+      console.warn(m.recent_files_check_failed(), error);
     } finally {
       refreshingRecent = false;
     }
@@ -131,6 +142,23 @@
 
   function errorMessage(error: unknown) {
     return error instanceof Error ? error.message : String(error);
+  }
+
+  function showSettings() {
+    dismissContextMenu(false);
+    settingsOpen = true;
+  }
+
+  async function closeSettings() {
+    settingsOpen = false;
+    await tick();
+    settingsButton?.focus({ preventScroll: true });
+    void refreshRecent();
+  }
+
+  function refreshLanguage() {
+    projectError = '';
+    if (recentError) void loadRecent();
   }
 
   function showCreate() {
@@ -366,23 +394,25 @@
 
 {#if current}
   <ProjectWorkspace opened={current} onClose={closeProject} onDirtyChange={(dirty) => { projectDirty = dirty; }} />
+{:else if settingsOpen}
+  <UserSettings onBack={closeSettings} onLanguageChange={refreshLanguage} />
 {:else}
   <main class="start-screen">
     <div class="page-heading">
-      <h1 bind:this={heading} tabindex="-1">Проекты</h1>
+      <h1 bind:this={heading} tabindex="-1">{m.projects()}</h1>
       <div class="page-heading-actions">
-        <button class="icon-button" type="button" title="Создать проект" aria-label="Создать проект"
+        <button class="icon-button" type="button" title={m.create_project()} aria-label={m.create_project()}
           onclick={showCreate} disabled={loading || busy}>
           <Plus size={20} aria-hidden="true" />
         </button>
-        <button class="icon-button" type="button" title="Открыть проект" aria-label="Открыть проект"
+        <button class="icon-button" type="button" title={m.open_project()} aria-label={m.open_project()}
           onclick={() => openProject()} disabled={loading || busy}>
           <FolderOpen size={20} aria-hidden="true" />
         </button>
       </div>
     </div>
 
-    <section aria-label="Недавние проекты">
+    <section aria-label={m.recent_projects()}>
       {#if projectError}<p class="error" role="alert">{projectError}</p>{/if}
       {#if recentError}<p class="error" role="alert">{recentError}</p>{/if}
       <ul class="project-grid" role="list">
@@ -403,7 +433,7 @@
                   <button class="project-cover-add secondary" type="button" disabled={busy}
                     onclick={(event) => addCover(project.path, event.currentTarget)}>
                     <ImageUp size={20} aria-hidden="true" />
-                    <span>Добавить обложку</span>
+                    <span>{m.add_cover()}</span>
                   </button>
                 {/snippet}
               </ProjectCover>
@@ -423,16 +453,16 @@
                 <span class="card-path" title={project.path}>{project.path}</span>
               </span>
               {#if project.missing}
-                <span class="card-modified">Файл не найден</span>
+                <span class="card-modified">{m.file_missing()}</span>
               {:else if project.modifiedAt}
                 <span class="card-modified">
-                  Изменён
+                  {m.modified()}
                   <time datetime={project.modifiedAt}>{modificationDateFormat.format(new Date(project.modifiedAt))}</time>
                 </span>
               {/if}
             </button>
-            <button class="project-menu-trigger icon-button" type="button" title="Действия с проектом"
-              aria-label={`Действия с проектом «${project.title}»`} aria-haspopup="menu" aria-expanded={dropdownOpen}
+            <button class="project-menu-trigger icon-button" type="button" title={m.project_actions()}
+              aria-label={m.project_actions_for({ title: project.title })} aria-haspopup="menu" aria-expanded={dropdownOpen}
               aria-controls={dropdownOpen ? 'project-context-menu' : undefined} disabled={busy}
               onclick={(event) => toggleProjectMenu(project, event.currentTarget)}>
               <EllipsisVertical size={20} aria-hidden="true" />
@@ -441,14 +471,20 @@
         {/each}
       </ul>
       {#if loading}
-        <p class="empty" role="status">Загрузка проектов…</p>
+        <p class="empty" role="status">{m.projects_loading()}</p>
       {/if}
     </section>
-    <footer class="app-version">{appTitle} {appVersion}</footer>
+    <footer class="start-footer">
+      <span class="app-version">{appTitle} {appVersion}</span>
+      <button class="settings-button icon-button secondary" type="button" bind:this={settingsButton}
+        title={m.settings()} aria-label={m.settings()} onclick={showSettings} disabled={loading || busy}>
+        <Settings size={20} aria-hidden="true" />
+      </button>
+    </footer>
   </main>
   {#if contextMenu}
     {#key contextMenu}
-      <PopupMenu id="project-context-menu" label="Действия с проектом" items={projectActions(contextMenu.project)} origin={contextMenu}
+      <PopupMenu id="project-context-menu" label={m.project_actions()} items={projectActions(contextMenu.project)} origin={contextMenu}
         anchor={contextMenu.dropdown ? contextMenu.trigger : undefined} alignRight={contextMenu.dropdown}
         onChoose={chooseProjectAction} onDismiss={dismissContextMenu} />
     {/key}
@@ -459,30 +495,30 @@
 
 <dialog bind:this={dialog} aria-labelledby="project-form-title" oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <form onsubmit={submitProject}>
-    <h2 id="project-form-title">{renameTarget ? 'Переименовать проект' : 'Создать проект'}</h2>
-    <label for="project-title">Название проекта</label>
+    <h2 id="project-form-title">{renameTarget ? m.rename_project() : m.create_project()}</h2>
+    <label for="project-title">{m.project_title()}</label>
     <input id="project-title" type="text" bind:this={titleInput} bind:value={title} autocomplete="off" required disabled={busy}
       aria-describedby={renameTarget && formError ? 'project-form-error' : undefined} oninput={() => { formError = ''; }} />
 
     {#if !renameTarget}
-      <label for="project-directory">Папка проекта</label>
+      <label for="project-directory">{m.project_folder()}</label>
       <div class="directory-field">
         <input id="project-directory" type="text" bind:value={directory} title={directory}
           autocomplete="off" autocapitalize="off" spellcheck="false" required disabled={busy}
           aria-describedby={formError ? 'project-form-error' : undefined}
           oninput={() => { useDefaultDirectory = false; formError = ''; }} />
-        <button class="secondary" type="button" onclick={chooseDirectory} disabled={busy} aria-label="Выбрать папку проекта">
-          Выбрать…
+        <button class="secondary" type="button" onclick={chooseDirectory} disabled={busy} aria-label={m.choose_project_folder()}>
+          {m.choose()}
         </button>
       </div>
     {/if}
 
     {#if formError}<p id="project-form-error" class="error" role="alert">{formError}</p>{/if}
     <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => dialog.close()} disabled={busy}>Отмена</button>
+      <button class="secondary" type="button" onclick={() => dialog.close()} disabled={busy}>{m.cancel()}</button>
       <button class="primary" type="submit"
         disabled={busy || !title.trim() || (!renameTarget && !directory.trim())}>
-        {renameTarget ? 'Переименовать' : 'Создать'}
+        {renameTarget ? m.rename() : m.create()}
       </button>
     </div>
   </form>
@@ -492,32 +528,32 @@
   onclose={() => { if (!coverDialog.open) coverViewer = null; }}>
   <div class="cover-dialog-heading">
     <h2 id="cover-dialog-title">{coverViewer?.title}</h2>
-    <button class="icon-button" type="button" aria-label="Закрыть обложку" onclick={() => coverDialog.close()}>
+    <button class="icon-button" type="button" aria-label={m.close_cover()} onclick={() => coverDialog.close()}>
       <X size={20} aria-hidden="true" />
     </button>
   </div>
   {#if coverViewer?.source}
-    <img src={coverViewer.source} alt={`Обложка проекта «${coverViewer.title}»`}
+    <img src={coverViewer.source} alt={m.cover_alt({ title: coverViewer.title })}
       onerror={() => {
-        if (coverViewer) coverViewer = { title: coverViewer.title, error: 'Не удалось показать оригинал обложки.' };
+        if (coverViewer) coverViewer = { title: coverViewer.title, error: m.cover_display_failed() };
       }} />
   {:else if coverViewer?.error}
     <p class="error" role="alert">{coverViewer.error}</p>
   {:else if coverViewer}
-    <p class="empty" role="status">Загрузка обложки…</p>
+    <p class="empty" role="status">{m.cover_loading()}</p>
   {/if}
 </dialog>
 
 <dialog bind:this={deleteDialog} aria-labelledby="delete-title" aria-describedby="delete-description"
   oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <form onsubmit={deleteProject}>
-    <h2 id="delete-title">Удалить проект «{deleteTarget?.title}»?</h2>
-    <p id="delete-description">Файл будет безвозвратно удалён с диска.</p>
+    <h2 id="delete-title">{m.delete_project_confirm({ title: deleteTarget?.title ?? '' })}</h2>
+    <p id="delete-description">{m.delete_project_description()}</p>
     <p class="delete-path">{deleteTarget?.path}</p>
     {#if deleteError}<p class="error" role="alert">{deleteError}</p>{/if}
     <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => deleteDialog.close()} disabled={busy}>Отмена</button>
-      <button class="danger" type="submit" disabled={busy}>Удалить</button>
+      <button class="secondary" type="button" onclick={() => deleteDialog.close()} disabled={busy}>{m.cancel()}</button>
+      <button class="danger" type="submit" disabled={busy}>{m.delete()}</button>
     </div>
   </form>
 </dialog>
@@ -531,9 +567,15 @@
     padding-bottom: max(var(--page-top-padding), env(safe-area-inset-bottom));
   }
 
-  .app-version {
+  .start-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
     margin-top: auto;
     padding-top: 32px;
+  }
+
+  .app-version {
     color: color-mix(in srgb, var(--muted) 70%, var(--canvas));
     font-size: .875rem;
     line-height: 1.4;

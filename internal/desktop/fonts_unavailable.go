@@ -2,8 +2,12 @@
 
 package desktop
 
-import "errors"
+import (
+	"errors"
+
+	"changeme/internal/i18n"
+)
 
 func systemFontFamilies() ([]string, error) {
-	return nil, errors.New("системные шрифты недоступны в этой сборке")
+	return nil, errors.New(i18n.Text("native_system_fonts_unavailable"))
 }

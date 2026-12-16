@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"changeme/internal/i18n"
 )
 
 type FontService struct{}
@@ -25,7 +27,7 @@ func (*FontService) SystemFonts() ([]string, error) {
 		}
 	}
 	if len(unique) == 0 {
-		return nil, errors.New("не найдены системные шрифты")
+		return nil, errors.New(i18n.Text("native_system_fonts_not_found"))
 	}
 	slices.Sort(unique)
 	return unique, nil
