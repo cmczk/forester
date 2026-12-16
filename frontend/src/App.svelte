@@ -39,6 +39,7 @@
   type ProjectCard = RecentProject & { coverPreview?: string };
 
   const appTitle = 'Forester';
+  const appVersion = '0.1.0 Dev';
   const modificationDateFormat = new Intl.DateTimeFormat('ru-RU', {
     dateStyle: 'short',
     timeStyle: 'short',
@@ -366,7 +367,7 @@
 {#if current}
   <ProjectWorkspace opened={current} onClose={closeProject} onDirtyChange={(dirty) => { projectDirty = dirty; }} />
 {:else}
-  <main>
+  <main class="start-screen">
     <div class="page-heading">
       <h1 bind:this={heading} tabindex="-1">Проекты</h1>
       <div class="page-heading-actions">
@@ -443,6 +444,7 @@
         <p class="empty" role="status">Загрузка проектов…</p>
       {/if}
     </section>
+    <footer class="app-version">{appTitle} {appVersion}</footer>
   </main>
   {#if contextMenu}
     {#key contextMenu}
@@ -519,3 +521,21 @@
     </div>
   </form>
 </dialog>
+
+<style>
+  .start-screen {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-bottom: max(var(--page-top-padding), env(safe-area-inset-bottom));
+  }
+
+  .app-version {
+    margin-top: auto;
+    padding-top: 32px;
+    color: color-mix(in srgb, var(--muted) 70%, var(--canvas));
+    font-size: .875rem;
+    line-height: 1.4;
+  }
+</style>

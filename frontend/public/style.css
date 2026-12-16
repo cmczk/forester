@@ -46,7 +46,12 @@ button.icon-button {
     padding: 0;
 }
 
-main { max-width: var(--page-width); margin: 0 auto; padding: 54px var(--page-gutter) 48px; }
+main {
+    --page-top-padding: 54px;
+    max-width: var(--page-width);
+    margin: 0 auto;
+    padding: var(--page-top-padding) var(--page-gutter) 48px;
+}
 .page-heading {
     display: flex;
     justify-content: space-between;
@@ -275,7 +280,7 @@ input {
 }
 
 @media (max-width: 520px) {
-    main { padding-top: 32px; }
+    main { --page-top-padding: 32px; }
     .page-heading { margin-bottom: 26px; }
     dialog { padding: 20px; }
 }
