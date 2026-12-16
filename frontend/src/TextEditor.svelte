@@ -283,8 +283,9 @@
       }
 
       const range = selection.getRangeAt(0);
-      const bounds = range.getBoundingClientRect();
-      const caret = bounds.height ? bounds : view.coordsAtPos(instance.state.selection.head);
+      // The text fragment has font height even when the line box has extra leading.
+      const bounds = range.getClientRects()[0];
+      const caret = bounds?.height ? bounds : view.coordsAtPos(view.posAtDOM(range.startContainer, range.startOffset));
       const height = caret.bottom - caret.top;
       if (!height) {
         editorCaret.hidden = true;
