@@ -303,21 +303,22 @@
   <main>
     <div class="page-heading">
       <h1 bind:this={heading} tabindex="-1">Проекты</h1>
-      <button class="secondary" type="button" onclick={() => openProject()} disabled={loading || busy}>
-        Открыть файл…
-      </button>
+      <div class="page-heading-actions">
+        <button class="icon-button" type="button" title="Создать проект" aria-label="Создать проект"
+          onclick={showCreate} disabled={loading || busy}>
+          <Plus size={20} aria-hidden="true" />
+        </button>
+        <button class="icon-button" type="button" title="Открыть проект" aria-label="Открыть проект"
+          onclick={() => openProject()} disabled={loading || busy}>
+          <FolderOpen size={20} aria-hidden="true" />
+        </button>
+      </div>
     </div>
 
     <section aria-label="Недавние проекты">
       {#if projectError}<p class="error" role="alert">{projectError}</p>{/if}
       {#if recentError}<p class="error" role="alert">{recentError}</p>{/if}
       <ul class="project-grid" role="list">
-        <li>
-          <button class="project-card create-card" type="button" onclick={showCreate} disabled={loading || busy}>
-            <span class="project-icon" aria-hidden="true"><Plus size={22} /></span>
-            <span class="card-title">Создать проект</span>
-          </button>
-        </li>
         {#each recent as project (project.path)}
           {@const menuOpen = contextMenu?.project.path === project.path}
           {@const dropdownOpen = menuOpen && !!contextMenu?.dropdown}

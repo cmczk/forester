@@ -57,10 +57,16 @@ main { max-width: var(--page-width); margin: 0 auto; padding: 54px var(--page-gu
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap;
     gap: 14px;
     margin-bottom: 38px;
 }
+.page-heading-actions { display: flex; flex: none; gap: 2px; }
+.page-heading-actions .icon-button {
+    border: 0;
+    color: var(--accent);
+    background: transparent;
+}
+.page-heading-actions .icon-button:hover:enabled { background: var(--surface-hover); }
 h1 { margin: 0; font-size: clamp(2.2rem, 6vw, 3rem); line-height: 1.12; letter-spacing: -.05em; }
 h1:focus { outline: none; }
 
@@ -103,19 +109,10 @@ h1:focus { outline: none; }
     background: var(--surface);
     text-align: left;
 }
-.create-card:hover:enabled, .create-card:focus-visible, .recent-card:focus-within,
+.recent-card:focus-within,
 .recent-card:has(.project-open:hover:enabled, .project-menu-trigger:hover:enabled) {
     border-color: var(--border-hover);
     background: var(--surface-hover);
-}
-.create-card { justify-content: center; align-items: center; gap: 12px; text-align: center; }
-.project-icon {
-    width: 42px;
-    height: 42px;
-    display: grid;
-    place-items: center;
-    color: var(--accent);
-    background: #2c4032;
 }
 .recent-card {
     position: relative;
