@@ -17,7 +17,10 @@
   import ProjectCover from './ProjectCover.svelte';
   import ProjectWorkspace from './ProjectWorkspace.svelte';
 
-  function projectActions(coverPreview: string | undefined) {
+  const removeFromRecentAction = { value: 'remove-from-recent', label: 'Убрать из списка', icon: ListMinus } as const;
+
+  function projectActions({ missing, coverPreview }: ProjectCard) {
+    if (missing) return [removeFromRecentAction] as const;
     return [
       { value: 'open', label: 'Открыть проект', icon: FileInput },
       { value: 'reveal', label: 'Показать в папке', icon: FolderOpen },
@@ -28,7 +31,7 @@
         icon: ImageUp,
       }] as const),
       { value: 'duplicate', label: 'Дублировать', icon: Copy },
-      { value: 'remove-from-recent', label: 'Убрать из списка', icon: ListMinus, separatorBefore: true },
+      { ...removeFromRecentAction, separatorBefore: true },
       { value: 'delete', label: 'Удалить проект…', icon: Trash, destructive: true },
     ] as const;
   }
@@ -50,6 +53,7 @@
   let windowTitleUpdate = Promise.resolve();
   let loading = $state(true);
   let busy = $state(false);
+  let refreshingRecent = false;
   let recentError = $state('');
   let projectError = $state('');
   let formError = $state('');
@@ -86,12 +90,41 @@
     }
   });
 
+  $effect(() => {
+    if (current) return;
+    const timer = window.setInterval(refreshRecent, 2000);
+    return () => window.clearInterval(timer);
+  });
+
   async function loadRecent() {
     try {
       recent = (await ProjectService.RecentProjects()) ?? [];
       recentError = '';
     } catch (error) {
       recentError = errorMessage(error);
+    }
+  }
+
+  async function refreshRecent() {
+    if (loading || busy || current || refreshingRecent || recent.length === 0) return;
+    const cards = recent;
+    refreshingRecent = true;
+    try {
+      const projects = await ProjectService.RecentProjects();
+      if (busy || current || cards !== recent || !projects) return;
+      const byPath = new Map(projects.map((project) => [project.path, project]));
+      for (const card of cards) {
+        const project = byPath.get(card.path);
+        if (project && project.missing !== card.missing) {
+          card.missing = project.missing;
+          card.modifiedAt = project.modifiedAt;
+          card.coverPreview = undefined;
+        }
+      }
+    } catch (error) {
+      console.warn('Не удалось проверить файлы недавних проектов', error);
+    } finally {
+      refreshingRecent = false;
     }
   }
 
@@ -159,7 +192,10 @@
       const selected = path ?? await ProjectService.SelectProject();
       if (selected) showProject(await ProjectService.Open(selected));
     } catch (error) {
-      projectError = errorMessage(error);
+      if (path) await loadRecent();
+      if (!path || !recent.some((project) => project.path === path && project.missing)) {
+        projectError = errorMessage(error);
+      }
     } finally {
       busy = false;
     }
@@ -357,17 +393,22 @@
             const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.project-open');
             if (trigger) showContextMenu(project, trigger, event);
           }}>
-            <ProjectCover path={project.path} title={project.title} bind:preview={project.coverPreview}
-              disabled={busy} onOpen={() => showCover(project)}>
-              {#snippet empty()}
-                <button class="project-cover-add secondary" type="button" disabled={busy}
-                  onclick={(event) => addCover(project.path, event.currentTarget)}>
-                  <ImageUp size={20} aria-hidden="true" />
-                  <span>Добавить обложку</span>
-                </button>
-              {/snippet}
-            </ProjectCover>
-            <button class="project-open" type="button" onclick={() => openProject(project.path)} disabled={busy}
+            {#if project.missing}
+              <div class="project-cover" aria-hidden="true"></div>
+            {:else}
+              <ProjectCover path={project.path} title={project.title} bind:preview={project.coverPreview}
+                disabled={busy} onOpen={() => showCover(project)}>
+                {#snippet empty()}
+                  <button class="project-cover-add secondary" type="button" disabled={busy}
+                    onclick={(event) => addCover(project.path, event.currentTarget)}>
+                    <ImageUp size={20} aria-hidden="true" />
+                    <span>Добавить обложку</span>
+                  </button>
+                {/snippet}
+              </ProjectCover>
+            {/if}
+            <button class="project-open" type="button" onclick={() => { if (!project.missing) void openProject(project.path); }} disabled={busy}
+              aria-disabled={project.missing || undefined}
               aria-haspopup="menu" aria-expanded={menuOpen && !dropdownOpen}
               aria-controls={menuOpen && !dropdownOpen ? 'project-context-menu' : undefined}
               onkeydown={(event) => {
@@ -380,7 +421,9 @@
                 <span class="card-title" title={project.title}>{project.title}</span>
                 <span class="card-path" title={project.path}>{project.path}</span>
               </span>
-              {#if project.modifiedAt}
+              {#if project.missing}
+                <span class="card-modified">Файл не найден</span>
+              {:else if project.modifiedAt}
                 <span class="card-modified">
                   Изменён
                   <time datetime={project.modifiedAt}>{modificationDateFormat.format(new Date(project.modifiedAt))}</time>
@@ -403,12 +446,14 @@
   </main>
   {#if contextMenu}
     {#key contextMenu}
-      <PopupMenu id="project-context-menu" label="Действия с проектом" items={projectActions(contextMenu.project.coverPreview)} origin={contextMenu}
+      <PopupMenu id="project-context-menu" label="Действия с проектом" items={projectActions(contextMenu.project)} origin={contextMenu}
         anchor={contextMenu.dropdown ? contextMenu.trigger : undefined} alignRight={contextMenu.dropdown}
         onChoose={chooseProjectAction} onDismiss={dismissContextMenu} />
     {/key}
   {/if}
 {/if}
+
+<svelte:window onfocus={refreshRecent} />
 
 <dialog bind:this={dialog} aria-labelledby="project-form-title" oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <form onsubmit={submitProject}>

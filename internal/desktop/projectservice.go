@@ -48,6 +48,7 @@ type OpenedProject struct {
 type RecentProject struct {
 	project.Project
 	ModifiedAt string `json:"modifiedAt"`
+	Missing    bool   `json:"missing"`
 }
 
 type RenamedProject struct {
@@ -78,23 +79,27 @@ func (s *ProjectService) RecentProjects() ([]RecentProject, error) {
 	if err != nil {
 		return nil, fmt.Errorf("не удалось загрузить список недавних проектов: %w", err)
 	}
-	return recentProjectsWithModificationTimes(projects), nil
+	return recentProjectsWithFileStatus(projects), nil
 }
 
-func recentProjectsWithModificationTimes(projects []project.Project) []RecentProject {
+func recentProjectsWithFileStatus(projects []project.Project) []RecentProject {
 	result := make([]RecentProject, len(projects))
 	for i, item := range projects {
-		result[i] = RecentProject{Project: item, ModifiedAt: projectModificationTime(item.Path)}
+		modifiedAt, missing := projectFileStatus(item.Path)
+		result[i] = RecentProject{Project: item, ModifiedAt: modifiedAt, Missing: missing}
 	}
 	return result
 }
 
-func projectModificationTime(path string) string {
+func projectFileStatus(path string) (modifiedAt string, missing bool) {
 	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return ""
+	if err != nil {
+		return "", errors.Is(err, os.ErrNotExist)
 	}
-	return info.ModTime().UTC().Format(time.RFC3339)
+	if !info.Mode().IsRegular() {
+		return "", true
+	}
+	return info.ModTime().UTC().Format(time.RFC3339), false
 }
 
 func (s *ProjectService) SelectDirectory(directory string) (string, error) {
@@ -161,7 +166,8 @@ func (s *ProjectService) SelectCover(path string) (UpdatedCover, error) {
 	if err != nil {
 		return UpdatedCover{}, fmt.Errorf("не удалось сохранить обложку: %w", err)
 	}
-	return UpdatedCover{Preview: preview, ModifiedAt: projectModificationTime(path)}, nil
+	modifiedAt, _ := projectFileStatus(path)
+	return UpdatedCover{Preview: preview, ModifiedAt: modifiedAt}, nil
 }
 
 func (s *ProjectService) Create(title, directory string) (OpenedProject, error) {
@@ -359,7 +365,7 @@ func (s *ProjectService) Rename(path, title string) (RenamedProject, error) {
 				updated = append(updated, item)
 			}
 		}
-		result = RenamedProject{Project: renamed, Recent: recentProjectsWithModificationTimes(updated)}
+		result = RenamedProject{Project: renamed, Recent: recentProjectsWithFileStatus(updated)}
 		return updated, nil
 	})
 	if result.Recent == nil {

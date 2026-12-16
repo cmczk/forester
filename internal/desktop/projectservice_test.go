@@ -201,6 +201,44 @@ func TestRemoveFromRecentPreservesArchive(t *testing.T) {
 	}
 }
 
+func TestRecentProjectsTrackMissingArchives(t *testing.T) {
+	directory := t.TempDir()
+	recentPath := filepath.Join(directory, "recent.json")
+	service := newProjectService(directory, recentPath)
+	opened, err := service.Create("Перемещённый мир", directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := opened.Project.Path
+	movedPath := filepath.Join(directory, "moved.fst")
+	wantAvailable := recentProjectFromDisk(t, opened.Project)
+	if err := os.Rename(path, movedPath); err != nil {
+		t.Fatal(err)
+	}
+
+	service = newProjectService(directory, recentPath)
+	wantMissing := []RecentProject{{Project: opened.Project, Missing: true}}
+	if list, err := service.RecentProjects(); err != nil || !reflect.DeepEqual(list, wantMissing) {
+		t.Fatalf("recent entries after moving archive: %+v, %v", list, err)
+	}
+	if err := os.Rename(movedPath, path); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := service.RecentProjects(); err != nil || !reflect.DeepEqual(list, []RecentProject{wantAvailable}) {
+		t.Fatalf("recent entries after restoring archive: %+v, %v", list, err)
+	}
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RemoveFromRecent(path); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := service.RecentProjects(); err != nil || len(list) != 0 {
+		t.Fatalf("recent entries after removing missing archive from list: %+v, %v", list, err)
+	}
+}
+
 func TestDeleteProjectRemovesArchiveAndRecentEntry(t *testing.T) {
 	directory := t.TempDir()
 	service := newProjectService(directory, filepath.Join(directory, "recent.json"))

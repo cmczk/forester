@@ -102,10 +102,24 @@ h1:focus { outline: none; }
     background: var(--surface);
     text-align: left;
 }
-.recent-card:focus-within,
-.recent-card:has(.project-open:hover:enabled, .project-menu-trigger:hover:enabled) {
+.recent-card:not(:has(> .project-open[aria-disabled="true"])):is(
+    :focus-within,
+    :has(.project-open:hover:enabled, .project-menu-trigger:hover:enabled)
+) {
     border-color: var(--border-hover);
     background: var(--surface-hover);
+}
+.recent-card:has(> .project-open[aria-disabled="true"]) {
+    --muted: #d3d3d3;
+    border-color: #535353;
+    color: #e0e0e0;
+    background: #363636;
+    filter: grayscale(1);
+    opacity: .64;
+}
+.recent-card:has(> .project-open[aria-disabled="true"]) > .project-cover {
+    border-color: inherit;
+    background: #282828;
 }
 .recent-card {
     position: relative;
@@ -125,6 +139,9 @@ h1:focus { outline: none; }
     color: inherit;
     background: transparent;
     text-align: left;
+}
+.project-open[aria-disabled="true"] {
+    cursor: default;
 }
 .recent-card .project-menu-trigger {
     position: absolute;

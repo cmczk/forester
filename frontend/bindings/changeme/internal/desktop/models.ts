@@ -26,6 +26,7 @@ export interface RecentProject {
     "title": string;
     "path": string;
     "modifiedAt": string;
+    "missing": boolean;
 }
 
 export interface RenamedProject {
