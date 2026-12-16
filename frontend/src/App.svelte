@@ -16,16 +16,23 @@
   import ProjectCover from './ProjectCover.svelte';
   import ProjectWorkspace from './ProjectWorkspace.svelte';
 
-  const projectActions = [
-    { value: 'open', label: 'Открыть проект', icon: FileInput },
-    { value: 'reveal', label: 'Показать в папке', icon: FolderOpen },
-    { value: 'rename', label: 'Переименовать проект…', icon: Pencil },
-    { value: 'change-cover', label: 'Заменить обложку…', icon: ImageUp },
-    { value: 'duplicate', label: 'Дублировать', icon: Copy },
-    { value: 'remove-from-recent', label: 'Убрать из списка', icon: ListMinus, separatorBefore: true },
-    { value: 'delete', label: 'Удалить проект…', icon: Trash, destructive: true },
-  ] as const;
-  type ProjectAction = typeof projectActions[number]['value'];
+  function projectActions(coverPreview: string | undefined) {
+    return [
+      { value: 'open', label: 'Открыть проект', icon: FileInput },
+      { value: 'reveal', label: 'Показать в папке', icon: FolderOpen },
+      { value: 'rename', label: 'Переименовать проект…', icon: Pencil },
+      ...(coverPreview === undefined ? [] : [{
+        value: 'change-cover',
+        label: coverPreview ? 'Заменить обложку…' : 'Добавить обложку…',
+        icon: ImageUp,
+      }] as const),
+      { value: 'duplicate', label: 'Дублировать', icon: Copy },
+      { value: 'remove-from-recent', label: 'Убрать из списка', icon: ListMinus, separatorBefore: true },
+      { value: 'delete', label: 'Удалить проект…', icon: Trash, destructive: true },
+    ] as const;
+  }
+  type ProjectAction = ReturnType<typeof projectActions>[number]['value'];
+  type ProjectCard = RecentProject & { coverPreview?: string };
 
   const appTitle = 'Forester';
   const modificationDateFormat = new Intl.DateTimeFormat('ru-RU', {
@@ -33,7 +40,7 @@
     timeStyle: 'short',
   });
   let defaultDirectory = $state('');
-  let recent = $state<(RecentProject & { coverPreview?: string })[]>([]);
+  let recent = $state<ProjectCard[]>([]);
   let current = $state<OpenedProject | null>(null);
   let projectDirty = $state(false);
   let windowTitle = $derived(current
@@ -52,7 +59,7 @@
   let dialog: HTMLDialogElement;
   let titleInput: HTMLInputElement;
   let heading = $state<HTMLHeadingElement>();
-  let contextMenu = $state.raw<{ project: Project; trigger: HTMLButtonElement; x: number; y: number; dropdown: boolean } | null>(null);
+  let contextMenu = $state.raw<{ project: ProjectCard; trigger: HTMLButtonElement; x: number; y: number; dropdown: boolean } | null>(null);
   let deleteTarget = $state<Project | null>(null);
   let deleteDialog: HTMLDialogElement;
   let deleteError = $state('');
@@ -173,14 +180,14 @@
     }
   }
 
-  function showContextMenu(project: Project, trigger: HTMLButtonElement, point?: MouseEvent, dropdown = false) {
+  function showContextMenu(project: ProjectCard, trigger: HTMLButtonElement, point?: MouseEvent, dropdown = false) {
     if (busy) return;
     const rect = trigger.getBoundingClientRect();
     const atPointer = point && (point.clientX !== 0 || point.clientY !== 0);
     contextMenu = { project, trigger, dropdown, x: atPointer ? point.clientX : rect.left, y: atPointer ? point.clientY : rect.bottom };
   }
 
-  function toggleProjectMenu(project: Project, trigger: HTMLButtonElement) {
+  function toggleProjectMenu(project: ProjectCard, trigger: HTMLButtonElement) {
     if (contextMenu?.dropdown && contextMenu.trigger === trigger) dismissContextMenu(true);
     else showContextMenu(project, trigger, undefined, true);
   }
@@ -327,7 +334,7 @@
             const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.project-open');
             if (trigger) showContextMenu(project, trigger, event);
           }}>
-            <ProjectCover path={project.path} updatedPreview={project.coverPreview} />
+            <ProjectCover path={project.path} bind:preview={project.coverPreview} />
             <button class="project-open" type="button" onclick={() => openProject(project.path)} disabled={busy}
               aria-haspopup="menu" aria-expanded={menuOpen && !dropdownOpen}
               aria-controls={menuOpen && !dropdownOpen ? 'project-context-menu' : undefined}
@@ -364,7 +371,7 @@
   </main>
   {#if contextMenu}
     {#key contextMenu}
-      <PopupMenu id="project-context-menu" label="Действия с проектом" items={projectActions} origin={contextMenu}
+      <PopupMenu id="project-context-menu" label="Действия с проектом" items={projectActions(contextMenu.project.coverPreview)} origin={contextMenu}
         anchor={contextMenu.dropdown ? contextMenu.trigger : undefined} alignRight={contextMenu.dropdown}
         onChoose={chooseProjectAction} onDismiss={dismissContextMenu} />
     {/key}
