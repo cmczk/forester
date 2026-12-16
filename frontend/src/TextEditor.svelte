@@ -966,7 +966,7 @@
     width: var(--page-width);
     height: var(--stack-height);
     padding: var(--page-margin);
-    /* Scale during layout so the masked text is rendered at the selected size. */
+    /* Scale during layout so text is rendered at the selected size. */
     zoom: var(--page-scale);
     overflow: clip;
     isolation: isolate;
@@ -988,20 +988,38 @@
   }
   /* The full-width float keeps lines out of both margins and the gap between sheets. */
   .page-separator {
+    position: relative;
+    z-index: 1;
     width: 100%;
     height: calc(2 * var(--page-margin) + var(--page-gap));
+    background: var(--canvas);
+  }
+  /* Cover native selection highlights that span the float between two text areas. */
+  .page-separator::before, .page-separator::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    height: var(--page-margin);
+    box-sizing: border-box;
+    background: var(--surface);
+  }
+  .page-separator::before {
+    top: 0;
+    border-bottom: 1px solid var(--page-border);
+  }
+  .page-separator::after {
+    bottom: 0;
+    border-top: 1px solid var(--page-border);
   }
   .writing-pages :global(.tiptap) {
     position: relative;
     min-height: calc(var(--stack-height) - 2 * var(--page-margin));
-    /* Native range highlighting can span the float between two text areas. */
-    mask-image: repeating-linear-gradient(to bottom, #000 0 var(--body-height), transparent var(--body-height) var(--page-step));
-    /* Keep the caret outside the page mask to avoid WebKit repaint artifacts. */
+    /* The editor draws its own caret to avoid WebKit repaint artifacts. */
     caret-color: transparent;
     outline: none;
     overflow-wrap: anywhere;
   }
-  /* Keep a custom opening margin inside the pagination mask. */
+  /* Prevent a custom opening margin from collapsing outside the editor. */
   .writing-pages :global(.tiptap:has(> :first-child[style*="margin-top:"], > :first-child > li:first-child > p[style*="margin-top:"]))::before {
     content: '';
     display: table;
