@@ -41,9 +41,10 @@
   const moveAction = { value: 'trash', label: m.move_to_trash(), icon: Trash } as const;
   const duplicateAction = { value: 'duplicate', label: m.duplicate(), icon: Copy } as const;
   const exportAction = { value: 'export', label: m.export_menu(), icon: Download, opensDialog: true } as const;
+  const deleteAction = { value: 'delete', label: m.delete(), icon: Trash, destructive: true, opensDialog: true } as const;
   const trashActions = [
     { value: 'restore', label: m.restore(), icon: RotateCcw },
-    { value: 'delete', label: m.delete(), icon: Trash, destructive: true },
+    deleteAction,
   ] as const;
   let entries = $derived(sources.flatMap((source) => source.items.filter((item) => item.trashed).map((item) => ({ source, item }))));
   let expanded = $state(false);
@@ -64,10 +65,11 @@
     ...(contextMenu?.onDuplicate ? [duplicateAction] : []),
     ...(contextMenu?.onExport ? [exportAction] : []),
     { ...moveAction, separatorBefore: !!(contextMenu?.onDuplicate || contextMenu?.onExport) },
+    deleteAction,
   ]);
   let deletingAll = $derived(deleteTarget === 'all');
   let deleteEntry = $derived(deleteTarget && deleteTarget !== 'all' ? findEntry(deleteTarget) : undefined);
-  let deletionEntries = $derived(deletingAll ? entries : deleteEntry?.item.trashed ? [deleteEntry] : []);
+  let deletionEntries = $derived(deletingAll ? entries : deleteEntry ? [deleteEntry] : []);
 
   function findEntry({ kind, id }: TrashItemRef) {
     const source = sources.find((source) => source.kind === kind);
@@ -141,13 +143,13 @@
     if (disabled || !entry?.item.trashed) return;
     const index = trashIndex(target);
     entry.source.restore(target.id);
-    await finishTrashChange(index);
+    await finishItemChange(index);
   }
 
   async function restoreAll() {
     if (disabled || !entries.length) return;
     for (const { source, item } of entries) source.restore(item.id);
-    await finishTrashChange(0);
+    await finishItemChange(0);
   }
 
   function trashIndex({ kind, id }: TrashItemRef) {
@@ -160,14 +162,18 @@
     const index = deleteTarget && deleteTarget !== 'all' ? trashIndex(deleteTarget) : 0;
     for (const { source, item } of deletionEntries) source.deletePermanently(item.id);
     deleteDialog.close();
-    await finishTrashChange(index);
+    await finishItemChange(index);
   }
 
-  async function finishTrashChange(index: number) {
+  async function finishItemChange(trashRowIndex: number) {
     onChange();
     await tick();
+    if (trashRowIndex < 0) {
+      onFocusSidebar();
+      return;
+    }
     const rows = trashRows();
-    (rows[index] ?? rows.at(-1) ?? heading).focus({ preventScroll: true });
+    (rows[trashRowIndex] ?? rows.at(-1) ?? heading).focus({ preventScroll: true });
   }
 </script>
 

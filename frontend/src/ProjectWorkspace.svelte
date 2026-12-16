@@ -501,6 +501,10 @@
     commitTitleEdit();
     itemDrag.finish();
     text.trashed = true;
+    selectAfterTextRemoval(id);
+  }
+
+  function selectAfterTextRemoval(id: string) {
     if (activeTextID !== id) return;
     if (activeCollectionID) selectCollection(activeCollectionID);
     else selectNearbyRoot(rootItemIndex(id));
@@ -513,6 +517,10 @@
     itemDrag.finish();
     collection.trashed = true;
     for (const textID of collection.textIds ?? []) showUnlinkedTextAtRoot(textID);
+    selectAfterCollectionRemoval(id);
+  }
+
+  function selectAfterCollectionRemoval(id: string) {
     if (activeCollectionID !== id) return;
     if (activeText) {
       const parent = activeText.collectionOnly ? findActiveCollection(activeTextID) : undefined;
@@ -546,6 +554,7 @@
 
   function deleteText(id: string) {
     texts = texts.filter((text) => text.id !== id);
+    selectAfterTextRemoval(id);
     removeRootItem(id);
     expandedTexts.delete(id);
     textHeadings.delete(id);
@@ -557,12 +566,13 @@
   function deleteCollection(id: string) {
     const members = collectionsByID.get(id)?.textIds ?? [];
     collections = collections.filter((collection) => collection.id !== id);
-    removeRootItem(id, true);
     expandedCollections.delete(id);
     for (const textID of members) {
       expandedTexts.delete(textRowID(textID, id));
       showUnlinkedTextAtRoot(textID);
     }
+    selectAfterCollectionRemoval(id);
+    removeRootItem(id, true);
   }
 
   function saveItemChange() {
@@ -933,7 +943,8 @@
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
   <ProjectTrash sources={trashSources} {sidebarCollapsed} disabled={leaving} onChange={saveItemChange}
-    onFocusSidebar={() => sidebarToggle.focus()} children={sidebar} bind:this={projectTrash} />
+    onFocusSidebar={() => (sidebarCollapsed ? sidebarToggle : document.getElementById('texts-heading'))?.focus({ preventScroll: true })}
+    children={sidebar} bind:this={projectTrash} />
 
   {#if !sidebarCollapsed && !focusMode}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The separator supports keyboard resizing.) -->
