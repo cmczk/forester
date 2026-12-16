@@ -929,8 +929,8 @@
     width: var(--page-width);
     height: var(--stack-height);
     padding: var(--page-margin);
-    transform: scale(var(--page-scale));
-    transform-origin: top left;
+    /* Scale during layout so the masked text is rendered at the selected size. */
+    zoom: var(--page-scale);
     overflow: clip;
     isolation: isolate;
   }
