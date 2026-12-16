@@ -37,8 +37,8 @@
   let toolbar: HTMLDivElement;
   let pageStack: HTMLDivElement;
   let pageFlow: HTMLDivElement;
+  let editorCaret: HTMLDivElement;
   let pageCount = $state(1);
-  let pageCaret = $state<{ x: number; y: number; height: number } | null>(null);
   let editor = $state.raw<Editor | null>(null);
   let unicodeEntry = $state<{ hex: string; invalid: boolean; acceptOnRelease: boolean }>();
   const modifier = /Mac|iP(hone|[oa]d)/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
@@ -218,6 +218,7 @@
 
   onMount(() => {
     let frame = 0;
+    let needsPagination = false;
     let followCaret = false;
     let pageCountChanged = false;
     let paginatedZoom = zoom;
@@ -256,15 +257,28 @@
     editor = instance;
 
     function schedulePagination(afterEdit = false) {
+      needsPagination = true;
       followCaret ||= afterEdit;
-      if (!frame) frame = requestAnimationFrame(paginate);
+      scheduleCaret();
     }
 
-    function updatePageCaret(nextPageStart: number, pageStep: number, scale: number) {
+    function scheduleCaret() {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (needsPagination) {
+          needsPagination = false;
+          paginate();
+        }
+        updateCaret(zoom / 100);
+      });
+    }
+
+    function updateCaret(scale: number) {
       const { view } = instance;
       const selection = view.dom.ownerDocument.getSelection();
-      if (!instance.isEditable || !view.hasFocus() || !selection?.isCollapsed || !view.dom.contains(selection.anchorNode)) {
-        pageCaret = null;
+      if (!instance.isEditable || !view.hasFocus() || !selection?.isCollapsed || !selection.rangeCount ||
+        !view.dom.contains(selection.anchorNode)) {
+        editorCaret.hidden = true;
         return;
       }
 
@@ -272,21 +286,20 @@
       const bounds = range.getBoundingClientRect();
       const caret = bounds.height ? bounds : view.coordsAtPos(instance.state.selection.head);
       const height = caret.bottom - caret.top;
-      const page = Math.floor((caret.bottom - nextPageStart) / pageStep);
-      const distanceFromPageStart = caret.top - (nextPageStart + page * pageStep);
-
-      // WebKit can paint the native caret from the float's original line position to the next sheet.
-      if (page < 0 || !height || distanceFromPageStart < -scale || distanceFromPageStart >= height) {
-        pageCaret = null;
+      if (!height) {
+        editorCaret.hidden = true;
         return;
       }
 
       const sheet = pageFlow.parentElement!.getBoundingClientRect();
-      pageCaret = { x: (caret.left - sheet.left) / scale, y: (caret.top - sheet.top) / scale, height: height / scale };
+      editorCaret.style.left = `${(caret.left - sheet.left) / scale}px`;
+      editorCaret.style.top = `${(caret.top - sheet.top) / scale}px`;
+      editorCaret.style.height = `${height / scale}px`;
+      editorCaret.hidden = false;
+      for (const animation of editorCaret.getAnimations()) animation.currentTime = 0;
     }
 
     function paginate() {
-      frame = 0;
       const scale = zoom / 100;
       const { dom } = instance.view;
       const [body, separator] = pageFlow.children;
@@ -315,7 +328,6 @@
           if (caretTop < toolbarBottom + 8) toolbar.parentElement?.scrollBy(0, caretTop - toolbarBottom - 8);
         }
       }
-      updatePageCaret(separator.getBoundingClientRect().bottom, pageStep, scale);
       paginatedZoom = zoom;
       pageCountChanged = false;
       followCaret = false;
@@ -325,22 +337,21 @@
     resizeObserver.observe(instance.view.dom);
     resizeObserver.observe(pageStack);
     const onFontsLoaded = () => schedulePagination();
-    const onSelectionChange = () => schedulePagination();
     const onBlur = () => untrack(() => {
-      pageCaret = null;
+      editorCaret.hidden = true;
       unicodeEntry = undefined;
     });
     document.fonts.addEventListener('loadingdone', onFontsLoaded);
-    document.addEventListener('selectionchange', onSelectionChange);
-    instance.view.dom.addEventListener('focus', onSelectionChange);
+    document.addEventListener('selectionchange', scheduleCaret);
+    instance.view.dom.addEventListener('focus', scheduleCaret);
     instance.view.dom.addEventListener('blur', onBlur);
     schedulePagination();
     return () => {
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       document.fonts.removeEventListener('loadingdone', onFontsLoaded);
-      document.removeEventListener('selectionchange', onSelectionChange);
-      instance.view.dom.removeEventListener('focus', onSelectionChange);
+      document.removeEventListener('selectionchange', scheduleCaret);
+      instance.view.dom.removeEventListener('focus', scheduleCaret);
       instance.view.dom.removeEventListener('blur', onBlur);
       instance.destroy();
     };
@@ -394,6 +405,7 @@
     const editable = !disabled;
     if (instance && instance.isEditable !== editable) {
       untrack(() => instance.setEditable(editable, false));
+      if (!editable) editorCaret.hidden = true;
     }
   });
 
@@ -781,7 +793,7 @@
 
 <div class="pages-area" style:--page-scale={zoom / 100} style:--page-count={pageCount}>
   <div class="page-stack" bind:this={pageStack}>
-    <div class="writing-pages" class:has-page-caret={pageCaret !== null}
+    <div class="writing-pages"
       style:--paragraph-line-height={paragraphLineHeight} style:--heading-line-height={headingLineHeight}>
       <div class="page-flow" aria-hidden="true" bind:this={pageFlow}>
         {#each Array(pageCount) as _}
@@ -790,10 +802,7 @@
         {/each}
       </div>
       <div bind:this={surface}></div>
-      {#if pageCaret}
-        <div class="page-caret" aria-hidden="true" style:left={`${pageCaret.x}px`} style:top={`${pageCaret.y}px`}
-          style:height={`${pageCaret.height}px`}></div>
-      {/if}
+      <div class="editor-caret" bind:this={editorCaret} aria-hidden="true" hidden></div>
     </div>
   </div>
 </div>
@@ -948,6 +957,8 @@
     min-height: calc(var(--stack-height) - 2 * var(--page-margin));
     /* Native range highlighting can span the float between two text areas. */
     mask-image: repeating-linear-gradient(to bottom, #000 0 var(--body-height), transparent var(--body-height) var(--page-step));
+    /* Keep the caret outside the page mask to avoid WebKit repaint artifacts. */
+    caret-color: transparent;
     outline: none;
     overflow-wrap: anywhere;
     font: 14pt/var(--paragraph-line-height) Inter, sans-serif;
@@ -957,8 +968,7 @@
     content: '';
     display: table;
   }
-  .has-page-caret :global(.tiptap) { caret-color: transparent; }
-  .page-caret {
+  .editor-caret {
     position: absolute;
     z-index: 1;
     width: 1px;
@@ -966,8 +976,8 @@
     pointer-events: none;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .page-caret { animation: page-caret-blink 1.1s steps(1) infinite; }
-    @keyframes page-caret-blink { 50% { opacity: 0; } }
+    .editor-caret { animation: editor-caret-blink 1.1s steps(1) infinite; }
+    @keyframes editor-caret-blink { 50% { opacity: 0; } }
   }
   /* Include list markers in the same line as the opening text so they wrap together. */
   .writing-pages :global(.tiptap li) { list-style-position: inside; }
