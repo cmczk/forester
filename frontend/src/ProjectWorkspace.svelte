@@ -1087,7 +1087,14 @@
   .resizing { cursor: col-resize; user-select: none; }
   .resizing :global(*) { cursor: inherit !important; }
   .project-name { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 720; }
-  .sidebar-texts { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 30px 16px 10px; }
+  .sidebar-texts {
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-block: 30px 10px;
+    padding-inline: 28px 16px;
+  }
   .sidebar :global(.texts-header) {
     display: flex;
     align-items: center;
