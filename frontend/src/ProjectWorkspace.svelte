@@ -92,7 +92,7 @@
   let savedSidebarWidth = initialSidebarWidth;
   let sidebarCollapsed = $state(false);
   let sidebarToggle: HTMLButtonElement;
-  let textsExpanded = $state(true);
+  let textsExpanded = $state(false);
   let charactersExpanded = $state(false);
   let locationsExpanded = $state(false);
   let sidebarToggleLabel = $derived(sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель');
