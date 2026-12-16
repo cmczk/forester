@@ -8,6 +8,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Focus from '@lucide/svelte/icons/focus';
   import Italic from '@lucide/svelte/icons/italic';
+  import LineHeight from '@lucide/svelte/icons/line-height';
   import List from '@lucide/svelte/icons/list';
   import ListOrdered from '@lucide/svelte/icons/list-ordered';
   import Redo2 from '@lucide/svelte/icons/redo-2';
@@ -18,6 +19,8 @@
   import { FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
   import StarterKit from '@tiptap/starter-kit';
   import { FontService } from '../bindings/changeme/internal/desktop';
+  import { applyParagraphSpacing, getParagraphSpacing, headingLineHeight, paragraphLineHeight,
+    ParagraphSpacingExtension, type ParagraphSpacing } from './paragraphSpacing';
   import PopupMenu from './PopupMenu.svelte';
 
   let { html, onChange, onHeadingsChange, disabled, focusMode, onFocusMode, zoom = $bindable() }: {
@@ -49,12 +52,25 @@
     return { value, label: text, title: text };
   });
   type ParagraphStyle = typeof paragraphStyles[number]['value'];
-  type Menu = 'zoom' | 'paragraph' | 'font' | 'size';
+  type Menu = 'zoom' | 'paragraph' | 'font' | 'size' | 'spacing';
   type FontAttribute = 'fontFamily' | 'fontSize';
   const defaultFont = { value: '', label: 'Inter' };
   const genericFamilies = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui']);
   const fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 48, 72]
     .map((size) => ({ value: size, label: String(size) }));
+  const spacingItems = [
+    { value: 1, label: 'Одинарный' },
+    { value: 1.15, label: '1,15' },
+    { value: 1.5, label: '1,5' },
+    { value: 2, label: 'Двойной' },
+    { value: 'default', label: 'По умолчанию', separatorBefore: true },
+    { value: 'custom', label: 'Настроить интервалы…', separatorBefore: true, opensDialog: true },
+  ] as const;
+  const spacingFields = [
+    { attribute: 'lineHeight', label: 'Межстрочный интервал', min: 0.1, max: 10 },
+    { attribute: 'marginTop', label: 'Перед абзацем, пт', min: 0, max: 500 },
+    { attribute: 'marginBottom', label: 'После абзаца, пт', min: 0, max: 500 },
+  ] as const;
   const zoomLevels = [50, 75, 90, 100, 125, 150, 200];
   const zoomItems = zoomLevels.map((value) => ({ value, label: `${value}%` }));
 
@@ -66,10 +82,15 @@
   let fontTrigger = $state<HTMLButtonElement>();
   let sizeControl = $state<HTMLDivElement>();
   let sizeInput = $state<HTMLInputElement>();
+  let spacingTrigger = $state<HTMLButtonElement>();
+  let spacingDialog: HTMLDialogElement;
+  let spacing = $state.raw<ReturnType<typeof getParagraphSpacing>>();
+  let selectedSpacing = $derived(spacing?.defaultLineHeight ? 'default' : spacingItems.find(({ value }) => value === spacing?.lineHeight)?.value);
+  let spacingDraft = $state({ lineHeight: '', marginTop: '', marginBottom: '' });
   let fontFamily = $state<string | undefined>(defaultFont.value);
   let fontSize = $state<number>();
   let sizeDraft = $state<string>();
-  let sizeLabel = $derived(fontSize === undefined ? '' : String(fontSize).replace('.', ','));
+  let sizeLabel = $derived(formatDecimal(fontSize));
   let fonts = $state.raw<{ value: string; label: string }[] | null>(null);
   let fontStatus = $state('');
   let loadingFonts = false;
@@ -201,7 +222,7 @@
       element: surface,
       extensions: [
         StarterKit.configure({ link: false, heading: { levels: [...headingLevels] } }),
-        paragraphStyleShortcuts, dashInput, TextStyle, FontFamily, FontSize,
+        paragraphStyleShortcuts, dashInput, TextStyle, FontFamily, FontSize, ParagraphSpacingExtension,
       ],
       content: html,
       editorProps: {
@@ -377,6 +398,7 @@
     style = editor.isActive('heading') ? editor.getAttributes('heading').level : 'paragraph';
     fontFamily = getFontFamily(editor);
     fontSize = getFontSize(editor);
+    spacing = getParagraphSpacing(editor);
     activeFormats = formats.filter(({ type }) => editor.isActive(type)).map(({ type }) => type);
     canUndo = editor.can().undo();
     canRedo = editor.can().redo();
@@ -493,7 +515,7 @@
   }
 
   function dismissMenu(restoreFocus: boolean) {
-    const triggers = { zoom: zoomTrigger, paragraph: styleTrigger, font: fontTrigger, size: sizeInput };
+    const triggers = { zoom: zoomTrigger, paragraph: styleTrigger, font: fontTrigger, size: sizeInput, spacing: spacingTrigger };
     const trigger = openMenu && triggers[openMenu.type];
     openMenu = null;
     if (restoreFocus) trigger?.focus({ preventScroll: true });
@@ -538,15 +560,23 @@
     applyFontAttribute('fontSize', `${size}pt`);
   }
 
+  function formatDecimal(value: number | null | undefined) {
+    return value == null ? '' : String(value).replace('.', ',');
+  }
+
+  function parseDecimal(value: string) {
+    const normalized = value.trim().replace(',', '.');
+    return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) ? Number(normalized) : NaN;
+  }
+
   function commitSize(input: HTMLInputElement, refocus: boolean) {
     if (sizeDraft === undefined) {
       if (refocus) editor?.commands.focus();
       return;
     }
 
-    const normalized = sizeDraft.trim().replace(',', '.');
-    const size = Number(normalized);
-    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) || !Number.isFinite(size) || size <= 0) {
+    const size = parseDecimal(sizeDraft);
+    if (!Number.isFinite(size) || size <= 0) {
       if (refocus) {
         input.setCustomValidity('Введите положительный размер шрифта в пунктах');
         input.reportValidity();
@@ -573,6 +603,41 @@
     } else if (sizeControl) {
       openWithArrow(event, 'size', sizeControl);
     }
+  }
+
+  function chooseSpacing(value: typeof spacingItems[number]['value']) {
+    dismissMenu(false);
+    if (!editor || disabled) return;
+    if (value === 'custom') {
+      for (const { attribute } of spacingFields) {
+        spacingDraft[attribute] = formatDecimal(spacing?.[attribute]);
+      }
+      spacingDialog.querySelectorAll('input').forEach((input) => input.setCustomValidity(''));
+      spacingDialog.showModal();
+    } else {
+      applyParagraphSpacing(editor, { lineHeight: value === 'default' ? null : value }, true);
+    }
+  }
+
+  function saveSpacing(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
+    event.preventDefault();
+    if (!editor || disabled) return;
+
+    const attrs: Partial<ParagraphSpacing> = {};
+    for (const { attribute, min, max } of spacingFields) {
+      const value = spacingDraft[attribute].trim();
+      if (value === formatDecimal(spacing?.[attribute])) continue;
+      const amount = value ? parseDecimal(value) : null;
+      if (amount !== null && !(amount >= min && amount <= max)) {
+        const input = event.currentTarget.elements.namedItem(attribute) as HTMLInputElement;
+        input.setCustomValidity(`Введите число от ${formatDecimal(min)} до ${max}`);
+        input.reportValidity();
+        return;
+      }
+      attrs[attribute] = amount;
+    }
+    applyParagraphSpacing(editor, attrs, false);
+    spacingDialog.close();
   }
 </script>
 
@@ -608,8 +673,8 @@
     onkeydown={(event) => openWithArrow(event, 'font', event.currentTarget)}>
     <span class="font-label">{fontLabel}</span><ChevronDown class="style-caret" size={14} aria-hidden="true" />
   </button>
-  <div class="font-size-control" bind:this={sizeControl}>
-    <input type="text" class="font-size-input" aria-label="Размер шрифта, пт" title="Размер шрифта, пт"
+  <div class="numeric-control" bind:this={sizeControl}>
+    <input type="text" aria-label="Размер шрифта, пт" title="Размер шрифта, пт"
       inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="—" bind:this={sizeInput}
       value={sizeDraft ?? sizeLabel} disabled={disabled || !editor}
       onfocus={(event) => {
@@ -626,7 +691,7 @@
         else commitSize(event.currentTarget, false);
       }}
       onkeydown={(event) => handleSizeKey(event, event.currentTarget)} />
-    <button type="button" class="font-size-toggle icon-button" aria-label="Предложенные размеры шрифта" title="Предложенные размеры шрифта"
+    <button type="button" class="numeric-toggle icon-button" aria-label="Предложенные размеры шрифта" title="Предложенные размеры шрифта"
       aria-haspopup="menu" aria-expanded={openMenu?.type === 'size'} aria-controls={openMenu?.type === 'size' ? 'font-size-menu' : undefined}
       disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()}
       onclick={() => sizeControl && toggleMenu('size', sizeControl)}
@@ -634,6 +699,14 @@
       <ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
   </div>
+  <button type="button" class="spacing-trigger icon-button" bind:this={spacingTrigger} aria-label="Интервалы строк и абзацев"
+    title="Интервалы строк и абзацев" aria-haspopup="menu" aria-expanded={openMenu?.type === 'spacing'}
+    aria-controls={openMenu?.type === 'spacing' ? 'spacing-menu' : undefined}
+    disabled={disabled || !spacing} onmousedown={(event) => event.preventDefault()}
+    onclick={(event) => toggleMenu('spacing', event.currentTarget)}
+    onkeydown={(event) => openWithArrow(event, 'spacing', event.currentTarget)}>
+    <LineHeight size={16} aria-hidden="true" />
+  </button>
   <div class="tool-group" role="group" aria-label="Форматирование текста">
     {#each formats as format (format.type)}
       <button type="button" class={['icon-button', format.type]} title={`${format.label} (${modifier}+${format.shortcut})`} aria-label={format.label}
@@ -668,11 +741,32 @@
 {:else if openMenu?.type === 'size' && !disabled}
   <PopupMenu id="font-size-menu" label="Размер шрифта, пт" items={fontSizes} origin={openMenu.origin}
     anchor={sizeControl} selected={fontSize} compact onChoose={chooseSize} onDismiss={dismissMenu} />
+{:else if openMenu?.type === 'spacing' && !disabled}
+  <PopupMenu id="spacing-menu" label="Интервалы строк и абзацев" items={spacingItems} origin={openMenu.origin}
+    anchor={spacingTrigger} selected={selectedSpacing} onChoose={chooseSpacing} onDismiss={dismissMenu} />
 {/if}
+
+<dialog class="spacing-dialog" bind:this={spacingDialog} aria-labelledby="spacing-title"
+  onclose={() => { if (!disabled) focusText(); }}>
+  <form onsubmit={saveSpacing}>
+    <h2 id="spacing-title">Настройка интервалов</h2>
+    {#each spacingFields as { attribute, label } (attribute)}
+      <label for={`spacing-${attribute}`}>{label}</label>
+      <input id={`spacing-${attribute}`} name={attribute} type="text" inputmode="decimal" autocomplete="off"
+        placeholder={spacing?.[attribute] === undefined ? 'Разные значения' : 'По умолчанию'}
+        bind:value={spacingDraft[attribute]} oninput={(event) => event.currentTarget.setCustomValidity('')} />
+    {/each}
+    <div class="dialog-actions">
+      <button class="secondary" type="button" onclick={() => spacingDialog.close()}>Отмена</button>
+      <button class="primary" type="submit">Применить</button>
+    </div>
+  </form>
+</dialog>
 
 <div class="pages-area" style:--page-scale={zoom / 100} style:--page-count={pageCount}>
   <div class="page-stack" bind:this={pageStack}>
-    <div class="writing-pages" class:has-page-caret={pageCaret !== null}>
+    <div class="writing-pages" class:has-page-caret={pageCaret !== null}
+      style:--paragraph-line-height={paragraphLineHeight} style:--heading-line-height={headingLineHeight}>
       <div class="page-flow" aria-hidden="true" bind:this={pageFlow}>
         {#each Array(pageCount) as _}
           <div class="page-body"></div>
@@ -700,7 +794,7 @@
     gap: 8px;
     padding: 8px 16px;
     /* Align with the page when the toolbar has room for all controls. */
-    padding-inline-start: clamp(16px, calc(100% - 996px), max(16px, calc((100% - 800px) / 2)));
+    padding-inline-start: clamp(16px, calc(100% - 1048px), max(16px, calc((100% - 800px) / 2)));
     border-bottom: 1px solid var(--border);
     background: var(--inset);
   }
@@ -728,7 +822,7 @@
     background: transparent;
     font: inherit;
   }
-  .editor-tools button:hover:enabled, .editor-tools button[aria-pressed='true'] {
+  .editor-tools button:hover:enabled, .editor-tools button[aria-pressed='true'], .editor-tools .spacing-trigger[aria-expanded='true'] {
     border-color: var(--border);
     background: var(--surface-hover);
   }
@@ -755,12 +849,12 @@
     flex-shrink: 0;
     color: var(--accent);
   }
-  :is(.style-trigger, .font-size-toggle)[aria-expanded='true'] :global(.style-caret) { transform: rotate(180deg); }
-  .font-size-control {
+  :is(.style-trigger, .numeric-toggle)[aria-expanded='true'] :global(.style-caret) { transform: rotate(180deg); }
+  .numeric-control {
     display: flex;
     background: var(--surface);
   }
-  .font-size-input {
+  .numeric-control input {
     width: 58px;
     min-height: 0;
     padding: 0 6px;
@@ -768,10 +862,10 @@
     background: transparent;
     font-size: .875rem;
   }
-  .editor-tools .font-size-toggle { border-color: var(--border); }
-  .font-size-control:focus-within .font-size-input,
-  .font-size-control:focus-within .font-size-toggle { border-color: var(--border-hover); }
-  .editor-tools .font-size-toggle[aria-expanded='true'] { background: var(--surface-hover); }
+  .editor-tools .numeric-toggle { border-color: var(--border); }
+  .numeric-control:focus-within :is(input, .numeric-toggle) { border-color: var(--border-hover); }
+  .editor-tools .numeric-toggle[aria-expanded='true'] { background: var(--surface-hover); }
+  .spacing-dialog { width: min(360px, calc(100% - 32px)); }
   .pages-area {
     --page-width: 210mm;
     --page-height: 297mm;
@@ -830,7 +924,12 @@
     mask-image: repeating-linear-gradient(to bottom, #000 0 var(--body-height), transparent var(--body-height) var(--page-step));
     outline: none;
     overflow-wrap: anywhere;
-    font: 14pt/1.7 Inter, sans-serif;
+    font: 14pt/var(--paragraph-line-height) Inter, sans-serif;
+  }
+  /* Keep a custom opening margin inside the pagination mask. */
+  .writing-pages :global(.tiptap:has(> :first-child[style*="margin-top:"], > :first-child > li:first-child > p[style*="margin-top:"]))::before {
+    content: '';
+    display: table;
   }
   .has-page-caret :global(.tiptap) { caret-color: transparent; }
   .page-caret {
@@ -854,9 +953,27 @@
     min-inline-size: 1px;
     margin: 0;
   }
+  /* The list marker shares the first paragraph's line box. */
+  .writing-pages :global(.tiptap li:has(> p:first-child[style*="line-height:"])) { line-height: 0; }
+  .writing-pages :global(.tiptap li:has(> p:first-child[style*="line-height:"]) > :not(:first-child, h1, h2, h3)) {
+    line-height: var(--paragraph-line-height);
+  }
+  .writing-pages :global(.tiptap li:has(> p:first-child[style*="margin-"])) { list-style-position: outside; }
+  .writing-pages :global(.tiptap li > p:first-child[style*="margin-"]) { display: block; margin: 0; }
+  /* An explicit margin takes precedence over the adjacent default gap. */
+  .writing-pages :global(.tiptap li + li:has(> p:first-child[style*="margin-top:"])),
+  .writing-pages :global(.tiptap li:has(> p:only-child[style*="margin-bottom:"]) + li),
+  .writing-pages :global(.tiptap :is(ul, ol):has(> li:first-child > p:first-child[style*="margin-top:"])),
+  .writing-pages :global(.tiptap :is(ul, ol):has(> li:last-child > p:last-child[style*="margin-bottom:"]) + *),
+  .writing-pages :global(.tiptap [style*="margin-bottom:"] + *) { margin-top: 0; }
+  .writing-pages :global(.tiptap :is(ul, ol):has(> li:last-child > p:last-child[style*="margin-bottom:"])),
+  .writing-pages :global(.tiptap :has(+ [style*="margin-top:"], + :is(ul, ol) > li:first-child > p:first-child[style*="margin-top:"])) {
+    margin-bottom: 0;
+  }
   .writing-pages:focus-within { --page-border: var(--border-hover); }
   .writing-pages :global(.tiptap > :first-child) { margin-top: 0; }
   .writing-pages :global(.tiptap > :last-child) { margin-bottom: 0; }
+  .writing-pages :global(.tiptap > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)) { position: relative; }
   .writing-pages :global(.tiptap > p:only-child:has(> br.ProseMirror-trailingBreak:only-child))::before {
     content: 'Начните писать…';
     position: absolute;
@@ -864,7 +981,7 @@
     color: var(--muted);
     pointer-events: none;
   }
-  .writing-pages :global(.tiptap :is(h1, h2, h3)) { line-height: 1.2; letter-spacing: normal; }
+  .writing-pages :global(.tiptap :is(h1, h2, h3)) { line-height: var(--heading-line-height); letter-spacing: normal; }
   .writing-pages :global(.tiptap h1) { font-size: 24pt; }
   .writing-pages :global(.tiptap h2) { font-size: 20pt; }
   .writing-pages :global(.tiptap h3) { font-size: 16pt; }

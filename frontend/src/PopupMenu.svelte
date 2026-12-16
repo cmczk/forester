@@ -6,7 +6,8 @@
     compact = false, onChoose, onDismiss }: {
     id: string;
     label: string;
-    items: readonly { value: Value; label: string; title?: string; destructive?: boolean; icon?: typeof Check; separatorBefore?: boolean }[];
+    items: readonly { value: Value; label: string; title?: string; destructive?: boolean; icon?: typeof Check;
+      separatorBefore?: boolean; opensDialog?: boolean }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
     alignRight?: boolean;
@@ -112,8 +113,9 @@
   <div class="popup-items" role={searchLabel ? 'menu' : undefined} aria-label={searchLabel ? label : undefined}>
     {#each filteredItems as item, index (item.value)}
       {#if index > 0 && item.separatorBefore}<hr />{/if}
-      <button type="button" role={selected === undefined ? 'menuitem' : 'menuitemradio'} tabindex="-1"
-        aria-checked={selected === undefined ? undefined : selected === item.value} title={item.title} class:destructive={item.destructive}
+      <button type="button" role={selected === undefined || item.opensDialog ? 'menuitem' : 'menuitemradio'} tabindex="-1"
+        aria-checked={selected === undefined || item.opensDialog ? undefined : selected === item.value}
+        aria-haspopup={item.opensDialog ? 'dialog' : undefined} title={item.title} class:destructive={item.destructive}
         onclick={() => onChoose(item.value)}>
         {#if item.icon}<item.icon class="item-icon" size={16} aria-hidden="true" />{/if}
         <span class="item-label">{item.label}</span>
