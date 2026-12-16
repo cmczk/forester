@@ -1171,6 +1171,7 @@
     color: inherit;
     background: transparent;
     text-align: left;
+    text-transform: uppercase;
     font-size: .875rem;
     font-weight: 680;
   }
