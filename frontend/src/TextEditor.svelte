@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Bold from '@lucide/svelte/icons/bold';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Focus from '@lucide/svelte/icons/focus';
@@ -38,6 +38,7 @@
   let pageStack: HTMLDivElement;
   let pageFlow: HTMLDivElement;
   let editorCaret: HTMLDivElement;
+  let restoreZoomViewport: (() => void) | undefined;
   let pageCount = $state(1);
   let editor = $state.raw<Editor | null>(null);
   let unicodeEntry = $state<{ hex: string; invalid: boolean; acceptOnRelease: boolean }>();
@@ -221,7 +222,6 @@
     let needsPagination = false;
     let followCaret = false;
     let pageCountChanged = false;
-    let paginatedZoom = zoom;
     const instance = new Editor({
       element: surface,
       extensions: [
@@ -319,18 +319,21 @@
         pageCountChanged = true;
         // Adding a barrier can move more lines down. Recheck after the DOM update.
         schedulePagination();
+        restoreZoomAfterLayout();
         return;
       }
-      const zoomChanged = paginatedZoom !== zoom;
-      if (instance.view.hasFocus() && (zoomChanged || (pageCountChanged && followCaret && instance.state.selection.empty))) {
+      if (restoreZoomViewport) {
+        const restore = restoreZoomViewport;
+        restore();
+        // Give the browser another frame to settle the scroll bounds and native selection.
+        requestAnimationFrame(() => {
+          if (restoreZoomViewport !== restore || needsPagination) return;
+          restore();
+          restoreZoomViewport = undefined;
+        });
+      } else if (pageCountChanged && followCaret && instance.view.hasFocus() && instance.state.selection.empty) {
         instance.view.dispatch(instance.state.tr.scrollIntoView());
-        if (zoomChanged && !focusMode) {
-          const caretTop = instance.view.coordsAtPos(instance.state.selection.head).top;
-          const toolbarBottom = toolbar.getBoundingClientRect().bottom;
-          if (caretTop < toolbarBottom + 8) toolbar.parentElement?.scrollBy(0, caretTop - toolbarBottom - 8);
-        }
       }
-      paginatedZoom = zoom;
       pageCountChanged = false;
       followCaret = false;
     }
@@ -349,6 +352,7 @@
     instance.view.dom.addEventListener('blur', onBlur);
     schedulePagination();
     return () => {
+      restoreZoomViewport = undefined;
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       document.fonts.removeEventListener('loadingdone', onFontsLoaded);
@@ -400,6 +404,35 @@
     event.stopPropagation();
     zoom = zoomLevels[zoomLevels.indexOf(zoom) + step] ?? zoom;
     return true;
+  }
+
+  let previousZoom = untrack(() => zoom);
+  $effect.pre(() => {
+    const newZoom = zoom;
+    if (newZoom === previousZoom) return;
+
+    const ratio = newZoom / previousZoom;
+    previousZoom = newZoom;
+    const panel = toolbar?.parentElement;
+    const stack = pageStack;
+    if (!panel || !stack) return;
+
+    // Measure the first visible point below the sticky toolbar in page coordinates.
+    const pageOffset = () => panel.getBoundingClientRect().top + panel.clientTop + toolbar.offsetHeight - stack.getBoundingClientRect().top;
+    const offset = pageOffset();
+    const scaledOffset = offset > 0 ? offset * ratio : offset;
+    restoreZoomViewport = () => {
+      if (stack.isConnected) panel.scrollTop += scaledOffset - pageOffset();
+    };
+    restoreZoomAfterLayout();
+  });
+
+  function restoreZoomAfterLayout() {
+    const restore = restoreZoomViewport;
+    if (!restore) return;
+    void tick().then(() => {
+      if (restoreZoomViewport === restore) restore();
+    });
   }
 
   $effect(() => {
@@ -539,8 +572,12 @@
   }
 
   function chooseZoom(value: number) {
+    dismissMenu(false);
     zoom = value;
-    focusText();
+    // Let zoom capture the viewport before restoring the editor's native selection.
+    void tick().then(() => {
+      if (surface?.isConnected && !disabled) focusText();
+    });
   }
 
   function changeStyle(value: ParagraphStyle) {
