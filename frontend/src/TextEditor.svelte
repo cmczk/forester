@@ -15,7 +15,7 @@
   import Strikethrough from '@lucide/svelte/icons/strikethrough';
   import Underline from '@lucide/svelte/icons/underline';
   import Undo2 from '@lucide/svelte/icons/undo-2';
-  import { Editor, Extension, InputRule } from '@tiptap/core';
+  import { Editor, Extension, InputRule, isTextSelection } from '@tiptap/core';
   import { FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
   import StarterKit from '@tiptap/starter-kit';
   import { FontService } from '../bindings/changeme/internal/desktop';
@@ -217,6 +217,15 @@
     return false;
   }
 
+  function firstMatchingIndex(start: number, end: number, matches: (index: number) => boolean) {
+    while (start < end) {
+      const middle = Math.floor((start + end) / 2);
+      if (matches(middle)) end = middle;
+      else start = middle + 1;
+    }
+    return start;
+  }
+
   onMount(() => {
     let frame = 0;
     let needsPagination = false;
@@ -232,7 +241,7 @@
       editorProps: {
         attributes: { class: 'writing-typography', role: 'textbox', 'aria-multiline': 'true',
           'aria-label': 'Текст произведения', spellcheck: 'true' },
-        handleKeyDown: handleUnicodeKey,
+        handleKeyDown: (view, event) => handleUnicodeKey(view, event) || moveAcrossPageBreak(view, event),
         handleDOMEvents: {
           keyup: handleUnicodeKeyUp,
           compositionstart: () => {
@@ -256,6 +265,65 @@
       },
     });
     editor = instance;
+
+    function moveAcrossPageBreak(view: Editor['view'], event: KeyboardEvent): boolean {
+      const { key, shiftKey, altKey, ctrlKey, metaKey, isComposing } = event;
+      if ((key !== 'ArrowUp' && key !== 'ArrowDown') || altKey || ctrlKey || metaKey ||
+          isComposing || view.composing || !instance.isEditable || pageFlow.children.length <= 2) return false;
+
+      const { selection } = view.state;
+      if (!isTextSelection(selection) || (!selection.empty && !shiftKey)) return false;
+      const { $head: head, anchor } = selection;
+      const start = head.start();
+      const end = head.end();
+      const up = key === 'ArrowUp';
+      const midpoint = ({ top, bottom }: { top: number; bottom: number }) => (top + bottom) / 2;
+      const caret = view.coordsAtPos(head.pos);
+      const caretY = midpoint(caret);
+      const separatorY = (index: number) => midpoint(pageFlow.children[index * 2 + 1].getBoundingClientRect());
+      const separatorCount = pageFlow.children.length / 2;
+      const nextSeparator = firstMatchingIndex(0, separatorCount, (index) => separatorY(index) > caretY);
+      const boundary = up ? nextSeparator - 1 : nextSeparator;
+      if (boundary < 0 || boundary >= separatorCount - 1) return false;
+
+      // Find where this text block crosses the float, even when the target line is offscreen.
+      const breakY = separatorY(boundary);
+      const belowBreak = (pos: number) => midpoint(view.coordsAtPos(pos)) > breakY;
+      if (up ? belowBreak(start) : !belowBreak(end)) return false;
+      const split = firstMatchingIndex(start, end, belowBreak);
+      const source = view.coordsAtPos(up ? split : split - 1);
+      const sameLine = (a: { top: number; bottom: number }, b: { top: number; bottom: number }) => {
+        // Tight line spacing can make adjacent glyph boxes overlap.
+        if (Math.abs((a.bottom - a.top) - (b.bottom - b.top)) < 0.5) return Math.abs(a.top - b.top) < 0.5;
+        return a.top < b.bottom && b.top < a.bottom;
+      };
+      if (!sameLine(caret, source)) return false;
+
+      const target = up ? split - 1 : split;
+      const targetLine = view.coordsAtPos(target);
+      const step = up ? -1 : 1;
+      let closest = target;
+      let distance = Math.abs(targetLine.left - caret.left);
+      for (let pos = target + step; pos >= start && pos <= end; pos += step) {
+        const bounds = view.coordsAtPos(pos);
+        if (!sameLine(bounds, targetLine)) break;
+        const delta = Math.abs(bounds.left - caret.left);
+        if (delta < distance) {
+          closest = pos;
+          distance = delta;
+        }
+      }
+
+      instance.chain().setTextSelection({ from: shiftKey ? anchor : closest, to: closest }).scrollIntoView().run();
+
+      // The sticky toolbar covers the top of the scroll container.
+      const panel = toolbar.parentElement;
+      if (panel && toolbar.offsetHeight) {
+        const hiddenBy = toolbar.getBoundingClientRect().bottom - view.coordsAtPos(closest).top;
+        if (hiddenBy > 0) panel.scrollTop -= hiddenBy + 5;
+      }
+      return true;
+    }
 
     function schedulePagination(afterEdit = false) {
       needsPagination = true;
