@@ -832,12 +832,11 @@
 {#snippet sidebar(trashSection: Snippet)}
   <aside class="sidebar" id="project-sidebar" aria-label="Проект" hidden={focusMode}>
     {#if !sidebarCollapsed}
-      <div class="project-heading">
-        <button class="back icon-button" type="button" aria-label="К проектам" onclick={() => leave(false)} disabled={leaving}>
-          <ArrowLeft size={18} aria-hidden="true" />
-        </button>
-        <p class="project-name" title={project.project.path}>{project.project.title}</p>
-      </div>
+      <button class="back" type="button" aria-label={`К проектам из «${project.project.title}»`} title={project.project.path}
+        onclick={() => leave(false)} disabled={leaving}>
+        <ArrowLeft size={18} aria-hidden="true" />
+        <span class="project-name">{project.project.title}</span>
+      </button>
     {/if}
 
     <div class="sidebar-texts" id="project-texts" hidden={sidebarCollapsed}>
@@ -1048,17 +1047,29 @@
     inset-block-end: 20px;
     background: transparent;
   }
-  .project-heading { display: flex; flex: none; align-items: center; gap: 12px; padding: 22px 16px 0; }
+  .back {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: var(--control-height);
+    margin: 22px 16px 0;
+    padding: 0 12px;
+    text-align: start;
+  }
   .back, .sidebar-toggle {
     border: 1px solid var(--border);
-    color: var(--accent);
+    color: inherit;
     background: var(--surface);
   }
+  .back :global(svg) { flex-shrink: 0; color: var(--accent); }
   :is(.back, .sidebar-toggle):hover:enabled { border-color: var(--border-hover); background: var(--surface-hover); }
   .sidebar-toggle {
     align-self: flex-end;
     margin-block: auto 10px;
     margin-inline-end: 16px;
+    color: var(--accent);
   }
   .sidebar-collapsed .sidebar-toggle { margin: 0; }
   .sidebar-resizer {
@@ -1086,7 +1097,7 @@
   }
   .resizing { cursor: col-resize; user-select: none; }
   .resizing :global(*) { cursor: inherit !important; }
-  .project-name { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 720; }
+  .project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 720; }
   .sidebar-texts {
     min-width: 0;
     min-height: 0;
@@ -1256,7 +1267,7 @@
     .workspace:not(.sidebar-collapsed, .focus-mode) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
     .workspace:not(.sidebar-collapsed, .focus-mode) .sidebar { max-height: 36vh; border-bottom: 1px solid var(--border); }
     .sidebar-resizer { display: none; }
-    .project-heading { padding-top: 10px; }
+    .back { margin-top: 10px; }
     .sidebar-texts { padding-block: 10px; }
     .sidebar :global(.item-button) { min-height: 32px; }
   }
