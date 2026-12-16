@@ -3,10 +3,13 @@ package desktop
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"changeme/internal/project"
+
+	"github.com/benoitkugler/pdf/reader"
 )
 
 func TestExportTextMarkdown(t *testing.T) {
@@ -61,5 +64,37 @@ func TestExportTextMarkdown(t *testing.T) {
 	}
 	if !export(filepath.Base(path), true) || read() != "# Глава / первая\n\nНовая редакция\n" {
 		t.Fatal("confirmed replacement did not save the new text")
+	}
+}
+
+func TestExportTextPDF(t *testing.T) {
+	directory := t.TempDir()
+	service := &ProjectService{}
+	work := project.Text{
+		Title: "Ліст & <глава>",
+		HTML: `<h2>Начало</h2><ol start="3"><li><p>Первый пункт</p></li></ol>` +
+			strings.Repeat(`<p>Тэкст з <strong>жирным</strong> і <em>курсивным</em> шрыфтам.</p>`, 60),
+	}
+	options, err := service.TextExportOptions(filepath.Join(directory, "Мир.fst"), work.Title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	format := ExportFormat{ID: "pdf", Label: "PDF", Extension: ".pdf"}
+	if !slices.Contains(options.Formats, format) {
+		t.Fatalf("PDF is missing from export options: %+v", options.Formats)
+	}
+	result, err := service.ExportText(work, format.ID, directory, "Глава", false, false)
+	if err != nil || !result.Written || result.Warning != "" {
+		t.Fatalf("export returned %+v, %v", result, err)
+	}
+	doc, _, err := reader.ParsePDFFile(filepath.Join(directory, "Глава.pdf"), reader.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Trailer.Info.Title != work.Title {
+		t.Errorf("PDF title = %q, want %q", doc.Trailer.Info.Title, work.Title)
+	}
+	if pages := doc.Catalog.Pages.Count(); pages < 2 {
+		t.Errorf("PDF has %d pages, want at least 2", pages)
 	}
 }
