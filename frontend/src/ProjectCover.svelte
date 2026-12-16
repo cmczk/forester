@@ -2,9 +2,12 @@
   import type { Snippet } from 'svelte';
   import { ProjectService } from '../bindings/changeme/internal/desktop';
 
-  let { path, preview = $bindable(), empty }: {
+  let { path, title, preview = $bindable(), disabled, onOpen, empty }: {
     path: string;
+    title: string;
     preview?: string;
+    disabled: boolean;
+    onOpen: () => void;
     empty: Snippet;
   } = $props();
 
@@ -27,7 +30,10 @@
 
 <div class="project-cover">
   {#if preview && preview !== failedPreview}
-    <img src={preview} alt="" draggable="false" onerror={() => { failedPreview = preview ?? ''; }} />
+    <button class="project-cover-open" type="button" {disabled} onclick={onOpen} aria-haspopup="dialog"
+      aria-label={`Показать обложку проекта «${title}»`} title="Показать обложку">
+      <img src={preview} alt="" draggable="false" onerror={() => { failedPreview = preview ?? ''; }} />
+    </button>
   {:else if preview === ''}
     {@render empty()}
   {/if}

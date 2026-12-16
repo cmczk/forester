@@ -9,6 +9,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
+  import X from '@lucide/svelte/icons/x';
   import { Window } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject, type RecentProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
@@ -63,6 +64,8 @@
   let deleteTarget = $state<Project | null>(null);
   let deleteDialog: HTMLDialogElement;
   let deleteError = $state('');
+  let coverDialog: HTMLDialogElement;
+  let coverViewer = $state.raw<{ title: string; source?: string; error?: string } | null>(null);
 
   $effect(() => {
     const title = windowTitle;
@@ -185,6 +188,19 @@
     await changeCover(path);
     await tick();
     (button.isConnected ? button : openButton)?.focus({ preventScroll: true });
+  }
+
+  async function showCover(project: ProjectCard) {
+    if (busy || coverDialog.open) return;
+    const request = { title: project.title };
+    coverViewer = request;
+    coverDialog.showModal();
+    try {
+      const source = await ProjectService.CoverOriginal(project.path);
+      if (coverDialog.open && coverViewer === request) coverViewer = { ...request, source };
+    } catch (error) {
+      if (coverDialog.open && coverViewer === request) coverViewer = { ...request, error: errorMessage(error) };
+    }
   }
 
   function showContextMenu(project: ProjectCard, trigger: HTMLButtonElement, point?: MouseEvent, dropdown = false) {
@@ -341,7 +357,8 @@
             const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.project-open');
             if (trigger) showContextMenu(project, trigger, event);
           }}>
-            <ProjectCover path={project.path} bind:preview={project.coverPreview}>
+            <ProjectCover path={project.path} title={project.title} bind:preview={project.coverPreview}
+              disabled={busy} onOpen={() => showCover(project)}>
               {#snippet empty()}
                 <button class="project-cover-add secondary" type="button" disabled={busy}
                   onclick={(event) => addCover(project.path, event.currentTarget)}>
@@ -422,6 +439,26 @@
       </button>
     </div>
   </form>
+</dialog>
+
+<dialog class="cover-dialog" bind:this={coverDialog} aria-labelledby="cover-dialog-title"
+  onclose={() => { if (!coverDialog.open) coverViewer = null; }}>
+  <div class="cover-dialog-heading">
+    <h2 id="cover-dialog-title">{coverViewer?.title}</h2>
+    <button class="icon-button" type="button" aria-label="Закрыть обложку" onclick={() => coverDialog.close()}>
+      <X size={20} aria-hidden="true" />
+    </button>
+  </div>
+  {#if coverViewer?.source}
+    <img src={coverViewer.source} alt={`Обложка проекта «${coverViewer.title}»`}
+      onerror={() => {
+        if (coverViewer) coverViewer = { title: coverViewer.title, error: 'Не удалось показать оригинал обложки.' };
+      }} />
+  {:else if coverViewer?.error}
+    <p class="error" role="alert">{coverViewer.error}</p>
+  {:else if coverViewer}
+    <p class="empty" role="status">Загрузка обложки…</p>
+  {/if}
 </dialog>
 
 <dialog bind:this={deleteDialog} aria-labelledby="delete-title" aria-describedby="delete-description"

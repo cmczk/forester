@@ -130,6 +130,10 @@ func (s *ProjectService) CoverPreview(path string) (string, error) {
 	return project.CoverPreview(path)
 }
 
+func (s *ProjectService) CoverOriginal(path string) (string, error) {
+	return project.CoverOriginal(path)
+}
+
 func (s *ProjectService) SelectCover(path string) (UpdatedCover, error) {
 	if err := project.ValidatePath(path); err != nil {
 		return UpdatedCover{}, err

@@ -25,25 +25,44 @@ const (
 )
 
 func CoverPreview(path string) (string, error) {
-	if err := ValidatePath(path); err != nil {
+	preview, err := readProjectCover(path, coverPreviewName, maxCoverPreviewSize)
+	if err != nil || preview == nil {
 		return "", err
+	}
+	return coverDataURL("png", preview), nil
+}
+
+func CoverOriginal(path string) (string, error) {
+	original, err := readProjectCover(path, coverOriginalName, maxCoverSize)
+	if err != nil {
+		return "", err
+	}
+	if original == nil {
+		return "", errors.New("в проекте отсутствует оригинал обложки")
+	}
+	_, format, err := coverImageConfig(original)
+	if err != nil {
+		return "", err
+	}
+	return coverDataURL(format, original), nil
+}
+
+func readProjectCover(path, name string, limit int64) ([]byte, error) {
+	if err := ValidatePath(path); err != nil {
+		return nil, err
 	}
 	archive, err := zip.OpenReader(path)
 	if archive != nil {
 		defer archive.Close()
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	entries, err := indexArchive(&archive.Reader)
-	if err != nil || entries[coverPreviewName] == nil {
-		return "", err
+	if err != nil || entries[name] == nil {
+		return nil, err
 	}
-	preview, err := readArchiveEntry(entries, coverPreviewName, maxCoverPreviewSize)
-	if err != nil {
-		return "", err
-	}
-	return coverPreviewURL(preview), nil
+	return readArchiveEntry(entries, name, limit)
 }
 
 func SetCover(path, imagePath string) (string, error) {
@@ -87,7 +106,7 @@ func SetCover(path, imagePath string) (string, error) {
 	}); err != nil {
 		return "", err
 	}
-	return coverPreviewURL(preview), nil
+	return coverDataURL("png", preview), nil
 }
 
 func readCoverImage(path string) ([]byte, error) {
@@ -117,13 +136,21 @@ func readCoverImage(path string) ([]byte, error) {
 	return data, nil
 }
 
-func makeCoverPreview(data []byte) ([]byte, error) {
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+func coverImageConfig(data []byte) (image.Config, string, error) {
+	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, errors.New("выберите изображение в формате JPEG, PNG, GIF или WebP")
+		return config, "", errors.New("выберите изображение в формате JPEG, PNG, GIF или WebP")
 	}
 	if config.Width <= 0 || config.Height <= 0 || config.Width > maxCoverPixels/config.Height {
-		return nil, errors.New("размер изображения превышает 32 мегапикселя")
+		return config, "", errors.New("размер изображения превышает 32 мегапикселя")
+	}
+	return config, format, nil
+}
+
+func makeCoverPreview(data []byte) ([]byte, error) {
+	config, _, err := coverImageConfig(data)
+	if err != nil {
+		return nil, err
 	}
 	original, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -142,6 +169,6 @@ func makeCoverPreview(data []byte) ([]byte, error) {
 	return encoded.Bytes(), nil
 }
 
-func coverPreviewURL(preview []byte) string {
-	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(preview)
+func coverDataURL(format string, data []byte) string {
+	return "data:image/" + format + ";base64," + base64.StdEncoding.EncodeToString(data)
 }

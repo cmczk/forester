@@ -3,6 +3,7 @@ package project
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"image"
 	"image/color"
 	"image/draw"
@@ -46,6 +47,9 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 	}
 	if preview, err := CoverPreview(path); preview != "" || err != nil {
 		t.Fatalf("archive preview before adding a cover: %q, %v", preview, err)
+	}
+	if _, err := CoverOriginal(path); err == nil {
+		t.Fatal("original lookup succeeded before adding a cover")
 	}
 
 	imagePath := filepath.Join(directory, "Обложка.png")
@@ -104,6 +108,10 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 	}
 	if preview, err := CoverPreview(moved); preview != replacement || err != nil {
 		t.Fatalf("copied archive lost its new cover: %v", err)
+	}
+	wantOriginal := "data:image/png;base64," + base64.StdEncoding.EncodeToString(original)
+	if got, err := CoverOriginal(moved); got != wantOriginal || err != nil {
+		t.Fatalf("original lookup did not return the full replacement image: %v", err)
 	}
 	reopened, err := Open(moved)
 	if err != nil || len(reopened.Texts) != 1 || reopened.Texts[0] != texts[0] {

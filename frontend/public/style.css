@@ -169,7 +169,15 @@ h1:focus { outline: none; }
     text-align: center;
 }
 .project-cover-add:focus-visible { outline-offset: -3px; }
-.project-cover img {
+.project-cover-open {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.project-cover-open:enabled { cursor: zoom-in; }
+.project-cover-open:focus-visible { z-index: 1; outline-offset: -3px; }
+.project-cover-open img {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -202,6 +210,36 @@ dialog {
 }
 dialog::backdrop { background: #080d0abd; }
 dialog h2 { margin: 0 0 24px; font-size: 1.45rem; letter-spacing: -.025em; }
+dialog.cover-dialog {
+    width: max-content;
+    min-width: min(320px, calc(100% - 32px));
+    padding: 12px;
+}
+.cover-dialog-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.cover-dialog-heading h2 {
+    margin: 0;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+.cover-dialog-heading button {
+    border: 0;
+    color: var(--accent);
+    background: transparent;
+}
+.cover-dialog-heading button:hover { background: var(--surface-hover); }
+.cover-dialog img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(100dvh - 114px);
+    margin-inline: auto;
+    object-fit: contain;
+}
 #delete-title, .delete-path { overflow-wrap: anywhere; }
 .delete-path { color: var(--muted); font-size: .875rem; }
 label { display: block; margin: 16px 0 7px; font-size: .875rem; font-weight: 650; }

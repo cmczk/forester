@@ -17,6 +17,10 @@ export function CloseProject(quit: boolean): $CancellablePromise<void> {
     return $Call.ByID(1574034871, quit);
 }
 
+export function CoverOriginal(path: string): $CancellablePromise<string> {
+    return $Call.ByID(249028902, path);
+}
+
 export function CoverPreview(path: string): $CancellablePromise<string> {
     return $Call.ByID(2819045347, path);
 }
