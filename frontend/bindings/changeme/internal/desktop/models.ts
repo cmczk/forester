@@ -18,6 +18,8 @@ export interface OpenedProject {
     "rootOrder": project$0.RootItem[] | null;
     "characters": project$0.Character[] | null;
     "characterGroups": project$0.CharacterGroup[] | null;
+    "locations": project$0.Location[] | null;
+    "locationGroups": project$0.LocationGroup[] | null;
     "revision": string;
     "editorZoom": number;
     "sidebarWidth": number;

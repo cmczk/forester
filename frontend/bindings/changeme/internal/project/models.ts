@@ -34,6 +34,19 @@ export enum CollectionKind {
     CollectionKindCycle = "cycle",
 };
 
+export interface Location {
+    "id": string;
+    "title": string;
+    "trashed"?: boolean;
+}
+
+export interface LocationGroup {
+    "id": string;
+    "title": string;
+    "locationIds": string[] | null;
+    "trashed"?: boolean;
+}
+
 export interface Project {
     "title": string;
     "path": string;

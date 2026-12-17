@@ -46,6 +46,9 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 	if len(old.Characters) != 0 || len(old.CharacterGroups) != 0 {
 		t.Fatalf("legacy project opened with characters or groups: %+v", old)
 	}
+	if len(old.Locations) != 0 || len(old.LocationGroups) != 0 {
+		t.Fatalf("legacy project opened with locations or groups: %+v", old)
+	}
 	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(archive.Bytes(), after) {
 		t.Fatalf("opening a project changed its archive: %v", err)
 	}
@@ -71,7 +74,16 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 		{ID: "family", Title: "Семья", CharacterIDs: []string{"anna", "mark"}, Trashed: true},
 		{ID: "neighbors", Title: "Соседи", CharacterIDs: []string{}},
 	}
-	revision, err := Save(path, old.Revision, texts, collections, order, characters, groups)
+	worldLocations := []Location{
+		{ID: "gate", Title: "Городские ворота"},
+		{ID: "harbor", Title: "Гавань", Trashed: true},
+	}
+	locationGroups := []LocationGroup{
+		{ID: "city", Title: "Город", LocationIDs: []string{"gate", "harbor"}},
+		{ID: "route", Title: "Маршрут", LocationIDs: []string{"gate"}, Trashed: true},
+		{ID: "woods", Title: "Леса", LocationIDs: []string{}},
+	}
+	revision, err := Save(path, old.Revision, texts, collections, order, characters, groups, worldLocations, locationGroups)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +93,7 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 	}
 	if !reflect.DeepEqual(reopened.Texts, texts) || !reflect.DeepEqual(reopened.Collections, collections) ||
 		!reflect.DeepEqual(reopened.Characters, characters) || !reflect.DeepEqual(reopened.CharacterGroups, groups) ||
+		!reflect.DeepEqual(reopened.Locations, worldLocations) || !reflect.DeepEqual(reopened.LocationGroups, locationGroups) ||
 		reopened.Project.Title != old.Project.Title || reopened.Revision != revision {
 		t.Fatalf("unexpected project after reopening: %+v", reopened)
 	}
@@ -112,7 +125,7 @@ func TestSaveAndOpenMixedRootOrder(t *testing.T) {
 	}
 	collections := []Collection{{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, TextIDs: []string{"hidden"}}}
 	mixed := []RootItem{{ID: "cycle"}, {ID: "cycle", Collection: true}, {ID: "road"}}
-	revision, err := Save(path, document.Revision, texts, collections, mixed, nil, nil)
+	revision, err := Save(path, document.Revision, texts, collections, mixed, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +136,7 @@ func TestSaveAndOpenMixedRootOrder(t *testing.T) {
 		"nested":    {mixed[0], mixed[1], {ID: "hidden"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := Save(path, revision, texts, collections, order, nil, nil); err == nil {
+			if _, err := Save(path, revision, texts, collections, order, nil, nil, nil, nil); err == nil {
 				t.Fatal("saved invalid root order")
 			}
 		})
@@ -150,7 +163,7 @@ func TestSaveRejectsInvalidCollectionLinks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			collections := []Collection{{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, TextIDs: ids}}
-			if _, err := Save(project.Project.Path, project.Revision, texts, collections, []RootItem{{ID: "cycle", Collection: true}}, nil, nil); err == nil {
+			if _, err := Save(project.Project.Path, project.Revision, texts, collections, []RootItem{{ID: "cycle", Collection: true}}, nil, nil, nil, nil); err == nil {
 				t.Fatal("saved invalid collection links")
 			}
 		})
@@ -174,7 +187,7 @@ func TestSaveRejectsInvalidCharacterGroupLinks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			groups := []CharacterGroup{{ID: "friends", Title: "Друзья", CharacterIDs: ids}}
-			if _, err := Save(path, document.Revision, nil, nil, document.RootOrder, characters, groups); err == nil {
+			if _, err := Save(path, document.Revision, nil, nil, document.RootOrder, characters, groups, nil, nil); err == nil {
 				t.Fatal("saved invalid character group links")
 			}
 		})
@@ -197,16 +210,16 @@ func TestSaveAndOpenTrash(t *testing.T) {
 		{ID: "novel", Title: "Роман", Kind: TextKindNovel, Trashed: true},
 	}
 	collections := []Collection{{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, TextIDs: []string{"story", "draft"}, Trashed: true}}
-	revision, err := Save(path, document.Revision, texts, collections, []RootItem{{ID: "story"}}, nil, nil)
+	revision, err := Save(path, document.Revision, texts, collections, []RootItem{{ID: "story"}}, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	order := []RootItem{{ID: "cycle", Collection: true}, {ID: "novel"}, {ID: "story"}}
-	revision, err = Save(path, revision, texts, collections, order, nil, nil)
+	revision, err = Save(path, revision, texts, collections, order, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Save(path, revision, texts, collections, order[:2], nil, nil); err == nil {
+	if _, err := Save(path, revision, texts, collections, order[:2], nil, nil, nil, nil); err == nil {
 		t.Fatal("saved an active text without a visible position")
 	}
 	reopened, err := Open(path)
@@ -220,10 +233,10 @@ func TestSaveAndOpenTrash(t *testing.T) {
 	collections[0].Trashed = false
 	texts[1].Trashed = false
 	texts[2].Trashed = false
-	if _, err := Save(path, revision, texts, collections, order, nil, nil); err == nil {
+	if _, err := Save(path, revision, texts, collections, order, nil, nil, nil, nil); err == nil {
 		t.Fatal("saved a collection-only text at the root of a project with an active parent")
 	}
-	if _, err := Save(path, revision, texts, collections, order[:2], nil, nil); err != nil {
+	if _, err := Save(path, revision, texts, collections, order[:2], nil, nil, nil, nil); err != nil {
 		t.Fatalf("could not restore the collection and its works: %v", err)
 	}
 }
@@ -235,11 +248,11 @@ func TestSaveRejectsStaleProjectRevision(t *testing.T) {
 	}
 	texts := []Text{{ID: "text1", Title: "Рассказ", Kind: TextKindShortStory, HTML: "<p>Актуальный текст</p>"}}
 	order := []RootItem{{ID: "text1"}}
-	if _, err := Save(project.Project.Path, project.Revision, texts, nil, order, nil, nil); err != nil {
+	if _, err := Save(project.Project.Path, project.Revision, texts, nil, order, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	texts[0].HTML = "<p>Устаревший текст</p>"
-	if _, err := Save(project.Project.Path, project.Revision, texts, nil, order, nil, nil); !errors.Is(err, ErrChanged) {
+	if _, err := Save(project.Project.Path, project.Revision, texts, nil, order, nil, nil, nil, nil); !errors.Is(err, ErrChanged) {
 		t.Fatalf("stale save returned %v", err)
 	}
 	reopened, err := Open(project.Project.Path)

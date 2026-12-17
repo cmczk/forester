@@ -72,6 +72,8 @@ type Document struct {
 	RootOrder       []RootItem
 	Characters      []Character
 	CharacterGroups []CharacterGroup
+	Locations       []Location
+	LocationGroups  []LocationGroup
 	Revision        string
 }
 
@@ -95,6 +97,8 @@ type projectManifest struct {
 	RootOrder       []RootItem       `json:"rootOrder"`
 	Characters      []Character      `json:"characters,omitempty"`
 	CharacterGroups []CharacterGroup `json:"characterGroups,omitempty"`
+	Locations       []Location       `json:"locations,omitempty"`
+	LocationGroups  []LocationGroup  `json:"locationGroups,omitempty"`
 }
 
 func Create(title, directory string, createDirectory bool) (Document, error) {
@@ -114,7 +118,7 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 
 	texts := []Text{}
 	collections := []Collection{}
-	metadata, err := makeManifest(title, texts, collections, []RootItem{}, nil, nil)
+	metadata, err := makeManifest(title, texts, collections, []RootItem{}, nil, nil, nil, nil)
 	if err != nil {
 		return Document{}, err
 	}
@@ -194,7 +198,7 @@ func Filename(title, extension, fallback string) string {
 }
 
 func makeManifest(title string, texts []Text, collections []Collection, rootOrder []RootItem,
-	characters []Character, characterGroups []CharacterGroup,
+	characters []Character, characterGroups []CharacterGroup, locations []Location, locationGroups []LocationGroup,
 ) (projectManifest, error) {
 	metadata := projectManifest{
 		Title:           title,
@@ -204,6 +208,8 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 		RootOrder:       rootOrder,
 		Characters:      make([]Character, 0, len(characters)),
 		CharacterGroups: make([]CharacterGroup, 0, len(characterGroups)),
+		Locations:       make([]Location, 0, len(locations)),
+		LocationGroups:  make([]LocationGroup, 0, len(locationGroups)),
 	}
 	for _, text := range texts {
 		if len(text.HTML) > maxTextSize {
@@ -230,6 +236,17 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 			group.CharacterIDs = []string{}
 		}
 		metadata.CharacterGroups = append(metadata.CharacterGroups, group)
+	}
+	for _, location := range locations {
+		location.Title = strings.TrimSpace(location.Title)
+		metadata.Locations = append(metadata.Locations, location)
+	}
+	for _, group := range locationGroups {
+		group.Title = strings.TrimSpace(group.Title)
+		if group.LocationIDs == nil {
+			group.LocationIDs = []string{}
+		}
+		metadata.LocationGroups = append(metadata.LocationGroups, group)
 	}
 	return metadata, metadata.validateContents()
 }
@@ -318,7 +335,10 @@ func (metadata projectManifest) validateContents() error {
 	if err := metadata.validateRootOrder(activeLinks); err != nil {
 		return err
 	}
-	return validateCharacters(metadata.Characters, metadata.CharacterGroups)
+	if err := validateCharacters(metadata.Characters, metadata.CharacterGroups); err != nil {
+		return err
+	}
+	return validateLocations(metadata.Locations, metadata.LocationGroups)
 }
 
 func validItemID(id string) bool {
@@ -407,6 +427,8 @@ func Open(path string) (Document, error) {
 		RootOrder:       metadata.RootOrder,
 		Characters:      metadata.Characters,
 		CharacterGroups: metadata.CharacterGroups,
+		Locations:       metadata.Locations,
+		LocationGroups:  metadata.LocationGroups,
 		Revision:        metadata.Revision,
 	}, nil
 }

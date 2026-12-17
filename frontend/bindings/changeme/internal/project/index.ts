@@ -10,6 +10,8 @@ export type {
     Character,
     CharacterGroup,
     Collection,
+    Location,
+    LocationGroup,
     Project,
     RootItem,
     Text
