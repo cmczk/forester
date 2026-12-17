@@ -686,7 +686,9 @@
 
   function formatDecimal(value: number | null | undefined) {
     if (value == null) return '';
-    return getLocale() === 'ru' ? String(value).replace('.', ',') : String(value);
+    const decimalSeparator = new Intl.NumberFormat(getLocale()).formatToParts(1.1)
+      .find((part) => part.type === 'decimal')?.value ?? '.';
+    return String(value).replace('.', decimalSeparator);
   }
 
   function parseDecimal(value: string) {

@@ -12,6 +12,8 @@ const DefaultLocale = "en"
 var catalogs = map[string]map[string]string{
 	DefaultLocale: loadCatalog(DefaultLocale),
 	"ru":          loadCatalog("ru"),
+	"be":          loadCatalog("be"),
+	"pl":          loadCatalog("pl"),
 }
 
 // The desktop app uses one interface language for all native dialogs and messages.

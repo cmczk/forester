@@ -16,18 +16,29 @@ func TestUserSettingsLanguagePersists(t *testing.T) {
 	if got := service.Language(); got != "en" {
 		t.Fatalf("default language = %q, want en", got)
 	}
-	if err := service.SetLanguage("ru"); err != nil {
-		t.Fatal(err)
-	}
-	i18n.SetLocale("en")
-	restarted := newUserSettingsService(path)
-	if got := restarted.Language(); got != "ru" {
-		t.Fatalf("saved language = %q, want ru", got)
-	}
-	if got := project.ValidatePath("invalid").Error(); got != "неверный путь к файлу проекта" {
-		t.Fatalf("native validation message = %q", got)
-	}
-	if err := restarted.SetLanguage("fr"); err == nil || restarted.Language() != "ru" {
-		t.Fatal("unsupported language should leave the saved language unchanged")
+	for _, test := range []struct {
+		language string
+		message  string
+	}{
+		{"ru", "неверный путь к файлу проекта"},
+		{"be", "недапушчальны шлях да файла праекта"},
+		{"pl", "nieprawidłowa ścieżka do pliku projektu"},
+	} {
+		t.Run(test.language, func(t *testing.T) {
+			if err := service.SetLanguage(test.language); err != nil {
+				t.Fatal(err)
+			}
+			i18n.SetLocale("en")
+			restarted := newUserSettingsService(path)
+			if got := restarted.Language(); got != test.language {
+				t.Fatalf("saved language = %q, want %q", got, test.language)
+			}
+			if got := project.ValidatePath("invalid").Error(); got != test.message {
+				t.Fatalf("native validation message = %q, want %q", got, test.message)
+			}
+			if err := restarted.SetLanguage("fr"); err == nil || restarted.Language() != test.language {
+				t.Fatal("unsupported language should leave the saved language unchanged")
+			}
+		})
 	}
 }

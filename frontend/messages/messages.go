@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 )
 
-//go:embed en.json ru.json
+//go:embed en.json ru.json be.json pl.json
 var files embed.FS
 
 func Load(locale string) (map[string]string, error) {

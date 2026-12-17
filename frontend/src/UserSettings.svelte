@@ -11,6 +11,8 @@
   const languages = [
     { value: 'en', label: 'English', lang: 'en' },
     { value: 'ru', label: 'Русский', lang: 'ru' },
+    { value: 'be', label: 'Беларуская', lang: 'be' },
+    { value: 'pl', label: 'Polski', lang: 'pl' },
   ] as const;
   let heading: HTMLHeadingElement;
   let languageMenu: { focus: () => void };
