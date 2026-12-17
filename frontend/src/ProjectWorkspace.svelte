@@ -9,12 +9,14 @@
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileText from '@lucide/svelte/icons/file-text';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
+  import Gem from '@lucide/svelte/icons/gem';
+  import Globe from '@lucide/svelte/icons/globe';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LibraryBig from '@lucide/svelte/icons/library-big';
-  import MapPin from '@lucide/svelte/icons/map-pin';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import Plus from '@lucide/svelte/icons/plus';
+  import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Users from '@lucide/svelte/icons/users';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
@@ -97,7 +99,9 @@
   let textsExpanded = $state(false);
   let revealedRowID = $state('');
   let charactersExpanded = $state(false);
-  let locationsExpanded = $state(false);
+  let worldExpanded = $state(false);
+  let artifactsExpanded = $state(false);
+  let historyExpanded = $state(false);
   let sidebarToggleLabel = $derived(sidebarCollapsed ? m.expand_sidebar() : m.collapse_sidebar());
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
@@ -923,8 +927,12 @@
       </section>
       {@render emptySidebarSection('characters', m.characters(), Users, m.no_characters(), charactersExpanded,
         () => { charactersExpanded = !charactersExpanded; })}
-      {@render emptySidebarSection('locations', m.locations(), MapPin, m.no_locations(), locationsExpanded,
-        () => { locationsExpanded = !locationsExpanded; })}
+      {@render emptySidebarSection('world', m.world(), Globe, m.no_locations(), worldExpanded,
+        () => { worldExpanded = !worldExpanded; })}
+      {@render emptySidebarSection('artifacts', m.artifacts(), Gem, m.no_artifacts(), artifactsExpanded,
+        () => { artifactsExpanded = !artifactsExpanded; })}
+      {@render emptySidebarSection('history', m.history(), ScrollText, m.no_history_events(), historyExpanded,
+        () => { historyExpanded = !historyExpanded; })}
       {@render trashSection()}
     </div>
 
