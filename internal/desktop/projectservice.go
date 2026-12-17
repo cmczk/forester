@@ -43,6 +43,8 @@ type OpenedProject struct {
 	CharacterGroups []project.CharacterGroup `json:"characterGroups"`
 	Locations       []project.Location       `json:"locations"`
 	LocationGroups  []project.LocationGroup  `json:"locationGroups"`
+	Artifacts       []project.Artifact       `json:"artifacts"`
+	ArtifactGroups  []project.ArtifactGroup  `json:"artifactGroups"`
 	Revision        string                   `json:"revision"`
 	EditorZoom      int                      `json:"editorZoom"`
 	SidebarWidth    int                      `json:"sidebarWidth"`
@@ -256,10 +258,11 @@ func (s *ProjectService) updateProjectSettings(path string, update func(*setting
 func (s *ProjectService) Save(path, revision string, texts []project.Text, collections []project.Collection, rootOrder []project.RootItem,
 	characters []project.Character, characterGroups []project.CharacterGroup,
 	locations []project.Location, locationGroups []project.LocationGroup,
+	artifacts []project.Artifact, artifactGroups []project.ArtifactGroup,
 ) (string, error) {
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
-	updated, err := project.Save(path, revision, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups)
+	updated, err := project.Save(path, revision, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups, artifacts, artifactGroups)
 	if err != nil {
 		return "", i18n.Errorf("native_project_save_failed", err)
 	}
@@ -418,6 +421,7 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 		Project: document.Project, Texts: document.Texts, Collections: document.Collections, RootOrder: document.RootOrder,
 		Characters: document.Characters, CharacterGroups: document.CharacterGroups,
 		Locations: document.Locations, LocationGroups: document.LocationGroups,
+		Artifacts: document.Artifacts, ArtifactGroups: document.ArtifactGroups,
 		Revision: document.Revision, EditorZoom: defaultEditorZoom, SidebarWidth: defaultSidebarWidth,
 	}
 	var warnings []string

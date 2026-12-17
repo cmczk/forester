@@ -29,7 +29,7 @@
   import Users from '@lucide/svelte/icons/users';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
-  import { CollectionKind, TextKind, type Character, type CharacterGroup, type Collection, type Location, type LocationGroup, type RootItem, type Text } from '../bindings/changeme/internal/project';
+  import { CollectionKind, TextKind, type Character, type CharacterGroup, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
   import CharacterDetails from './CharacterDetails.svelte';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
@@ -39,8 +39,13 @@
   import { createItemDrag, moveRelative, type DropPosition, type DropTarget, type ItemLocation, type TextLocation } from './itemDrag';
   import { nextSidebarRow } from './sidebarNavigation';
 
-  type WorkspaceItem = Text | Collection | Character | Location | LocationGroup;
-  type GroupedItemKind = 'character' | 'location';
+  type TitledItem = { id: string; title: string; trashed?: boolean };
+  type TitledGroup = TitledItem & { memberIds: string[] };
+  type TitledSection = { items: TitledItem[]; groups: TitledGroup[]; expanded: boolean };
+  type WorkspaceItem = Text | Collection | Character | TitledItem;
+  const titledKinds = ['location', 'artifact'] as const;
+  type TitledKind = typeof titledKinds[number];
+  type GroupedItemKind = 'character' | TitledKind;
   type GroupedItemSelection = { id: string; groupID: string };
   type GroupedItemSource = GroupedItemSelection & { kind: GroupedItemKind };
   type GroupedItemDrag = {
@@ -49,6 +54,31 @@
     pointerId: number;
     startX: number;
     startY: number;
+  };
+
+  const titledSectionOptions = {
+    location: {
+      id: 'world', label: m.world, icon: Globe, itemIcon: MapPin, groupIcon: MapPinned, addIcon: MapPinPlus,
+      emptyMessage: m.no_locations, unlinkHint: m.remove_location_from_group,
+      addItem: m.add_location, addGroup: m.create_location_group,
+      itemTitle: m.location_title, groupTitle: m.location_group_title,
+      editItem: m.edit_location_title, editGroup: m.edit_location_group_title,
+      revealItem: m.reveal_location, revealGroup: m.reveal_location_group,
+      itemActions: m.location_actions, groupActions: m.location_group_actions,
+      deleteItem: m.delete_location_confirm, deleteGroup: m.delete_location_group_confirm,
+      deleteItemDescription: m.delete_location_description, deleteGroupDescription: m.delete_location_group_description,
+    },
+    artifact: {
+      id: 'artifacts', label: m.artifacts, icon: Gem, itemIcon: Diamond, groupIcon: Gem, addIcon: DiamondPlus,
+      emptyMessage: m.no_artifacts, unlinkHint: m.remove_artifact_from_group,
+      addItem: m.add_artifact, addGroup: m.create_artifact_group,
+      itemTitle: m.artifact_title, groupTitle: m.artifact_group_title,
+      editItem: m.edit_artifact_title, editGroup: m.edit_artifact_group_title,
+      revealItem: m.reveal_artifact, revealGroup: m.reveal_artifact_group,
+      itemActions: m.artifact_actions, groupActions: m.artifact_group_actions,
+      deleteItem: m.delete_artifact_confirm, deleteGroup: m.delete_artifact_group_confirm,
+      deleteItemDescription: m.delete_artifact_description, deleteGroupDescription: m.delete_artifact_group_description,
+    },
   };
 
   let { opened, onClose, onDirtyChange }: {
@@ -76,11 +106,22 @@
   let charactersByID = $derived(new Map(characters.map((character) => [character.id, character])));
   let visibleCharacters = $derived(characters.filter((character) => !character.trashed));
   let visibleCharacterGroups = $derived(characterGroups.filter((group) => !group.trashed));
-  let locations = $state<Location[]>(project.locations ?? []);
-  let locationGroups = $state<LocationGroup[]>(project.locationGroups ?? []);
-  let locationsByID = $derived(new Map(locations.map((location) => [location.id, location])));
-  let visibleLocations = $derived(locations.filter((location) => !location.trashed));
-  let visibleLocationGroups = $derived(locationGroups.filter((group) => !group.trashed));
+  let titledSections = $state<Record<TitledKind, TitledSection>>({
+    location: {
+      items: project.locations ?? [],
+      groups: (project.locationGroups ?? []).map(({ locationIds, ...group }) => ({ ...group, memberIds: locationIds ?? [] })),
+      expanded: false,
+    },
+    artifact: {
+      items: project.artifacts ?? [],
+      groups: (project.artifactGroups ?? []).map(({ artifactIds, ...group }) => ({ ...group, memberIds: artifactIds ?? [] })),
+      expanded: false,
+    },
+  });
+  let titledItemsByID = $derived({
+    location: new Map(titledSections.location.items.map((item) => [item.id, item])),
+    artifact: new Map(titledSections.artifact.items.map((item) => [item.id, item])),
+  });
   let rootOrder = $state<RootItem[]>(initialOrder);
   let textsByID = $derived(new Map(texts.map((text) => [text.id, text])));
   let collectionsByID = $derived(new Map(collections.map((collection) => [collection.id, collection])));
@@ -89,21 +130,24 @@
   let activeTextID = $state(initialItem?.collection ? '' : initialItem?.id ?? '');
   let activeCollectionID = $state(initialItem?.collection ? initialItem.id : '');
   let characterSelection = $state.raw<GroupedItemSelection>();
-  let locationSelection = $state.raw<GroupedItemSelection>();
+  let titledSelection = $state.raw<GroupedItemSelection & { kind: TitledKind }>();
   let activeText = $derived(textsByID.get(activeTextID));
   let activeCollection = $derived(collectionsByID.get(activeCollectionID));
   let activeCharacter = $derived(charactersByID.get(characterSelection?.id ?? ''));
   let activeCharacterGroup = $derived(visibleCharacterGroups.find((group) =>
     group.id === characterSelection?.groupID && group.characterIds?.includes(characterSelection.id)));
-  let activeLocation = $derived(locationsByID.get(locationSelection?.id ?? ''));
-  let activeLocationGroup = $derived(visibleLocationGroups.find((group) =>
-    group.id === locationSelection?.groupID && (!locationSelection.id || group.locationIds?.includes(locationSelection.id))));
-  let activeItem = $derived(activeText ?? activeCollection ?? activeCharacter ?? activeLocation ?? activeLocationGroup);
-  let activeTitleField = $derived(activeCharacter ? m.character_name() : activeLocation ? m.location_title()
-    : activeLocationGroup ? m.location_group_title() : activeText ? m.work_title() : m.collection_title());
-  let revealLabel = $derived(activeCharacter ? m.reveal_character() : activeLocation ? m.reveal_location()
-    : activeLocationGroup ? m.reveal_location_group() : activeText ? m.reveal_work() : m.reveal_collection());
-  let revealList = $derived(activeCharacter ? 'characters-list' : activeLocation || activeLocationGroup ? 'world-list' : 'texts-list');
+  let activeTitledOptions = $derived(titledSelection && titledSectionOptions[titledSelection.kind]);
+  let activeTitledItem = $derived(titledSelection && titledItemsByID[titledSelection.kind].get(titledSelection.id));
+  let activeTitledGroup = $derived(titledSelection && titledSections[titledSelection.kind].groups.find((group) =>
+    !group.trashed && group.id === titledSelection?.groupID && (!titledSelection.id || group.memberIds.includes(titledSelection.id))));
+  let activeItem = $derived(activeText ?? activeCollection ?? activeCharacter ?? activeTitledItem ?? activeTitledGroup);
+  let activeTitleField = $derived(activeCharacter ? m.character_name() : activeTitledOptions
+    ? (activeTitledItem ? activeTitledOptions.itemTitle() : activeTitledOptions.groupTitle())
+    : activeText ? m.work_title() : m.collection_title());
+  let revealLabel = $derived(activeCharacter ? m.reveal_character() : activeTitledOptions
+    ? (activeTitledItem ? activeTitledOptions.revealItem() : activeTitledOptions.revealGroup())
+    : activeText ? m.reveal_work() : m.reveal_collection());
+  let revealList = $derived(activeCharacter ? 'characters-list' : activeTitledOptions ? `${activeTitledOptions.id}-list` : 'texts-list');
   let availableTexts = $derived(texts.filter((text) => !text.trashed && !activeCollection?.textIds?.includes(text.id))
     .map((text) => ({ value: text.id, label: text.title })));
   let trashSources: TrashSource[] = $derived([
@@ -129,24 +173,31 @@
       moveToTrash: (id) => setCharacterGroupTrashed(id, true), restore: (id) => setCharacterGroupTrashed(id, false),
       deletePermanently: deleteCharacterGroup,
     },
-    {
-      kind: 'location', items: locations, icon: MapPin, menuLabel: m.location_actions(), deleteTitle: (title) => m.delete_location_confirm({ title }),
-      deleteDescription: m.delete_location_description(),
-      moveToTrash: (id) => setLocationTrashed(id, true), restore: (id) => setLocationTrashed(id, false), deletePermanently: deleteLocation,
-    },
-    {
-      kind: 'location-group', items: locationGroups, icon: MapPinned, menuLabel: m.location_group_actions(),
-      deleteTitle: (title) => m.delete_location_group_confirm({ title }), deleteDescription: m.delete_location_group_description(),
-      moveToTrash: (id) => setLocationGroupTrashed(id, true), restore: (id) => setLocationGroupTrashed(id, false),
-      deletePermanently: deleteLocationGroup,
-    },
+    ...titledKinds.flatMap((kind): TrashSource[] => {
+      const section = titledSections[kind];
+      const options = titledSectionOptions[kind];
+      return [
+        {
+          kind, items: section.items, icon: options.itemIcon, menuLabel: options.itemActions(),
+          deleteTitle: (title) => options.deleteItem({ title }), deleteDescription: options.deleteItemDescription(),
+          moveToTrash: (id) => setTitledItemTrashed(kind, id, true), restore: (id) => setTitledItemTrashed(kind, id, false),
+          deletePermanently: (id) => deleteTitledItem(kind, id),
+        },
+        {
+          kind: `${kind}-group`, items: section.groups, icon: options.groupIcon, menuLabel: options.groupActions(),
+          deleteTitle: (title) => options.deleteGroup({ title }), deleteDescription: options.deleteGroupDescription(),
+          moveToTrash: (id) => setTitledGroupTrashed(kind, id, true), restore: (id) => setTitledGroupTrashed(kind, id, false),
+          deletePermanently: (id) => deleteTitledGroup(kind, id),
+        },
+      ];
+    }),
   ]);
   const expandedCollections = new SvelteSet<string>();
   const expandedTexts = new SvelteSet<string>();
   const textHeadings = new SvelteMap<string, TextHeading[]>();
   const itemDrag = createItemDrag(dropItem);
   const expandedCharacterGroups = new SvelteSet<string>();
-  const expandedLocationGroups = new SvelteSet<string>();
+  const expandedTitledGroups = { location: new SvelteSet<string>(), artifact: new SvelteSet<string>() };
   let groupedItemDrag = $state.raw<GroupedItemDrag>();
   let draggingGroupedItem = $state(false);
   let groupedItemDropTarget = $state<string>();
@@ -173,8 +224,6 @@
   let textsExpanded = $state(false);
   let revealedRowID = $state('');
   let charactersExpanded = $state(false);
-  let worldExpanded = $state(false);
-  let artifactsExpanded = $state(false);
   let historyExpanded = $state(false);
   let sidebarToggleLabel = $derived(sidebarCollapsed ? m.expand_sidebar() : m.collapse_sidebar());
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
@@ -207,10 +256,10 @@
   let newItemTitle = $state('');
   let newItemHeading = $derived(newItemKind === 'character'
     ? (creatingGroup ? m.create_character_group() : m.add_character())
-    : (creatingGroup ? m.create_location_group() : m.add_location()));
+    : (creatingGroup ? titledSectionOptions[newItemKind].addGroup() : titledSectionOptions[newItemKind].addItem()));
   let newItemField = $derived(newItemKind === 'character'
     ? (creatingGroup ? m.character_group_title() : m.character_name())
-    : (creatingGroup ? m.location_group_title() : m.location_title()));
+    : (creatingGroup ? titledSectionOptions[newItemKind].groupTitle() : titledSectionOptions[newItemKind].itemTitle()));
   let titleEdit = $state<{ item: WorkspaceItem; draft: string }>();
   let titleInput = $state<HTMLInputElement>();
   let titleButton = $state<HTMLButtonElement>();
@@ -395,7 +444,10 @@
         revision = await ProjectService.Save(project.project.path, revision,
           $state.snapshot(texts), $state.snapshot(collections), $state.snapshot(rootOrder),
           $state.snapshot(characters), $state.snapshot(characterGroups),
-          $state.snapshot(locations), $state.snapshot(locationGroups));
+          $state.snapshot(titledSections.location.items),
+          $state.snapshot(titledSections.location.groups).map(({ memberIds, ...group }) => ({ ...group, locationIds: memberIds })),
+          $state.snapshot(titledSections.artifact.items),
+          $state.snapshot(titledSections.artifact.groups).map(({ memberIds, ...group }) => ({ ...group, artifactIds: memberIds })));
         savedEdits = savingEdits;
       }
       return true;
@@ -408,11 +460,11 @@
   }
 
   function selectText(id: string, collectionID = '') {
-    if (!characterSelection && !locationSelection && activeTextID === id && activeCollectionID === collectionID) return;
+    if (!characterSelection && !titledSelection && activeTextID === id && activeCollectionID === collectionID) return;
     commitTitleEdit();
     if (activeTextID !== id && panel) panel.scrollTop = 0;
     characterSelection = undefined;
-    locationSelection = undefined;
+    titledSelection = undefined;
     activeTextID = id;
     activeCollectionID = collectionID;
     if (collectionID) expandedCollections.add(collectionID);
@@ -421,7 +473,7 @@
   function selectCollection(id: string) {
     commitTitleEdit();
     characterSelection = undefined;
-    locationSelection = undefined;
+    titledSelection = undefined;
     activeTextID = '';
     activeCollectionID = id;
   }
@@ -431,19 +483,19 @@
     commitTitleEdit();
     activeTextID = '';
     activeCollectionID = '';
-    locationSelection = undefined;
+    titledSelection = undefined;
     characterSelection = { id, groupID };
     if (groupID) expandedCharacterGroups.add(groupID);
   }
 
-  function selectLocation(id: string, groupID = '') {
-    if (locationSelection?.id === id && locationSelection.groupID === groupID) return;
+  function selectTitledItem(kind: TitledKind, id: string, groupID = '') {
+    if (titledSelection?.kind === kind && titledSelection.id === id && titledSelection.groupID === groupID) return;
     commitTitleEdit();
     activeTextID = '';
     activeCollectionID = '';
     characterSelection = undefined;
-    locationSelection = { id, groupID };
-    if (id && groupID) expandedLocationGroups.add(groupID);
+    titledSelection = { kind, id, groupID };
+    if (id && groupID) expandedTitledGroups[kind].add(groupID);
   }
 
   function toggleCollection(id: string) {
@@ -463,12 +515,13 @@
       charactersExpanded = true;
       if (activeCharacterGroup) expandedCharacterGroups.add(activeCharacterGroup.id);
       rowID = groupedItemRowID('character', activeCharacter.id, activeCharacterGroup?.id);
-    } else if (activeLocation || activeLocationGroup) {
-      worldExpanded = true;
-      if (activeLocation && activeLocationGroup) expandedLocationGroups.add(activeLocationGroup.id);
-      rowID = activeLocation
-        ? groupedItemRowID('location', activeLocation.id, activeLocationGroup?.id)
-        : `location-group-row-${activeLocationGroup?.id}`;
+    } else if (titledSelection) {
+      const { kind } = titledSelection;
+      titledSections[kind].expanded = true;
+      if (activeTitledItem && activeTitledGroup) expandedTitledGroups[kind].add(activeTitledGroup.id);
+      rowID = activeTitledItem
+        ? groupedItemRowID(kind, activeTitledItem.id, activeTitledGroup?.id)
+        : `${kind}-group-row-${titledSelection.groupID}`;
     } else {
       textsExpanded = true;
       if (activeText && activeCollectionID) expandedCollections.add(activeCollectionID);
@@ -548,18 +601,21 @@
     recordEdit();
   }
 
-  function dropLocation(source: GroupedItemSource, targetID: string) {
-    const location = locationsByID.get(source.id);
-    const from = locationGroups.find((group) => group.id === source.groupID);
-    const target = locationGroups.find((group) => group.id === targetID);
-    if (!location || location.trashed || target?.trashed || from?.trashed) return;
+  function dropTitledItem(kind: TitledKind, source: GroupedItemSelection, targetID: string) {
+    const item = titledItemsByID[kind].get(source.id);
+    const { groups } = titledSections[kind];
+    const from = groups.find((group) => group.id === source.groupID);
+    const target = groups.find((group) => group.id === targetID);
+    if (!item || item.trashed || target?.trashed || from?.trashed) return;
     if (targetID && target) {
-      expandedLocationGroups.add(target.id);
-      if (target.locationIds?.includes(source.id)) return;
-      target.locationIds = [...(target.locationIds ?? []), source.id];
-    } else if (!targetID && from?.locationIds?.includes(source.id)) {
-      from.locationIds = from.locationIds.filter((id) => id !== source.id);
-      if (locationSelection?.id === source.id && locationSelection.groupID === from.id) selectLocation(source.id);
+      expandedTitledGroups[kind].add(target.id);
+      if (target.memberIds.includes(source.id)) return;
+      target.memberIds.push(source.id);
+    } else if (!targetID && from?.memberIds.includes(source.id)) {
+      from.memberIds = from.memberIds.filter((id) => id !== source.id);
+      if (titledSelection?.kind === kind && titledSelection.id === source.id && titledSelection.groupID === from.id) {
+        selectTitledItem(kind, source.id);
+      }
     } else {
       return;
     }
@@ -608,7 +664,7 @@
     cancelGroupedItemDrag(event);
     if (leaving || target === undefined) return;
     if (drag.source.kind === 'character') dropCharacter(drag.source, target);
-    else dropLocation(drag.source, target);
+    else dropTitledItem(drag.source.kind, drag.source, target);
   }
 
   function cancelGroupedItemDrag(event?: PointerEvent) {
@@ -659,52 +715,58 @@
     expandedCharacterGroups.delete(id);
   }
 
-  function setLocationTrashed(id: string, trashed: boolean) {
-    const location = locationsByID.get(id);
-    if (!location) return;
+  function setTitledItemTrashed(kind: TitledKind, id: string, trashed: boolean) {
+    const item = titledItemsByID[kind].get(id);
+    if (!item) return;
     cancelGroupedItemDrag();
-    location.trashed = trashed;
-    if (!trashed) worldExpanded = true;
-    else if (locationSelection?.id === id) selectAfterLocationRemoval();
+    item.trashed = trashed;
+    if (!trashed) titledSections[kind].expanded = true;
+    else if (titledSelection?.kind === kind && titledSelection.id === id) selectAfterTitledItemRemoval(kind);
   }
 
-  function deleteLocation(id: string) {
+  function deleteTitledItem(kind: TitledKind, id: string) {
     cancelGroupedItemDrag();
-    locations = locations.filter((location) => location.id !== id);
-    for (const group of locationGroups) {
-      if (group.locationIds?.includes(id)) group.locationIds = group.locationIds.filter((member) => member !== id);
+    const section = titledSections[kind];
+    section.items = section.items.filter((item) => item.id !== id);
+    for (const group of section.groups) {
+      if (group.memberIds.includes(id)) group.memberIds = group.memberIds.filter((member) => member !== id);
     }
-    if (locationSelection?.id === id) selectAfterLocationRemoval();
+    if (titledSelection?.kind === kind && titledSelection.id === id) selectAfterTitledItemRemoval(kind);
   }
 
-  function selectAfterLocationRemoval() {
-    const parent = visibleLocationGroups.find((group) => group.id === locationSelection?.groupID);
-    if (parent) selectLocation('', parent.id);
-    else if (visibleLocations[0]) selectLocation(visibleLocations[0].id);
-    else if (visibleLocationGroups[0]) selectLocation('', visibleLocationGroups[0].id);
+  function selectAfterTitledItemRemoval(kind: TitledKind) {
+    const section = titledSections[kind];
+    const parent = section.groups.find((group) => !group.trashed && group.id === titledSelection?.groupID);
+    const nextItem = section.items.find((item) => !item.trashed);
+    const nextGroup = section.groups.find((group) => !group.trashed);
+    if (parent) selectTitledItem(kind, '', parent.id);
+    else if (nextItem) selectTitledItem(kind, nextItem.id);
+    else if (nextGroup) selectTitledItem(kind, '', nextGroup.id);
     else selectNearbyRoot(-1);
   }
 
-  function setLocationGroupTrashed(id: string, trashed: boolean) {
-    const group = locationGroups.find((group) => group.id === id);
+  function setTitledGroupTrashed(kind: TitledKind, id: string, trashed: boolean) {
+    const section = titledSections[kind];
+    const group = section.groups.find((group) => group.id === id);
     if (!group) return;
     cancelGroupedItemDrag();
     group.trashed = trashed;
-    if (trashed) selectAfterLocationGroupRemoval(id);
-    else worldExpanded = true;
+    if (trashed) selectAfterTitledGroupRemoval(kind, id);
+    else section.expanded = true;
   }
 
-  function deleteLocationGroup(id: string) {
+  function deleteTitledGroup(kind: TitledKind, id: string) {
     cancelGroupedItemDrag();
-    locationGroups = locationGroups.filter((group) => group.id !== id);
-    expandedLocationGroups.delete(id);
-    selectAfterLocationGroupRemoval(id);
+    const section = titledSections[kind];
+    section.groups = section.groups.filter((group) => group.id !== id);
+    expandedTitledGroups[kind].delete(id);
+    selectAfterTitledGroupRemoval(kind, id);
   }
 
-  function selectAfterLocationGroupRemoval(id: string) {
-    if (locationSelection?.groupID !== id) return;
-    if (locationSelection.id) selectLocation(locationSelection.id);
-    else selectAfterLocationRemoval();
+  function selectAfterTitledGroupRemoval(kind: TitledKind, id: string) {
+    if (titledSelection?.kind !== kind || titledSelection.groupID !== id) return;
+    if (titledSelection.id) selectTitledItem(kind, titledSelection.id);
+    else selectAfterTitledItemRemoval(kind);
   }
 
   function dropTextInCollection(source: TextLocation, collectionID: string, placement?: { id: string; position: 'before' | 'after' }) {
@@ -908,11 +970,12 @@
   function navigateItems(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
     const row = nextSidebarRow(event);
     if (!row) return;
-    const { textId, collectionId = '', characterId, characterGroupId, locationId, locationGroupId } = row.dataset;
+    const { textId, collectionId = '', characterId, characterGroupId, locationId, locationGroupId, artifactId, artifactGroupId } = row.dataset;
     if (textId) selectText(textId, collectionId);
     else if (collectionId) selectCollection(collectionId);
     else if (characterId) selectCharacter(characterId, characterGroupId);
-    else if (locationId || locationGroupId) selectLocation(locationId ?? '', locationGroupId);
+    else if (locationId || locationGroupId) selectTitledItem('location', locationId ?? '', locationGroupId);
+    else if (artifactId || artifactGroupId) selectTitledItem('artifact', artifactId ?? '', artifactGroupId);
     row.focus();
   }
 
@@ -922,8 +985,7 @@
 
   function editTitleLabel(title: string) {
     if (activeCharacter) return m.edit_character_name({ name: title });
-    if (activeLocation) return m.edit_location_title({ title });
-    if (activeLocationGroup) return m.edit_location_group_title({ title });
+    if (activeTitledOptions) return activeTitledItem ? activeTitledOptions.editItem({ title }) : activeTitledOptions.editGroup({ title });
     return activeText ? m.edit_work_title({ title }) : m.edit_collection_title({ title });
   }
 
@@ -1071,44 +1133,46 @@
     projectTrash.showMenu(event, { kind: 'character-group', id }, { onDuplicate: () => duplicateCharacterGroup(id) });
   }
 
-  async function duplicateLocation(id: string, group?: LocationGroup) {
-    const index = locations.findIndex((location) => location.id === id);
-    const location = locations[index];
-    const memberIDs = group?.locationIds;
-    const memberIndex = memberIDs?.indexOf(id) ?? -1;
-    if (!location || location.trashed || (group && memberIndex < 0)) return;
+  async function duplicateTitledItem(kind: TitledKind, id: string, groupID: string) {
+    const { items, groups } = titledSections[kind];
+    const index = items.findIndex((item) => item.id === id);
+    const item = items[index];
+    const group = groups.find((group) => group.id === groupID);
+    const memberIndex = group?.memberIds.indexOf(id) ?? -1;
+    if (!item || item.trashed || (groupID && (!group || group.trashed || memberIndex < 0))) return;
 
-    const copy = { id: newItemID(), title: m.copy_title({ title: location.title }) };
-    locations.splice(index + 1, 0, copy);
-    memberIDs?.splice(memberIndex + 1, 0, copy.id);
+    const copy = { id: newItemID(), title: m.copy_title({ title: item.title }) };
+    items.splice(index + 1, 0, copy);
+    group?.memberIds.splice(memberIndex + 1, 0, copy.id);
     saveItemChange();
     await tick();
-    document.getElementById(groupedItemRowID('location', copy.id, group?.id))?.focus({ preventScroll: true });
+    document.getElementById(groupedItemRowID(kind, copy.id, groupID))?.focus({ preventScroll: true });
   }
 
-  async function duplicateLocationGroup(id: string) {
-    const index = locationGroups.findIndex((group) => group.id === id);
-    const group = locationGroups[index];
+  async function duplicateTitledGroup(kind: TitledKind, id: string) {
+    const { groups } = titledSections[kind];
+    const index = groups.findIndex((group) => group.id === id);
+    const group = groups[index];
     if (!group || group.trashed) return;
 
-    const copy = { id: newItemID(), title: m.copy_title({ title: group.title }), locationIds: [...(group.locationIds ?? [])] };
-    locationGroups.splice(index + 1, 0, copy);
-    expandedLocationGroups.add(copy.id);
+    const copy = { id: newItemID(), title: m.copy_title({ title: group.title }), memberIds: [...group.memberIds] };
+    groups.splice(index + 1, 0, copy);
+    expandedTitledGroups[kind].add(copy.id);
     saveItemChange();
     await tick();
-    document.getElementById(`location-group-row-${copy.id}`)?.focus({ preventScroll: true });
+    document.getElementById(`${kind}-group-row-${copy.id}`)?.focus({ preventScroll: true });
   }
 
   function showGroupedItemMenu(event: TrashMenuEvent, { kind, id, groupID }: GroupedItemSource) {
     projectTrash.showMenu(event, { kind, id }, {
       onDuplicate: () => kind === 'character'
         ? duplicateCharacter(id, characterGroups.find((group) => group.id === groupID))
-        : duplicateLocation(id, locationGroups.find((group) => group.id === groupID)),
+        : duplicateTitledItem(kind, id, groupID),
     });
   }
 
-  function showLocationGroupMenu(event: TrashMenuEvent, id: string) {
-    projectTrash.showMenu(event, { kind: 'location-group', id }, { onDuplicate: () => duplicateLocationGroup(id) });
+  function showTitledGroupMenu(event: TrashMenuEvent, kind: TitledKind, id: string) {
+    projectTrash.showMenu(event, { kind: `${kind}-group`, id }, { onDuplicate: () => duplicateTitledGroup(kind, id) });
   }
 
   async function addText(event: SubmitEvent) {
@@ -1173,13 +1237,14 @@
       }
       charactersExpanded = true;
     } else {
+      const section = titledSections[newItemKind];
       if (creatingGroup) {
-        locationGroups.push({ id, title: label, locationIds: [] });
-        expandedLocationGroups.add(id);
+        section.groups.push({ id, title: label, memberIds: [] });
+        expandedTitledGroups[newItemKind].add(id);
       } else {
-        locations.push({ id, title: label });
+        section.items.push({ id, title: label });
       }
-      worldExpanded = true;
+      section.expanded = true;
     }
     recordEdit();
     addNamedItemDialog.close();
@@ -1300,21 +1365,20 @@
   </li>
 {/snippet}
 
-{#snippet groupedItemRow(kind: GroupedItemKind, item: Character | Location, groupID = '')}
+{#snippet groupedItemRow(kind: GroupedItemKind, item: Character | TitledItem, groupID = '')}
   {@const { id } = item}
   {@const source = { kind, id, groupID }}
   {@const rowID = groupedItemRowID(kind, id, groupID)}
   {@const title = itemTitle(item)}
   {@const isCharacter = kind === 'character'}
-  {@const active = isCharacter ? activeCharacter : activeLocation}
-  {@const activeGroup = isCharacter ? activeCharacterGroup : activeLocationGroup}
-  {@const Icon = isCharacter ? User : MapPin}
+  {@const active = isCharacter ? activeCharacter : titledSelection?.kind === kind ? activeTitledItem : undefined}
+  {@const activeGroup = isCharacter ? activeCharacterGroup : activeTitledGroup}
+  {@const Icon = kind === 'character' ? User : titledSectionOptions[kind].itemIcon}
   <li>
     <button type="button" class="item-button grouped-item-row" id={rowID} {title}
       disabled={leaving} aria-haspopup="menu"
       aria-current={active?.id === id && (activeGroup?.id ?? '') === groupID ? 'true' : undefined}
-      data-character-id={isCharacter ? id : undefined} data-character-group-id={isCharacter ? groupID : undefined}
-      data-location-id={!isCharacter ? id : undefined} data-location-group-id={!isCharacter ? groupID : undefined}
+      {...{ [`data-${kind}-id`]: id, [`data-${kind}-group-id`]: groupID }}
       class:revealed-row={revealedRowID === rowID}
       class:dragged-grouped-item={draggingGroupedItem && groupedItemDrag?.source.kind === kind
         && groupedItemDrag.source.id === id && groupedItemDrag.source.groupID === groupID}
@@ -1323,8 +1387,8 @@
       onpointercancel={cancelGroupedItemDrag} onlostpointercapture={cancelGroupedItemDrag}
       onclick={(event) => {
         if (event.detail !== 0 && skipGroupedItemClick) return;
-        if (isCharacter) selectCharacter(id, groupID);
-        else selectLocation(id, groupID);
+        if (kind === 'character') selectCharacter(id, groupID);
+        else selectTitledItem(kind, id, groupID);
         event.currentTarget.focus({ preventScroll: true });
       }}
       onblur={clearRevealedRow}
@@ -1403,66 +1467,71 @@
   </section>
 {/snippet}
 
-{#snippet worldSection()}
-  <section class="sidebar-section" aria-labelledby="world-heading">
+{#snippet titledSidebarSection(kind: TitledKind)}
+  {@const section = titledSections[kind]}
+  {@const options = titledSectionOptions[kind]}
+  {@const { id, icon: Icon, itemIcon: ItemIcon, groupIcon: GroupIcon, addIcon: AddIcon } = options}
+  {@const visibleItems = section.items.filter((item) => !item.trashed)}
+  {@const visibleGroups = section.groups.filter((group) => !group.trashed)}
+  <section class="sidebar-section" aria-labelledby={`${id}-heading`}>
     <div class="texts-header">
-      <button class="texts-toggle" id="world-heading" type="button" data-ripple-parent aria-expanded={worldExpanded}
-        aria-controls="world-list" title={m.remove_location_from_group()} data-group-kind="location" data-group-drop=""
-        data-item-drop={groupedItemDrag?.source.kind === 'location' && groupedItemDropTarget === '' ? 'inside' : undefined}
-        onclick={() => { worldExpanded = !worldExpanded; }}>
-        <Globe size={16} aria-hidden="true" />
-        <span>{m.world()}</span>
+      <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={section.expanded}
+        aria-controls={`${id}-list`} title={options.unlinkHint()} data-group-kind={kind} data-group-drop=""
+        data-item-drop={groupedItemDrag?.source.kind === kind && groupedItemDropTarget === '' ? 'inside' : undefined}
+        onclick={() => { section.expanded = !section.expanded; }}>
+        <Icon size={16} aria-hidden="true" />
+        <span>{options.label()}</span>
       </button>
       <div class="texts-actions">
-        <button class="icon-button" type="button" aria-label={m.add_location()} title={m.add_location()}
-          onclick={() => showAddNamedItem('location', false)} disabled={leaving}>
-          <MapPinPlus size={20} aria-hidden="true" />
+        <button class="icon-button" type="button" aria-label={options.addItem()} title={options.addItem()}
+          onclick={() => showAddNamedItem(kind, false)} disabled={leaving}>
+          <AddIcon size={20} aria-hidden="true" />
         </button>
-        <button class="icon-button" type="button" aria-label={m.create_location_group()} title={m.create_location_group()}
-          onclick={() => showAddNamedItem('location', true)} disabled={leaving}>
-          {@render addGroupIcon(MapPin, 'world-group-icon-mask')}
+        <button class="icon-button" type="button" aria-label={options.addGroup()} title={options.addGroup()}
+          onclick={() => showAddNamedItem(kind, true)} disabled={leaving}>
+          {@render addGroupIcon(ItemIcon, `${id}-group-icon-mask`)}
         </button>
       </div>
     </div>
-    <nav id="world-list" aria-labelledby="world-heading" hidden={!worldExpanded}>
+    <nav id={`${id}-list`} aria-labelledby={`${id}-heading`} hidden={!section.expanded}>
       <ul class="item-list">
-        {#each visibleLocations as location (location.id)}
-          {@render groupedItemRow('location', location)}
+        {#each visibleItems as item (item.id)}
+          {@render groupedItemRow(kind, item)}
         {/each}
-        {#each visibleLocationGroups as group (group.id)}
-          {@const expanded = expandedLocationGroups.has(group.id)}
-          {@const rowID = `location-group-row-${group.id}`}
-          <li data-group-kind="location" data-group-drop={group.id}>
+        {#each visibleGroups as group (group.id)}
+          {@const expanded = expandedTitledGroups[kind].has(group.id)}
+          {@const rowID = `${kind}-group-row-${group.id}`}
+          <li data-group-kind={kind} data-group-drop={group.id}>
             <button type="button" class="item-button" id={rowID} title={group.title} disabled={leaving}
-              aria-expanded={expanded} aria-controls={`location-group-${group.id}`} aria-haspopup="menu"
-              aria-current={!activeLocation && activeLocationGroup?.id === group.id ? 'true' : undefined}
-              data-location-group-id={group.id} class:revealed-row={revealedRowID === rowID}
-              data-item-drop={groupedItemDrag?.source.kind === 'location' && groupedItemDropTarget === group.id ? 'inside' : undefined}
+              aria-expanded={expanded} aria-controls={`${kind}-group-${group.id}`} aria-haspopup="menu"
+              aria-current={titledSelection?.kind === kind && !activeTitledItem && activeTitledGroup?.id === group.id ? 'true' : undefined}
+              {...{ [`data-${kind}-group-id`]: group.id }} class:revealed-row={revealedRowID === rowID}
+              data-item-drop={groupedItemDrag?.source.kind === kind && groupedItemDropTarget === group.id ? 'inside' : undefined}
               onblur={clearRevealedRow}
-              oncontextmenu={(event) => showLocationGroupMenu(event, group.id)}
-              onkeydown={(event) => { showLocationGroupMenu(event, group.id); navigateItems(event); }}
+              oncontextmenu={(event) => showTitledGroupMenu(event, kind, group.id)}
+              onkeydown={(event) => { showTitledGroupMenu(event, kind, group.id); navigateItems(event); }}
               onclick={() => {
-                selectLocation('', group.id);
-                if (expanded) expandedLocationGroups.delete(group.id);
-                else expandedLocationGroups.add(group.id);
+                selectTitledItem(kind, '', group.id);
+                if (expanded) expandedTitledGroups[kind].delete(group.id);
+                else expandedTitledGroups[kind].add(group.id);
               }}>
-              <MapPinned size={16} aria-hidden="true" />
+              <GroupIcon size={16} aria-hidden="true" />
               <span class="item-name">{group.title}</span>
               <ChevronRight class="item-caret" size={14} aria-hidden="true" />
             </button>
-            <ul class="item-children" id={`location-group-${group.id}`} hidden={!expanded}>
+            <ul class="item-children" id={`${kind}-group-${group.id}`} hidden={!expanded}>
               {#if expanded}
-                {#each group.locationIds ?? [] as id (id)}
-                  {@const location = locationsByID.get(id)}
-                  {#if location && !location.trashed}{@render groupedItemRow('location', location, group.id)}{/if}
+                {#each group.memberIds as id (id)}
+                  {@const item = titledItemsByID[kind].get(id)}
+                  {#if item && !item.trashed}{@render groupedItemRow(kind, item, group.id)}{/if}
                 {/each}
               {/if}
             </ul>
           </li>
         {/each}
       </ul>
-      {#if !visibleLocations.length && !visibleLocationGroups.length}
-        <p class="empty-sidebar-section">{m.no_locations()}</p>
+      {#if !visibleItems.length && !visibleGroups.length}
+        <p class="empty-sidebar-section">{options.emptyMessage()}</p>
       {/if}
     </nav>
   </section>
@@ -1557,9 +1626,8 @@
         </nav>
       </section>
       {@render charactersSection()}
-      {@render worldSection()}
-      {@render emptySidebarSection('artifacts', m.artifacts(), Gem, m.no_artifacts(), artifactsExpanded,
-        () => { artifactsExpanded = !artifactsExpanded; }, Diamond, DiamondPlus, m.add_artifact(), m.create_artifact_group())}
+      {@render titledSidebarSection('location')}
+      {@render titledSidebarSection('artifact')}
       {@render emptySidebarSection('history', m.history(), ScrollText, m.no_history_events(), historyExpanded,
         () => { historyExpanded = !historyExpanded; }, Calendar, CalendarPlus, m.add_history_event(), m.create_history_event_group())}
       {@render trashSection()}

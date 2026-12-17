@@ -7,6 +7,8 @@ export {
 } from "./models.js";
 
 export type {
+    Artifact,
+    ArtifactGroup,
     Character,
     CharacterGroup,
     Collection,

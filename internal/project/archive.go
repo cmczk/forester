@@ -74,6 +74,8 @@ type Document struct {
 	CharacterGroups []CharacterGroup
 	Locations       []Location
 	LocationGroups  []LocationGroup
+	Artifacts       []Artifact
+	ArtifactGroups  []ArtifactGroup
 	Revision        string
 }
 
@@ -99,6 +101,8 @@ type projectManifest struct {
 	CharacterGroups []CharacterGroup `json:"characterGroups,omitempty"`
 	Locations       []Location       `json:"locations,omitempty"`
 	LocationGroups  []LocationGroup  `json:"locationGroups,omitempty"`
+	Artifacts       []Artifact       `json:"artifacts,omitempty"`
+	ArtifactGroups  []ArtifactGroup  `json:"artifactGroups,omitempty"`
 }
 
 func Create(title, directory string, createDirectory bool) (Document, error) {
@@ -118,7 +122,7 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 
 	texts := []Text{}
 	collections := []Collection{}
-	metadata, err := makeManifest(title, texts, collections, []RootItem{}, nil, nil, nil, nil)
+	metadata, err := makeManifest(title, texts, collections, []RootItem{}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		return Document{}, err
 	}
@@ -199,6 +203,7 @@ func Filename(title, extension, fallback string) string {
 
 func makeManifest(title string, texts []Text, collections []Collection, rootOrder []RootItem,
 	characters []Character, characterGroups []CharacterGroup, locations []Location, locationGroups []LocationGroup,
+	artifacts []Artifact, artifactGroups []ArtifactGroup,
 ) (projectManifest, error) {
 	metadata := projectManifest{
 		Title:           title,
@@ -210,6 +215,8 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 		CharacterGroups: make([]CharacterGroup, 0, len(characterGroups)),
 		Locations:       make([]Location, 0, len(locations)),
 		LocationGroups:  make([]LocationGroup, 0, len(locationGroups)),
+		Artifacts:       make([]Artifact, 0, len(artifacts)),
+		ArtifactGroups:  make([]ArtifactGroup, 0, len(artifactGroups)),
 	}
 	for _, text := range texts {
 		if len(text.HTML) > maxTextSize {
@@ -247,6 +254,17 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 			group.LocationIDs = []string{}
 		}
 		metadata.LocationGroups = append(metadata.LocationGroups, group)
+	}
+	for _, artifact := range artifacts {
+		artifact.Title = strings.TrimSpace(artifact.Title)
+		metadata.Artifacts = append(metadata.Artifacts, artifact)
+	}
+	for _, group := range artifactGroups {
+		group.Title = strings.TrimSpace(group.Title)
+		if group.ArtifactIDs == nil {
+			group.ArtifactIDs = []string{}
+		}
+		metadata.ArtifactGroups = append(metadata.ArtifactGroups, group)
 	}
 	return metadata, metadata.validateContents()
 }
@@ -338,7 +356,10 @@ func (metadata projectManifest) validateContents() error {
 	if err := validateCharacters(metadata.Characters, metadata.CharacterGroups); err != nil {
 		return err
 	}
-	return validateLocations(metadata.Locations, metadata.LocationGroups)
+	if err := validateLocations(metadata.Locations, metadata.LocationGroups); err != nil {
+		return err
+	}
+	return validateArtifacts(metadata.Artifacts, metadata.ArtifactGroups)
 }
 
 func validItemID(id string) bool {
@@ -429,6 +450,8 @@ func Open(path string) (Document, error) {
 		CharacterGroups: metadata.CharacterGroups,
 		Locations:       metadata.Locations,
 		LocationGroups:  metadata.LocationGroups,
+		Artifacts:       metadata.Artifacts,
+		ArtifactGroups:  metadata.ArtifactGroups,
 		Revision:        metadata.Revision,
 	}, nil
 }

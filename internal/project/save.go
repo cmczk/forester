@@ -59,6 +59,7 @@ func openEditableProjectArchive(path string) (_ *editableProjectArchive, err err
 
 func Save(path, revision string, texts []Text, collections []Collection, rootOrder []RootItem,
 	characters []Character, characterGroups []CharacterGroup, locations []Location, locationGroups []LocationGroup,
+	artifacts []Artifact, artifactGroups []ArtifactGroup,
 ) (string, error) {
 	source, err := openEditableProjectArchive(path)
 	if err != nil {
@@ -69,7 +70,7 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 	if previous.Revision != revision {
 		return "", ErrChanged
 	}
-	metadata, err := makeManifest(previous.Title, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups)
+	metadata, err := makeManifest(previous.Title, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups, artifacts, artifactGroups)
 	if err != nil {
 		return "", err
 	}

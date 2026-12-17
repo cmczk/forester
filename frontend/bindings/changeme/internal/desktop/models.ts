@@ -20,6 +20,8 @@ export interface OpenedProject {
     "characterGroups": project$0.CharacterGroup[] | null;
     "locations": project$0.Location[] | null;
     "locationGroups": project$0.LocationGroup[] | null;
+    "artifacts": project$0.Artifact[] | null;
+    "artifactGroups": project$0.ArtifactGroup[] | null;
     "revision": string;
     "editorZoom": number;
     "sidebarWidth": number;

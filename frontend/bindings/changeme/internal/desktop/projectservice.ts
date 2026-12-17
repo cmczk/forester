@@ -68,8 +68,8 @@ export function Reveal(path: string): $CancellablePromise<void> {
     return $Call.ByID(3417649663, path);
 }
 
-export function Save(path: string, revision: string, texts: project$0.Text[] | null, collections: project$0.Collection[] | null, rootOrder: project$0.RootItem[] | null, characters: project$0.Character[] | null, characterGroups: project$0.CharacterGroup[] | null, locations: project$0.Location[] | null, locationGroups: project$0.LocationGroup[] | null): $CancellablePromise<string> {
-    return $Call.ByID(542733607, path, revision, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups);
+export function Save(path: string, revision: string, texts: project$0.Text[] | null, collections: project$0.Collection[] | null, rootOrder: project$0.RootItem[] | null, characters: project$0.Character[] | null, characterGroups: project$0.CharacterGroup[] | null, locations: project$0.Location[] | null, locationGroups: project$0.LocationGroup[] | null, artifacts: project$0.Artifact[] | null, artifactGroups: project$0.ArtifactGroup[] | null): $CancellablePromise<string> {
+    return $Call.ByID(542733607, path, revision, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups, artifacts, artifactGroups);
 }
 
 export function SelectCover(path: string): $CancellablePromise<$models.UpdatedCover> {
