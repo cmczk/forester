@@ -15,7 +15,7 @@ import (
 
 func TestProjectCoverTravelsWithArchive(t *testing.T) {
 	directory := t.TempDir()
-	path := filepath.Join(directory, "Мир.fst")
+	path := filepath.Join(directory, "Мир.forest")
 	const sharedName = "world/locations.json"
 	const sharedData = `[{"name":"Застава"}]`
 	archive, err := os.Create(path)
@@ -98,7 +98,7 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	moved := filepath.Join(t.TempDir(), "Копия.fst")
+	moved := filepath.Join(t.TempDir(), "Копия.forest")
 	data, err := os.ReadFile(renamed.Path)
 	if err != nil {
 		t.Fatal(err)

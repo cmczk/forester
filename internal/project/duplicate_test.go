@@ -13,7 +13,7 @@ import (
 
 func TestDuplicatePreservesArchive(t *testing.T) {
 	directory := t.TempDir()
-	path := filepath.Join(directory, "Мир.fst")
+	path := filepath.Join(directory, "Мир.forest")
 	entries := map[string]string{
 		manifestName:       `{"title":"Мир","revision":"original","texts":[{"id":"draft","title":"Черновик","kind":"novel","trashed":true}],"rootOrder":[{"id":"draft"}],"custom":9007199254740993}`,
 		"texts/draft.html": "<p>Черновик</p>",
@@ -38,7 +38,7 @@ func TestDuplicatePreservesArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conflict := filepath.Join(directory, "Мир (copy).fst")
+	conflict := filepath.Join(directory, "Мир (copy).forest")
 	if err := os.WriteFile(conflict, []byte("existing"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestDuplicatePreservesArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := Project{Title: "Мир (copy 2)", Path: filepath.Join(directory, "Мир (copy 2).fst")}
+	expected := Project{Title: "Мир (copy 2)", Path: filepath.Join(directory, "Мир (copy 2).forest")}
 	if duplicated != expected {
 		t.Fatalf("duplicate = %+v, want %+v", duplicated, expected)
 	}
@@ -83,7 +83,7 @@ func TestDuplicatePreservesArchive(t *testing.T) {
 			t.Fatalf("entry %q changed: %q, %v", name, data, err)
 		}
 	}
-	if _, err := Duplicate(filepath.Join(directory, "missing.fst")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := Duplicate(filepath.Join(directory, "missing.forest")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("duplicate of missing project returned %v", err)
 	}
 }

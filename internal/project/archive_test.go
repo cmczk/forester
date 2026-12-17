@@ -13,7 +13,7 @@ import (
 )
 
 func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "Трилогия.fst")
+	path := filepath.Join(t.TempDir(), "Трилогия.forest")
 	var archive bytes.Buffer
 	writer := zip.NewWriter(&archive)
 	const shared = "world/locations.json"

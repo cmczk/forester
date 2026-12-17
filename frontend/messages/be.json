@@ -150,7 +150,7 @@
   "native_export_stat_failed": "не ўдалося праверыць файл экспарту: %w",
   "native_filename_exists": "файл %q ужо існуе ў гэтай папцы",
   "native_fontconfig_no_fonts": "Fontconfig не вярнуў спіс шрыфтоў",
-  "native_forester_file_required": "выберыце файл Forester з пашырэннем .fst",
+  "native_forester_file_required": "выберыце файл Forester з пашырэннем .forest",
   "native_home_directory_failed": "не ўдалося вызначыць хатнюю папку: %w",
   "native_image_file_required": "выберыце файл выявы",
   "native_image_filter": "Выявы (JPEG, PNG, GIF, WebP)",

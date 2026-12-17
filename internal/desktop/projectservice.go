@@ -133,7 +133,7 @@ func (s *ProjectService) SelectProject() (string, error) {
 		CanChooseFiles: true,
 		Directory:      existingDirectory(s.defaultDirectory),
 		Window:         s.window,
-		Filters:        []application.FileFilter{{DisplayName: i18n.Text("native_project_filter"), Pattern: "*.fst;*.FST"}},
+		Filters:        []application.FileFilter{{DisplayName: i18n.Text("native_project_filter"), Pattern: "*.forest;*.FOREST"}},
 	}).PromptForSingleSelection()
 }
 

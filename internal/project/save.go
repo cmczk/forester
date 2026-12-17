@@ -106,7 +106,7 @@ func (source *editableProjectArchive) replace(write func(io.Writer) error) error
 }
 
 func (source *editableProjectArchive) stage(directory string, write func(io.Writer) error) (_ string, err error) {
-	temp, err := os.CreateTemp(directory, ".forester-*.fst")
+	temp, err := os.CreateTemp(directory, ".forester-*.forest")
 	if err != nil {
 		return "", err
 	}

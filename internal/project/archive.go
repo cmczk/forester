@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	projectExtension = ".fst"
+	projectExtension = ".forest"
 	manifestName     = "manifest.json"
 	maxManifestSize  = 16 * 1024 * 1024
 	maxTextSize      = 16 * 1024 * 1024

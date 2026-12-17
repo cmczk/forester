@@ -11,7 +11,7 @@ import (
 )
 
 func TestRenamePreservesUnknownData(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "original.fst")
+	path := filepath.Join(t.TempDir(), "original.forest")
 	archive, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestRenamePreservesUnknownData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(project.Path) != "Новое название.fst" {
+	if filepath.Base(project.Path) != "Новое название.forest" {
 		t.Fatalf("unexpected archive path after rename: %q", project.Path)
 	}
 	updated, err := zip.OpenReader(project.Path)

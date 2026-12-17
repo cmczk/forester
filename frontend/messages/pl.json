@@ -150,7 +150,7 @@
   "native_export_stat_failed": "nie udało się sprawdzić eksportowanego pliku: %w",
   "native_filename_exists": "plik %q już istnieje w tym folderze",
   "native_fontconfig_no_fonts": "Fontconfig nie zwrócił listy czcionek",
-  "native_forester_file_required": "wybierz plik Forester z rozszerzeniem .fst",
+  "native_forester_file_required": "wybierz plik Forester z rozszerzeniem .forest",
   "native_home_directory_failed": "nie udało się znaleźć katalogu domowego: %w",
   "native_image_file_required": "wybierz plik obrazu",
   "native_image_filter": "Obrazy (JPEG, PNG, GIF, WebP)",

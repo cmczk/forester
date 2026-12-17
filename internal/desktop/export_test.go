@@ -19,7 +19,7 @@ func TestExportTextMarkdown(t *testing.T) {
 		Title: "Глава / первая",
 		HTML:  `<h2>Начало</h2><p style="line-height: 1.5">Текст &amp; <strong>жирный</strong>, <em>курсив</em>, <u>подчёркнутый</u> и <s>зачёркнутый</s>.</p><ol start="3"><li><p>Пункт</p><ul><li><p>Вложенный пункт</p></li></ul></li></ol><blockquote><p>Цитата</p></blockquote>`,
 	}
-	options, err := service.TextExportOptions(filepath.Join(directory, "Мир.fst"), text.Title)
+	options, err := service.TextExportOptions(filepath.Join(directory, "Мир.forest"), text.Title)
 	if err != nil || options.Directory != directory || options.Filename != "Глава - первая" {
 		t.Fatalf("export options = %+v, %v", options, err)
 	}
@@ -75,7 +75,7 @@ func TestExportTextPDF(t *testing.T) {
 		HTML: `<h2>Начало</h2><ol start="3"><li><p>Первый пункт</p></li></ol>` +
 			strings.Repeat(`<p>Тэкст з <strong>жирным</strong> і <em>курсивным</em> шрыфтам.</p>`, 60),
 	}
-	options, err := service.TextExportOptions(filepath.Join(directory, "Мир.fst"), work.Title)
+	options, err := service.TextExportOptions(filepath.Join(directory, "Мир.forest"), work.Title)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestExportTextHTML(t *testing.T) {
 			`<span style="font-family: &quot;DejaVu Serif&quot;; font-size: 18pt"><strong>выделение</strong></span>.</p>` +
 			`<ol start="3"><li><p>Пункт</p></li></ol>`,
 	}
-	options, err := service.TextExportOptions(filepath.Join(directory, "Мир.fst"), work.Title)
+	options, err := service.TextExportOptions(filepath.Join(directory, "Мир.forest"), work.Title)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -69,7 +69,7 @@ func TestRenameUpdatesRecentsAndPreservesTextContents(t *testing.T) {
 	if err := service.SetSidebarWidth(first.Project.Path, 365); err != nil {
 		t.Fatal(err)
 	}
-	expected := project.Project{Title: "Трилогия", Path: filepath.Join(directory, "Трилогия.fst")}
+	expected := project.Project{Title: "Трилогия", Path: filepath.Join(directory, "Трилогия.forest")}
 	if err := service.recent.Remember(expected); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestDuplicateProjectAddsRecentAndCopiesSettings(t *testing.T) {
 	if service.projectOpen.Load() {
 		t.Fatal("duplicating a project opened it")
 	}
-	duplicated := project.Project{Title: "Мир (copy)", Path: filepath.Join(directory, "Мир (copy).fst")}
+	duplicated := project.Project{Title: "Мир (copy)", Path: filepath.Join(directory, "Мир (copy).forest")}
 	want := []RecentProject{recentProjectFromDisk(t, duplicated), recentProjectFromDisk(t, original.Project)}
 	if recent, err := service.RecentProjects(); err != nil || !reflect.DeepEqual(recent, want) {
 		t.Fatalf("recent projects = %+v, %v, want %+v", recent, err, want)
@@ -210,7 +210,7 @@ func TestRecentProjectsTrackMissingArchives(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := opened.Project.Path
-	movedPath := filepath.Join(directory, "moved.fst")
+	movedPath := filepath.Join(directory, "moved.forest")
 	wantAvailable := recentProjectFromDisk(t, opened.Project)
 	if err := os.Rename(path, movedPath); err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestDeleteProjectRemovesArchiveAndRecentEntry(t *testing.T) {
 func TestDeleteProjectKeepsDirectoryAtRecentPath(t *testing.T) {
 	directory := t.TempDir()
 	service := newProjectService(directory, filepath.Join(directory, "recent.json"))
-	path := filepath.Join(directory, "replaced.fst")
+	path := filepath.Join(directory, "replaced.forest")
 	if err := os.Mkdir(path, 0700); err != nil {
 		t.Fatal(err)
 	}
