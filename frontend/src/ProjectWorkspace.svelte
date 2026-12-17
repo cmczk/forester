@@ -4,8 +4,12 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import BookOpen from '@lucide/svelte/icons/book-open';
+  import Calendar from '@lucide/svelte/icons/calendar';
+  import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Crosshair from '@lucide/svelte/icons/crosshair';
+  import Diamond from '@lucide/svelte/icons/diamond';
+  import DiamondPlus from '@lucide/svelte/icons/diamond-plus';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileText from '@lucide/svelte/icons/file-text';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
@@ -13,6 +17,8 @@
   import Globe from '@lucide/svelte/icons/globe';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LibraryBig from '@lucide/svelte/icons/library-big';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import MapPinPlus from '@lucide/svelte/icons/map-pin-plus';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import Plus from '@lucide/svelte/icons/plus';
@@ -1207,7 +1213,25 @@
   </section>
 {/snippet}
 
-{#snippet emptySidebarSection(id: string, title: string, Icon: typeof FileText, emptyMessage: string, expanded: boolean, toggle: () => void)}
+{#snippet addGroupIcon(Icon: typeof FileText, maskID: string)}
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <mask id={maskID}>
+      <rect width="24" height="24" fill="white" stroke="none" />
+      <Icon y={7} size={16} color="black" fill="black" strokeWidth={4.5} absoluteStrokeWidth overflow="visible" />
+    </mask>
+    <g mask={`url(#${maskID})`}>
+      <Icon x={5} size={16} strokeWidth={1.75} absoluteStrokeWidth />
+    </g>
+    <Icon y={7} size={16} strokeWidth={1.75} absoluteStrokeWidth />
+    <path d="M20 15v6m-3-3h6" />
+  </svg>
+{/snippet}
+
+{#snippet emptySidebarSection(
+  id: string, title: string, Icon: typeof FileText, emptyMessage: string, expanded: boolean, toggle: () => void,
+  ItemIcon: typeof FileText, AddIcon: typeof FileText, addLabel: string, groupLabel: string
+)}
   <section class="sidebar-section" aria-labelledby={`${id}-heading`}>
     <div class="texts-header">
       <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={expanded}
@@ -1215,6 +1239,14 @@
         <Icon size={16} aria-hidden="true" />
         <span>{title}</span>
       </button>
+      <div class="texts-actions">
+        <button class="icon-button" type="button" aria-label={addLabel} title={addLabel} aria-disabled="true">
+          <AddIcon size={20} aria-hidden="true" />
+        </button>
+        <button class="icon-button" type="button" aria-label={groupLabel} title={groupLabel} aria-disabled="true">
+          {@render addGroupIcon(ItemIcon, `${id}-group-icon-mask`)}
+        </button>
+      </div>
     </div>
     <div id={`${id}-list`} hidden={!expanded}>
       <p class="empty-sidebar-section">{emptyMessage}</p>
@@ -1271,11 +1303,11 @@
       </section>
       {@render charactersSection()}
       {@render emptySidebarSection('world', m.world(), Globe, m.no_locations(), worldExpanded,
-        () => { worldExpanded = !worldExpanded; })}
+        () => { worldExpanded = !worldExpanded; }, MapPin, MapPinPlus, m.add_location(), m.create_location_group())}
       {@render emptySidebarSection('artifacts', m.artifacts(), Gem, m.no_artifacts(), artifactsExpanded,
-        () => { artifactsExpanded = !artifactsExpanded; })}
+        () => { artifactsExpanded = !artifactsExpanded; }, Diamond, DiamondPlus, m.add_artifact(), m.create_artifact_group())}
       {@render emptySidebarSection('history', m.history(), ScrollText, m.no_history_events(), historyExpanded,
-        () => { historyExpanded = !historyExpanded; })}
+        () => { historyExpanded = !historyExpanded; }, Calendar, CalendarPlus, m.add_history_event(), m.create_history_event_group())}
       {@render trashSection()}
     </div>
 
