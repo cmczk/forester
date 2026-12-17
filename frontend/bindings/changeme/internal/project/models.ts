@@ -4,6 +4,8 @@
 export interface Character {
     "id": string;
     "name": string;
+    "shortDescription"?: string;
+    "description"?: string;
     "trashed"?: boolean;
 }
 

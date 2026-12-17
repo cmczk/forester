@@ -23,6 +23,7 @@
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import { CollectionKind, TextKind, type Character, type CharacterGroup, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
+  import CharacterDetails from './CharacterDetails.svelte';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import TextExport from './TextExport.svelte';
@@ -316,6 +317,12 @@
       text.html = html;
       recordEdit();
     }
+  }
+
+  function editCharacterDescription(character: Character, field: 'shortDescription' | 'description', value: string) {
+    if ((character[field] ?? '') === value) return;
+    character[field] = value;
+    recordEdit();
   }
 
   function changeTextKind(kind: TextKind) {
@@ -892,7 +899,12 @@
     const memberIndex = memberIDs?.indexOf(id) ?? -1;
     if (!character || character.trashed || (group && memberIndex < 0)) return;
 
-    const copy = { id: newItemID(), name: m.copy_title({ title: character.name }) };
+    const copy: Character = {
+      id: newItemID(),
+      name: m.copy_title({ title: character.name }),
+      shortDescription: character.shortDescription,
+      description: character.description,
+    };
     characters.splice(index + 1, 0, copy);
     memberIDs?.splice(memberIndex + 1, 0, copy.id);
     saveItemChange();
@@ -1357,6 +1369,11 @@
             onCreate={() => showAddText(collection)} onLink={(id) => linkText(collection, id)}
             onOpen={(id) => selectText(id, collection.id)} onMove={(id, offset) => moveText(collection, id, offset)}
             onRemove={(id) => removeTextLink(collection, id)} onTextMenu={(event, id) => showTextMenu(event, id, collection.id)} />
+        {/key}
+      {:else if activeCharacter}
+        {#key activeCharacter.id}
+          {@const character = activeCharacter}
+          <CharacterDetails {character} disabled={leaving} onEdit={(field, value) => editCharacterDescription(character, field, value)} />
         {/key}
       {/if}
     </main>

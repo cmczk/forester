@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -58,7 +59,13 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 		{ID: "cycle", Title: "Застава", Kind: CollectionKindCycle, TextIDs: []string{"outpost", "return"}},
 	}
 	order := []RootItem{{ID: "outpost"}, {ID: "road"}, {ID: "stories", Collection: true}, {ID: "cycle", Collection: true}}
-	characters := []Character{{ID: "anna", Name: "Анна"}, {ID: "mark", Name: "Марк", Trashed: true}}
+	characters := []Character{
+		{
+			ID: "anna", Name: "Анна", ShortDescription: "Анна хранит ключи от городских ворот.",
+			Description: strings.Repeat("Она выросла в портовом городе.\n", 1500),
+		},
+		{ID: "mark", Name: "Марк", Trashed: true},
+	}
 	groups := []CharacterGroup{
 		{ID: "friends", Title: "Друзья", CharacterIDs: []string{"anna", "mark"}},
 		{ID: "family", Title: "Семья", CharacterIDs: []string{"anna", "mark"}, Trashed: true},

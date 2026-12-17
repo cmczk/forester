@@ -8,9 +8,11 @@ import (
 )
 
 type Character struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Trashed bool   `json:"trashed,omitempty"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	ShortDescription string `json:"shortDescription,omitempty"`
+	Description      string `json:"description,omitempty"`
+	Trashed          bool   `json:"trashed,omitempty"`
 }
 
 type CharacterGroup struct {

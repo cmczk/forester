@@ -18,7 +18,7 @@ import (
 const (
 	projectExtension = ".fst"
 	manifestName     = "manifest.json"
-	maxManifestSize  = 64 * 1024
+	maxManifestSize  = 16 * 1024 * 1024
 	maxTextSize      = 16 * 1024 * 1024
 )
 
@@ -337,7 +337,7 @@ func writeProjectArchive(out io.Writer, metadata projectManifest, texts []Text, 
 
 func writeArchiveContents(out io.Writer, data []byte, texts []Text, extra []*zip.File) error {
 	if len(data) > maxManifestSize {
-		return errors.New(i18n.Text("native_project_work_data_too_large"))
+		return errors.New(i18n.Text("native_project_metadata_too_large"))
 	}
 	archive := zip.NewWriter(out)
 	manifest, err := archive.Create(manifestName)
