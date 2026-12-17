@@ -6,6 +6,7 @@
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Calendar from '@lucide/svelte/icons/calendar';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
+  import CalendarRange from '@lucide/svelte/icons/calendar-range';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Crosshair from '@lucide/svelte/icons/crosshair';
   import Diamond from '@lucide/svelte/icons/diamond';
@@ -43,7 +44,7 @@
   type TitledGroup = TitledItem & { memberIds: string[] };
   type TitledSection = { items: TitledItem[]; groups: TitledGroup[]; expanded: boolean };
   type WorkspaceItem = Text | Collection | Character | TitledItem;
-  const titledKinds = ['location', 'artifact'] as const;
+  const titledKinds = ['location', 'artifact', 'history-event'] as const;
   type TitledKind = typeof titledKinds[number];
   type GroupedItemKind = 'character' | TitledKind;
   type GroupedItemSelection = { id: string; groupID: string };
@@ -78,6 +79,17 @@
       itemActions: m.artifact_actions, groupActions: m.artifact_group_actions,
       deleteItem: m.delete_artifact_confirm, deleteGroup: m.delete_artifact_group_confirm,
       deleteItemDescription: m.delete_artifact_description, deleteGroupDescription: m.delete_artifact_group_description,
+    },
+    'history-event': {
+      id: 'history', label: m.history, icon: ScrollText, itemIcon: Calendar, groupIcon: CalendarRange, addIcon: CalendarPlus,
+      emptyMessage: m.no_history_events, unlinkHint: m.remove_history_event_from_group,
+      addItem: m.add_history_event, addGroup: m.create_history_event_group,
+      itemTitle: m.history_event_title, groupTitle: m.history_event_group_title,
+      editItem: m.edit_history_event_title, editGroup: m.edit_history_event_group_title,
+      revealItem: m.reveal_history_event, revealGroup: m.reveal_history_event_group,
+      itemActions: m.history_event_actions, groupActions: m.history_event_group_actions,
+      deleteItem: m.delete_history_event_confirm, deleteGroup: m.delete_history_event_group_confirm,
+      deleteItemDescription: m.delete_history_event_description, deleteGroupDescription: m.delete_history_event_group_description,
     },
   };
 
@@ -117,10 +129,16 @@
       groups: (project.artifactGroups ?? []).map(({ artifactIds, ...group }) => ({ ...group, memberIds: artifactIds ?? [] })),
       expanded: false,
     },
+    'history-event': {
+      items: project.historyEvents ?? [],
+      groups: (project.historyEventGroups ?? []).map(({ eventIds, ...group }) => ({ ...group, memberIds: eventIds ?? [] })),
+      expanded: false,
+    },
   });
   let titledItemsByID = $derived({
     location: new Map(titledSections.location.items.map((item) => [item.id, item])),
     artifact: new Map(titledSections.artifact.items.map((item) => [item.id, item])),
+    'history-event': new Map(titledSections['history-event'].items.map((item) => [item.id, item])),
   });
   let rootOrder = $state<RootItem[]>(initialOrder);
   let textsByID = $derived(new Map(texts.map((text) => [text.id, text])));
@@ -197,7 +215,11 @@
   const textHeadings = new SvelteMap<string, TextHeading[]>();
   const itemDrag = createItemDrag(dropItem);
   const expandedCharacterGroups = new SvelteSet<string>();
-  const expandedTitledGroups = { location: new SvelteSet<string>(), artifact: new SvelteSet<string>() };
+  const expandedTitledGroups = {
+    location: new SvelteSet<string>(),
+    artifact: new SvelteSet<string>(),
+    'history-event': new SvelteSet<string>(),
+  };
   let groupedItemDrag = $state.raw<GroupedItemDrag>();
   let draggingGroupedItem = $state(false);
   let groupedItemDropTarget = $state<string>();
@@ -224,7 +246,6 @@
   let textsExpanded = $state(false);
   let revealedRowID = $state('');
   let charactersExpanded = $state(false);
-  let historyExpanded = $state(false);
   let sidebarToggleLabel = $derived(sidebarCollapsed ? m.expand_sidebar() : m.collapse_sidebar());
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
@@ -447,7 +468,9 @@
           $state.snapshot(titledSections.location.items),
           $state.snapshot(titledSections.location.groups).map(({ memberIds, ...group }) => ({ ...group, locationIds: memberIds })),
           $state.snapshot(titledSections.artifact.items),
-          $state.snapshot(titledSections.artifact.groups).map(({ memberIds, ...group }) => ({ ...group, artifactIds: memberIds })));
+          $state.snapshot(titledSections.artifact.groups).map(({ memberIds, ...group }) => ({ ...group, artifactIds: memberIds })),
+          $state.snapshot(titledSections['history-event'].items),
+          $state.snapshot(titledSections['history-event'].groups).map(({ memberIds, ...group }) => ({ ...group, eventIds: memberIds })));
         savedEdits = savingEdits;
       }
       return true;
@@ -970,12 +993,14 @@
   function navigateItems(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
     const row = nextSidebarRow(event);
     if (!row) return;
-    const { textId, collectionId = '', characterId, characterGroupId, locationId, locationGroupId, artifactId, artifactGroupId } = row.dataset;
+    const { textId, collectionId = '', characterId, characterGroupId, groupedKind } = row.dataset;
     if (textId) selectText(textId, collectionId);
     else if (collectionId) selectCollection(collectionId);
     else if (characterId) selectCharacter(characterId, characterGroupId);
-    else if (locationId || locationGroupId) selectTitledItem('location', locationId ?? '', locationGroupId);
-    else if (artifactId || artifactGroupId) selectTitledItem('artifact', artifactId ?? '', artifactGroupId);
+    else {
+      const kind = titledKinds.find((kind) => kind === groupedKind);
+      if (kind) selectTitledItem(kind, row.getAttribute(`data-${kind}-id`) ?? '', row.getAttribute(`data-${kind}-group-id`) ?? '');
+    }
     row.focus();
   }
 
@@ -1378,7 +1403,7 @@
     <button type="button" class="item-button grouped-item-row" id={rowID} {title}
       disabled={leaving} aria-haspopup="menu"
       aria-current={active?.id === id && (activeGroup?.id ?? '') === groupID ? 'true' : undefined}
-      {...{ [`data-${kind}-id`]: id, [`data-${kind}-group-id`]: groupID }}
+      data-grouped-kind={kind} {...{ [`data-${kind}-id`]: id, [`data-${kind}-group-id`]: groupID }}
       class:revealed-row={revealedRowID === rowID}
       class:dragged-grouped-item={draggingGroupedItem && groupedItemDrag?.source.kind === kind
         && groupedItemDrag.source.id === id && groupedItemDrag.source.groupID === groupID}
@@ -1505,7 +1530,7 @@
             <button type="button" class="item-button" id={rowID} title={group.title} disabled={leaving}
               aria-expanded={expanded} aria-controls={`${kind}-group-${group.id}`} aria-haspopup="menu"
               aria-current={titledSelection?.kind === kind && !activeTitledItem && activeTitledGroup?.id === group.id ? 'true' : undefined}
-              {...{ [`data-${kind}-group-id`]: group.id }} class:revealed-row={revealedRowID === rowID}
+              data-grouped-kind={kind} {...{ [`data-${kind}-group-id`]: group.id }} class:revealed-row={revealedRowID === rowID}
               data-item-drop={groupedItemDrag?.source.kind === kind && groupedItemDropTarget === group.id ? 'inside' : undefined}
               onblur={clearRevealedRow}
               oncontextmenu={(event) => showTitledGroupMenu(event, kind, group.id)}
@@ -1550,32 +1575,6 @@
     <Icon y={7} size={16} strokeWidth={1.75} absoluteStrokeWidth />
     <path d="M20 15v6m-3-3h6" />
   </svg>
-{/snippet}
-
-{#snippet emptySidebarSection(
-  id: string, title: string, Icon: typeof FileText, emptyMessage: string, expanded: boolean, toggle: () => void,
-  ItemIcon: typeof FileText, AddIcon: typeof FileText, addLabel: string, groupLabel: string
-)}
-  <section class="sidebar-section" aria-labelledby={`${id}-heading`}>
-    <div class="texts-header">
-      <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={expanded}
-        aria-controls={`${id}-list`} onclick={toggle}>
-        <Icon size={16} aria-hidden="true" />
-        <span>{title}</span>
-      </button>
-      <div class="texts-actions">
-        <button class="icon-button" type="button" aria-label={addLabel} title={addLabel} aria-disabled="true">
-          <AddIcon size={20} aria-hidden="true" />
-        </button>
-        <button class="icon-button" type="button" aria-label={groupLabel} title={groupLabel} aria-disabled="true">
-          {@render addGroupIcon(ItemIcon, `${id}-group-icon-mask`)}
-        </button>
-      </div>
-    </div>
-    <div id={`${id}-list`} hidden={!expanded}>
-      <p class="empty-sidebar-section">{emptyMessage}</p>
-    </div>
-  </section>
 {/snippet}
 
 {#snippet sidebar(trashSection: Snippet)}
@@ -1626,10 +1625,9 @@
         </nav>
       </section>
       {@render charactersSection()}
-      {@render titledSidebarSection('location')}
-      {@render titledSidebarSection('artifact')}
-      {@render emptySidebarSection('history', m.history(), ScrollText, m.no_history_events(), historyExpanded,
-        () => { historyExpanded = !historyExpanded; }, Calendar, CalendarPlus, m.add_history_event(), m.create_history_event_group())}
+      {#each titledKinds as kind (kind)}
+        {@render titledSidebarSection(kind)}
+      {/each}
       {@render trashSection()}
     </div>
 

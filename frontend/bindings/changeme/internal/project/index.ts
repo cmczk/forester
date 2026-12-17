@@ -12,6 +12,8 @@ export type {
     Character,
     CharacterGroup,
     Collection,
+    HistoryEvent,
+    HistoryEventGroup,
     Location,
     LocationGroup,
     Project,

@@ -47,6 +47,19 @@ export enum CollectionKind {
     CollectionKindCycle = "cycle",
 };
 
+export interface HistoryEvent {
+    "id": string;
+    "title": string;
+    "trashed"?: boolean;
+}
+
+export interface HistoryEventGroup {
+    "id": string;
+    "title": string;
+    "eventIds": string[] | null;
+    "trashed"?: boolean;
+}
+
 export interface Location {
     "id": string;
     "title": string;

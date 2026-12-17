@@ -22,6 +22,8 @@ export interface OpenedProject {
     "locationGroups": project$0.LocationGroup[] | null;
     "artifacts": project$0.Artifact[] | null;
     "artifactGroups": project$0.ArtifactGroup[] | null;
+    "historyEvents": project$0.HistoryEvent[] | null;
+    "historyEventGroups": project$0.HistoryEventGroup[] | null;
     "revision": string;
     "editorZoom": number;
     "sidebarWidth": number;

@@ -72,7 +72,7 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 		t.Fatalf("adding a cover: %v", err)
 	}
 	texts := []Text{{ID: "text1", Title: "История", Kind: TextKindNovella, HTML: "<p>Продолжение истории</p>"}}
-	if _, err := Save(path, opened.Revision, texts, nil, []RootItem{{ID: "text1"}}, nil, nil, nil, nil, nil, nil); err != nil {
+	if _, err := Save(path, opened.Revision, texts, nil, []RootItem{{ID: "text1"}}, nil, nil, nil, nil, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := CoverPreview(path); got != first || err != nil {
