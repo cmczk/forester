@@ -35,14 +35,16 @@ type ProjectService struct {
 }
 
 type OpenedProject struct {
-	Project      project.Project      `json:"project"`
-	Texts        []project.Text       `json:"texts"`
-	Collections  []project.Collection `json:"collections"`
-	RootOrder    []project.RootItem   `json:"rootOrder"`
-	Revision     string               `json:"revision"`
-	EditorZoom   int                  `json:"editorZoom"`
-	SidebarWidth int                  `json:"sidebarWidth"`
-	Warning      string               `json:"warning"`
+	Project         project.Project          `json:"project"`
+	Texts           []project.Text           `json:"texts"`
+	Collections     []project.Collection     `json:"collections"`
+	RootOrder       []project.RootItem       `json:"rootOrder"`
+	Characters      []project.Character      `json:"characters"`
+	CharacterGroups []project.CharacterGroup `json:"characterGroups"`
+	Revision        string                   `json:"revision"`
+	EditorZoom      int                      `json:"editorZoom"`
+	SidebarWidth    int                      `json:"sidebarWidth"`
+	Warning         string                   `json:"warning"`
 }
 
 type RecentProject struct {
@@ -249,10 +251,12 @@ func (s *ProjectService) updateProjectSettings(path string, update func(*setting
 	return s.settings.WriteProject(path, preferences)
 }
 
-func (s *ProjectService) Save(path, revision string, texts []project.Text, collections []project.Collection, rootOrder []project.RootItem) (string, error) {
+func (s *ProjectService) Save(path, revision string, texts []project.Text, collections []project.Collection, rootOrder []project.RootItem,
+	characters []project.Character, characterGroups []project.CharacterGroup,
+) (string, error) {
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
-	updated, err := project.Save(path, revision, texts, collections, rootOrder)
+	updated, err := project.Save(path, revision, texts, collections, rootOrder, characters, characterGroups)
 	if err != nil {
 		return "", i18n.Errorf("native_project_save_failed", err)
 	}
@@ -409,6 +413,7 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 	s.projectOpen.Store(true)
 	opened := OpenedProject{
 		Project: document.Project, Texts: document.Texts, Collections: document.Collections, RootOrder: document.RootOrder,
+		Characters: document.Characters, CharacterGroups: document.CharacterGroups,
 		Revision: document.Revision, EditorZoom: defaultEditorZoom, SidebarWidth: defaultSidebarWidth,
 	}
 	var warnings []string

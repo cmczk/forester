@@ -7,6 +7,8 @@ export {
 } from "./models.js";
 
 export type {
+    Character,
+    CharacterGroup,
     Collection,
     Project,
     RootItem,

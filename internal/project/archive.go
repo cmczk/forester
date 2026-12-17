@@ -66,11 +66,13 @@ type RootItem struct {
 }
 
 type Document struct {
-	Project     Project
-	Texts       []Text
-	Collections []Collection
-	RootOrder   []RootItem
-	Revision    string
+	Project         Project
+	Texts           []Text
+	Collections     []Collection
+	RootOrder       []RootItem
+	Characters      []Character
+	CharacterGroups []CharacterGroup
+	Revision        string
 }
 
 type textEntry struct {
@@ -86,11 +88,13 @@ func (text textEntry) filename() string {
 }
 
 type projectManifest struct {
-	Title       string       `json:"title"`
-	Revision    string       `json:"revision"`
-	Texts       []textEntry  `json:"texts"`
-	Collections []Collection `json:"collections"`
-	RootOrder   []RootItem   `json:"rootOrder"`
+	Title           string           `json:"title"`
+	Revision        string           `json:"revision"`
+	Texts           []textEntry      `json:"texts"`
+	Collections     []Collection     `json:"collections"`
+	RootOrder       []RootItem       `json:"rootOrder"`
+	Characters      []Character      `json:"characters,omitempty"`
+	CharacterGroups []CharacterGroup `json:"characterGroups,omitempty"`
 }
 
 func Create(title, directory string, createDirectory bool) (Document, error) {
@@ -110,7 +114,7 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 
 	texts := []Text{}
 	collections := []Collection{}
-	metadata, err := makeManifest(title, texts, collections, []RootItem{})
+	metadata, err := makeManifest(title, texts, collections, []RootItem{}, nil, nil)
 	if err != nil {
 		return Document{}, err
 	}
@@ -189,13 +193,17 @@ func Filename(title, extension, fallback string) string {
 	return name
 }
 
-func makeManifest(title string, texts []Text, collections []Collection, rootOrder []RootItem) (projectManifest, error) {
+func makeManifest(title string, texts []Text, collections []Collection, rootOrder []RootItem,
+	characters []Character, characterGroups []CharacterGroup,
+) (projectManifest, error) {
 	metadata := projectManifest{
-		Title:       title,
-		Revision:    rand.Text(),
-		Texts:       make([]textEntry, 0, len(texts)),
-		Collections: make([]Collection, 0, len(collections)),
-		RootOrder:   rootOrder,
+		Title:           title,
+		Revision:        rand.Text(),
+		Texts:           make([]textEntry, 0, len(texts)),
+		Collections:     make([]Collection, 0, len(collections)),
+		RootOrder:       rootOrder,
+		Characters:      make([]Character, 0, len(characters)),
+		CharacterGroups: make([]CharacterGroup, 0, len(characterGroups)),
 	}
 	for _, text := range texts {
 		if len(text.HTML) > maxTextSize {
@@ -211,6 +219,17 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 			collection.TextIDs = []string{}
 		}
 		metadata.Collections = append(metadata.Collections, collection)
+	}
+	for _, character := range characters {
+		character.Name = strings.TrimSpace(character.Name)
+		metadata.Characters = append(metadata.Characters, character)
+	}
+	for _, group := range characterGroups {
+		group.Title = strings.TrimSpace(group.Title)
+		if group.CharacterIDs == nil {
+			group.CharacterIDs = []string{}
+		}
+		metadata.CharacterGroups = append(metadata.CharacterGroups, group)
 	}
 	return metadata, metadata.validateContents()
 }
@@ -296,7 +315,10 @@ func (metadata projectManifest) validateContents() error {
 			return i18n.Errorf("native_work_requires_collection", text.Title)
 		}
 	}
-	return metadata.validateRootOrder(activeLinks)
+	if err := metadata.validateRootOrder(activeLinks); err != nil {
+		return err
+	}
+	return validateCharacters(metadata.Characters, metadata.CharacterGroups)
 }
 
 func validItemID(id string) bool {
@@ -379,11 +401,13 @@ func Open(path string) (Document, error) {
 		})
 	}
 	return Document{
-		Project:     Project{Title: metadata.Title, Path: path},
-		Texts:       texts,
-		Collections: metadata.Collections,
-		RootOrder:   metadata.RootOrder,
-		Revision:    metadata.Revision,
+		Project:         Project{Title: metadata.Title, Path: path},
+		Texts:           texts,
+		Collections:     metadata.Collections,
+		RootOrder:       metadata.RootOrder,
+		Characters:      metadata.Characters,
+		CharacterGroups: metadata.CharacterGroups,
+		Revision:        metadata.Revision,
 	}, nil
 }
 

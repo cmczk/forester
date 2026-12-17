@@ -17,10 +17,12 @@
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import Plus from '@lucide/svelte/icons/plus';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
+  import User from '@lucide/svelte/icons/user';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
   import Users from '@lucide/svelte/icons/users';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
-  import { CollectionKind, TextKind, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
+  import { CollectionKind, TextKind, type Character, type CharacterGroup, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import TextExport from './TextExport.svelte';
@@ -28,6 +30,16 @@
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
   import { createItemDrag, moveRelative, type DropPosition, type DropTarget, type ItemLocation, type TextLocation } from './itemDrag';
   import { nextSidebarRow } from './sidebarNavigation';
+
+  type WorkspaceItem = Text | Collection | Character;
+  type CharacterLocation = { id: string; group?: CharacterGroup };
+  type CharacterDrag = {
+    source: CharacterLocation;
+    handle: HTMLElement;
+    pointerId: number;
+    startX: number;
+    startY: number;
+  };
 
   let { opened, onClose, onDirtyChange }: {
     opened: OpenedProject;
@@ -49,6 +61,11 @@
   let texts = $state<Text[]>(project.texts ?? []);
   let hasTexts = $derived(texts.some((text) => !text.trashed));
   let collections = $state<Collection[]>(project.collections ?? []);
+  let characters = $state<Character[]>(project.characters ?? []);
+  let characterGroups = $state<CharacterGroup[]>(project.characterGroups ?? []);
+  let charactersByID = $derived(new Map(characters.map((character) => [character.id, character])));
+  let visibleCharacters = $derived(characters.filter((character) => !character.trashed));
+  let visibleCharacterGroups = $derived(characterGroups.filter((group) => !group.trashed));
   let rootOrder = $state<RootItem[]>(initialOrder);
   let textsByID = $derived(new Map(texts.map((text) => [text.id, text])));
   let collectionsByID = $derived(new Map(collections.map((collection) => [collection.id, collection])));
@@ -56,9 +73,13 @@
   const initialItem = untrack(() => visibleRootOrder[0]);
   let activeTextID = $state(initialItem?.collection ? '' : initialItem?.id ?? '');
   let activeCollectionID = $state(initialItem?.collection ? initialItem.id : '');
+  let characterSelection = $state.raw<{ id: string; groupID: string }>();
   let activeText = $derived(textsByID.get(activeTextID));
   let activeCollection = $derived(collectionsByID.get(activeCollectionID));
-  let activeItem = $derived(activeText ?? activeCollection);
+  let activeCharacter = $derived(charactersByID.get(characterSelection?.id ?? ''));
+  let activeCharacterGroup = $derived(visibleCharacterGroups.find((group) =>
+    group.id === characterSelection?.groupID && group.characterIds?.includes(characterSelection.id)));
+  let activeItem = $derived(activeText ?? activeCollection ?? activeCharacter);
   let availableTexts = $derived(texts.filter((text) => !text.trashed && !activeCollection?.textIds?.includes(text.id))
     .map((text) => ({ value: text.id, label: text.title })));
   let trashSources: TrashSource[] = $derived([
@@ -72,11 +93,28 @@
       deleteDescription: m.delete_collection_description(),
       moveToTrash: trashCollection, restore: restoreCollection, deletePermanently: deleteCollection,
     },
+    {
+      kind: 'character', items: characters.map(({ id, name, trashed }) => ({ id, title: name, trashed })),
+      icon: User, menuLabel: m.character_actions(), deleteTitle: (title) => m.delete_character_confirm({ title }),
+      deleteDescription: m.delete_character_description(),
+      moveToTrash: (id) => setCharacterTrashed(id, true), restore: (id) => setCharacterTrashed(id, false), deletePermanently: deleteCharacter,
+    },
+    {
+      kind: 'character-group', items: characterGroups, icon: Users, menuLabel: m.character_group_actions(),
+      deleteTitle: (title) => m.delete_character_group_confirm({ title }), deleteDescription: m.delete_character_group_description(),
+      moveToTrash: (id) => setCharacterGroupTrashed(id, true), restore: (id) => setCharacterGroupTrashed(id, false),
+      deletePermanently: deleteCharacterGroup,
+    },
   ]);
   const expandedCollections = new SvelteSet<string>();
   const expandedTexts = new SvelteSet<string>();
   const textHeadings = new SvelteMap<string, TextHeading[]>();
   const itemDrag = createItemDrag(dropItem);
+  const expandedCharacterGroups = new SvelteSet<string>();
+  let characterDrag = $state.raw<CharacterDrag>();
+  let draggingCharacter = $state(false);
+  let characterDropTarget = $state<string>();
+  let skipCharacterClick = false;
   let revision = project.revision;
   let edits = $state(0);
   let savedEdits = $state(0);
@@ -119,6 +157,7 @@
   let textEditor = $state<ReturnType<typeof TextEditor>>();
   let addTextDialog: HTMLDialogElement;
   let addCollectionDialog: HTMLDialogElement;
+  let addCharacterDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
   let projectTrash: ReturnType<typeof ProjectTrash>;
   let textExport: ReturnType<typeof TextExport>;
@@ -127,7 +166,9 @@
   let newTextCollection = $state<Collection>();
   let newCollectionTitle = $state('');
   let newCollectionKind = $state<CollectionKind>();
-  let titleEdit = $state<{ item: Text | Collection; draft: string }>();
+  let creatingCharacterGroup = $state(false);
+  let newCharacterLabel = $state('');
+  let titleEdit = $state<{ item: WorkspaceItem; draft: string }>();
   let titleInput = $state<HTMLInputElement>();
   let titleButton = $state<HTMLButtonElement>();
 
@@ -138,6 +179,7 @@
     return () => {
       unsubscribe();
       itemDrag.finish();
+      cancelCharacterDrag();
       clearTimeout(saveTimer);
       clearTimeout(focusHintTimer);
     };
@@ -182,7 +224,8 @@
   }
 
   function toggleFocusMode() {
-    if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || discardDialog.open || projectTrash?.isOpen() || textExport?.isOpen()) return;
+    if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || addCharacterDialog.open ||
+        discardDialog.open || projectTrash?.isOpen() || textExport?.isOpen()) return;
     commitTitleEdit();
     endSidebarDrag();
     textEditor?.focusText();
@@ -193,7 +236,8 @@
   }
 
   function useWorkspaceShortcut(event: KeyboardEvent) {
-    if (projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || discardDialog.open || textExport?.isOpen()) return;
+    if (projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || addCharacterDialog.open ||
+        discardDialog.open || textExport?.isOpen()) return;
     const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing;
     if (event.key === sidebarShortcut && unmodified && !focusMode && !leaving) {
       event.preventDefault();
@@ -300,7 +344,8 @@
       while (dirty) {
         const savingEdits = edits;
         revision = await ProjectService.Save(project.project.path, revision,
-          $state.snapshot(texts), $state.snapshot(collections), $state.snapshot(rootOrder));
+          $state.snapshot(texts), $state.snapshot(collections), $state.snapshot(rootOrder),
+          $state.snapshot(characters), $state.snapshot(characterGroups));
         savedEdits = savingEdits;
       }
       return true;
@@ -313,9 +358,10 @@
   }
 
   function selectText(id: string, collectionID = '') {
-    if (activeTextID === id && activeCollectionID === collectionID) return;
+    if (!characterSelection && activeTextID === id && activeCollectionID === collectionID) return;
     commitTitleEdit();
     if (activeTextID !== id && panel) panel.scrollTop = 0;
+    characterSelection = undefined;
     activeTextID = id;
     activeCollectionID = collectionID;
     if (collectionID) expandedCollections.add(collectionID);
@@ -323,8 +369,18 @@
 
   function selectCollection(id: string) {
     commitTitleEdit();
+    characterSelection = undefined;
     activeTextID = '';
     activeCollectionID = id;
+  }
+
+  function selectCharacter(id: string, groupID = '') {
+    if (characterSelection?.id === id && characterSelection.groupID === groupID) return;
+    commitTitleEdit();
+    activeTextID = '';
+    activeCollectionID = '';
+    characterSelection = { id, groupID };
+    if (groupID) expandedCharacterGroups.add(groupID);
   }
 
   function toggleCollection(id: string) {
@@ -338,12 +394,17 @@
   }
 
   async function revealActiveItem() {
-    const rowID = activeText
-      ? `text-row-${textRowID(activeTextID, activeCollectionID)}`
-      : `collection-row-${activeCollectionID}`;
     sidebarCollapsed = false;
-    textsExpanded = true;
-    if (activeText && activeCollectionID) expandedCollections.add(activeCollectionID);
+    let rowID: string;
+    if (activeCharacter) {
+      charactersExpanded = true;
+      if (activeCharacterGroup) expandedCharacterGroups.add(activeCharacterGroup.id);
+      rowID = characterRowID(activeCharacter.id, activeCharacterGroup);
+    } else {
+      textsExpanded = true;
+      if (activeText && activeCollectionID) expandedCollections.add(activeCollectionID);
+      rowID = activeText ? `text-row-${textRowID(activeTextID, activeCollectionID)}` : `collection-row-${activeCollectionID}`;
+    }
     await tick();
 
     const row = document.getElementById(rowID);
@@ -399,6 +460,114 @@
       return;
     }
     dropItemAtRoot(source, target, position);
+  }
+
+  function dropCharacter(source: CharacterLocation, target: CharacterGroup | null) {
+    const character = charactersByID.get(source.id);
+    if (leaving || !character || character.trashed || target?.trashed || source.group?.trashed) return;
+    if (target) {
+      expandedCharacterGroups.add(target.id);
+      if (target.characterIds?.includes(source.id)) return;
+      target.characterIds = [...(target.characterIds ?? []), source.id];
+    } else if (source.group?.characterIds?.includes(source.id)) {
+      source.group.characterIds = source.group.characterIds.filter((id) => id !== source.id);
+    } else {
+      return;
+    }
+    recordEdit();
+  }
+
+  function startCharacterDrag(event: PointerEvent & { currentTarget: HTMLElement }, source: CharacterLocation) {
+    if (leaving || characterDrag || event.button !== 0 || !event.isPrimary) return;
+    skipCharacterClick = false;
+    if (event.pointerType === 'touch') return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    characterDrag = { source, handle, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
+  }
+
+  function characterTargetAt(event: PointerEvent, source: CharacterLocation) {
+    const target = document.elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>('[data-character-drop]')?.dataset.characterDrop;
+    if (target === source.group?.id || (target === '' && !source.group)) return;
+    return target;
+  }
+
+  function moveCharacterDrag(event: PointerEvent) {
+    const drag = characterDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!(event.buttons & 1)) {
+      cancelCharacterDrag(event);
+      return;
+    }
+    if (!draggingCharacter && !movedCharacterPointer(event, drag)) return;
+    draggingCharacter = true;
+    skipCharacterClick = true;
+    characterDropTarget = characterTargetAt(event, drag.source);
+  }
+
+  function movedCharacterPointer(event: PointerEvent, drag: CharacterDrag) {
+    return Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 5;
+  }
+
+  function finishCharacterDrag(event: PointerEvent) {
+    const drag = characterDrag;
+    if (!drag || drag.pointerId !== event.pointerId || event.button !== 0) return;
+    skipCharacterClick = draggingCharacter || movedCharacterPointer(event, drag);
+    const target = skipCharacterClick ? characterTargetAt(event, drag.source) : undefined;
+    cancelCharacterDrag(event);
+    if (target === undefined) return;
+    const group = target === '' ? null : characterGroups.find((group) => group.id === target);
+    if (group !== undefined) dropCharacter(drag.source, group);
+  }
+
+  function cancelCharacterDrag(event?: PointerEvent) {
+    const drag = characterDrag;
+    if (!drag || (event && drag.pointerId !== event.pointerId)) return;
+    characterDrag = undefined;
+    draggingCharacter = false;
+    characterDropTarget = undefined;
+    if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
+  }
+
+  function setCharacterTrashed(id: string, trashed: boolean) {
+    const character = charactersByID.get(id);
+    if (!character) return;
+    cancelCharacterDrag();
+    character.trashed = trashed;
+    if (trashed) selectAfterCharacterRemoval(id);
+    else charactersExpanded = true;
+  }
+
+  function deleteCharacter(id: string) {
+    cancelCharacterDrag();
+    characters = characters.filter((character) => character.id !== id);
+    for (const group of characterGroups) {
+      if (group.characterIds?.includes(id)) group.characterIds = group.characterIds.filter((member) => member !== id);
+    }
+    selectAfterCharacterRemoval(id);
+  }
+
+  function selectAfterCharacterRemoval(id: string) {
+    if (characterSelection?.id !== id) return;
+    const next = visibleCharacters[0];
+    if (next) selectCharacter(next.id);
+    else selectNearbyRoot(-1);
+  }
+
+  function setCharacterGroupTrashed(id: string, trashed: boolean) {
+    const group = characterGroups.find((group) => group.id === id);
+    if (!group) return;
+    cancelCharacterDrag();
+    group.trashed = trashed;
+    if (!trashed) charactersExpanded = true;
+  }
+
+  function deleteCharacterGroup(id: string) {
+    cancelCharacterDrag();
+    characterGroups = characterGroups.filter((group) => group.id !== id);
+    expandedCharacterGroups.delete(id);
   }
 
   function dropTextInCollection(source: TextLocation, collectionID: string, placement?: { id: string; position: 'before' | 'after' }) {
@@ -602,14 +771,19 @@
   function navigateItems(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
     const row = nextSidebarRow(event);
     if (!row) return;
-    const { textId, collectionId = '' } = row.dataset;
+    const { textId, collectionId = '', characterId, characterGroupId } = row.dataset;
     if (textId) selectText(textId, collectionId);
     else if (collectionId) selectCollection(collectionId);
+    else if (characterId) selectCharacter(characterId, characterGroupId);
     row.focus();
   }
 
-  function startTitleEdit(item: Text | Collection) {
-    flushSync(() => { titleEdit = { item, draft: item.title }; });
+  function itemTitle(item: WorkspaceItem) {
+    return 'name' in item ? item.name : item.title;
+  }
+
+  function startTitleEdit(item: WorkspaceItem) {
+    flushSync(() => { titleEdit = { item, draft: itemTitle(item) }; });
     titleInput?.focus({ preventScroll: true });
     titleInput?.select();
   }
@@ -619,10 +793,10 @@
     const { item, draft } = titleEdit;
     titleEdit = undefined;
     const title = draft.trim();
-    if (title && title !== item.title) {
-      item.title = title;
-      recordEdit();
-    }
+    if (!title || title === itemTitle(item)) return;
+    if ('name' in item) item.name = title;
+    else item.title = title;
+    recordEdit();
   }
 
   function commitOnOutsidePointer(event: PointerEvent) {
@@ -707,6 +881,50 @@
     projectTrash.showMenu(event, { kind: 'collection', id }, { onDuplicate: () => duplicateCollection(id) });
   }
 
+  function characterRowID(id: string, group?: CharacterGroup) {
+    return group ? `character-row-${group.id}-${id}` : `character-row-${id}`;
+  }
+
+  async function duplicateCharacter(id: string, group?: CharacterGroup) {
+    const index = characters.findIndex((character) => character.id === id);
+    const character = characters[index];
+    const memberIDs = group?.characterIds;
+    const memberIndex = memberIDs?.indexOf(id) ?? -1;
+    if (!character || character.trashed || (group && memberIndex < 0)) return;
+
+    const copy = { id: newItemID(), name: m.copy_title({ title: character.name }) };
+    characters.splice(index + 1, 0, copy);
+    memberIDs?.splice(memberIndex + 1, 0, copy.id);
+    saveItemChange();
+    await tick();
+    document.getElementById(characterRowID(copy.id, group))?.focus({ preventScroll: true });
+  }
+
+  function showCharacterMenu(event: TrashMenuEvent, id: string, group?: CharacterGroup) {
+    projectTrash.showMenu(event, { kind: 'character', id }, { onDuplicate: () => duplicateCharacter(id, group) });
+  }
+
+  async function duplicateCharacterGroup(id: string) {
+    const index = characterGroups.findIndex((group) => group.id === id);
+    const group = characterGroups[index];
+    if (!group || group.trashed) return;
+
+    const copy = {
+      id: newItemID(),
+      title: m.copy_title({ title: group.title }),
+      characterIds: [...(group.characterIds ?? [])],
+    };
+    characterGroups.splice(index + 1, 0, copy);
+    expandedCharacterGroups.add(copy.id);
+    saveItemChange();
+    await tick();
+    document.getElementById(`character-group-row-${copy.id}`)?.focus({ preventScroll: true });
+  }
+
+  function showCharacterGroupMenu(event: TrashMenuEvent, id: string) {
+    projectTrash.showMenu(event, { kind: 'character-group', id }, { onDuplicate: () => duplicateCharacterGroup(id) });
+  }
+
   async function addText(event: SubmitEvent) {
     event.preventDefault();
     const title = newTextTitle.trim();
@@ -746,6 +964,28 @@
     expandedCollections.add(id);
     recordEdit();
     addCollectionDialog.close();
+  }
+
+  function showAddCharacter(group: boolean) {
+    creatingCharacterGroup = group;
+    newCharacterLabel = '';
+    addCharacterDialog.showModal();
+  }
+
+  function addCharacter(event: SubmitEvent) {
+    event.preventDefault();
+    const label = newCharacterLabel.trim();
+    if (!label || leaving) return;
+    const id = newItemID();
+    if (creatingCharacterGroup) {
+      characterGroups.push({ id, title: label, characterIds: [] });
+      expandedCharacterGroups.add(id);
+    } else {
+      characters.push({ id, name: label });
+    }
+    charactersExpanded = true;
+    recordEdit();
+    addCharacterDialog.close();
   }
 
   async function leave(quit: boolean) {
@@ -791,7 +1031,7 @@
 
 <svelte:window onkeydowncapture={useWorkspaceShortcut} onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
   onpointermovecapture={moveSidebarDrag} onpointerupcapture={endSidebarDrag} onpointercancelcapture={endSidebarDrag}
-  onblur={() => endSidebarDrag()} onresize={() => endSidebarDrag()} />
+  onblur={() => { endSidebarDrag(); cancelCharacterDrag(); }} onresize={() => endSidebarDrag()} />
 
 {#snippet textRow(text: Text, collectionID: string)}
   {@const rowID = textRowID(text.id, collectionID)}
@@ -863,6 +1103,98 @@
   </li>
 {/snippet}
 
+{#snippet characterRow(character: Character, group?: CharacterGroup)}
+  {@const rowID = characterRowID(character.id, group)}
+  <li>
+    <button type="button" class="item-button character-row" id={rowID} title={character.name}
+      disabled={leaving} aria-haspopup="menu"
+      aria-current={activeCharacter?.id === character.id && activeCharacterGroup?.id === group?.id ? 'true' : undefined}
+      data-character-id={character.id} data-character-group-id={group?.id}
+      class:revealed-row={revealedRowID === rowID}
+      class:dragged-character={draggingCharacter && characterDrag?.source.id === character.id && characterDrag.source.group?.id === group?.id}
+      onpointerdown={(event) => startCharacterDrag(event, { id: character.id, group })}
+      onpointermove={moveCharacterDrag} onpointerup={finishCharacterDrag}
+      onpointercancel={cancelCharacterDrag} onlostpointercapture={cancelCharacterDrag}
+      onclick={(event) => {
+        if (event.detail !== 0 && skipCharacterClick) return;
+        selectCharacter(character.id, group?.id);
+        event.currentTarget.focus({ preventScroll: true });
+      }}
+      onblur={clearRevealedRow}
+      oncontextmenu={(event) => showCharacterMenu(event, character.id, group)}
+      onkeydown={(event) => { showCharacterMenu(event, character.id, group); navigateItems(event); }}>
+      <User size={16} aria-hidden="true" />
+      <span class="item-name">{character.name}</span>
+      <GripVertical class="item-grip" size={14} aria-hidden="true" />
+    </button>
+  </li>
+{/snippet}
+
+{#snippet charactersSection()}
+  <section class="sidebar-section" aria-labelledby="characters-heading">
+    <div class="texts-header">
+      <button class="texts-toggle" id="characters-heading" type="button" data-ripple-parent aria-expanded={charactersExpanded}
+        aria-controls="characters-list" title={m.remove_character_from_group()} data-character-drop=""
+        data-item-drop={characterDropTarget === '' ? 'inside' : undefined} onclick={() => { charactersExpanded = !charactersExpanded; }}>
+        <Users size={16} aria-hidden="true" />
+        <span>{m.characters()}</span>
+      </button>
+      <div class="texts-actions">
+        <button class="icon-button" type="button" aria-label={m.add_character()} title={m.add_character()}
+          onclick={() => showAddCharacter(false)} disabled={leaving}>
+          <UserPlus size={20} aria-hidden="true" />
+        </button>
+        <button class="icon-button" type="button" aria-label={m.create_character_group()} title={m.create_character_group()}
+          onclick={() => showAddCharacter(true)} disabled={leaving}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="6.5" cy="8" r="3" />
+            <path d="M1.5 20v-1.5A3.5 3.5 0 0 1 5 15h3a3.5 3.5 0 0 1 3.5 3.5V20" />
+            <path d="M12.5 5.2a3 3 0 1 1 0 5.6M14 15h.5a3 3 0 0 1 3 3V20" />
+            <path d="M20 10v6m-3-3h6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+    <nav id="characters-list" aria-labelledby="characters-heading" hidden={!charactersExpanded}>
+      <ul class="item-list">
+        {#each visibleCharacters as character (character.id)}
+          {@render characterRow(character)}
+        {/each}
+        {#each visibleCharacterGroups as group (group.id)}
+          {@const expanded = expandedCharacterGroups.has(group.id)}
+          <li data-character-drop={group.id}>
+            <button type="button" class="item-button" id={`character-group-row-${group.id}`} title={group.title} disabled={leaving}
+              aria-expanded={expanded} aria-controls={`character-group-${group.id}`} aria-haspopup="menu"
+              data-item-drop={characterDropTarget === group.id ? 'inside' : undefined}
+              oncontextmenu={(event) => showCharacterGroupMenu(event, group.id)}
+              onkeydown={(event) => { showCharacterGroupMenu(event, group.id); navigateItems(event); }}
+              onclick={() => {
+                if (expanded) expandedCharacterGroups.delete(group.id);
+                else expandedCharacterGroups.add(group.id);
+              }}>
+              <Users size={16} aria-hidden="true" />
+              <span class="item-name">{group.title}</span>
+              <ChevronRight class="item-caret" size={14} aria-hidden="true" />
+            </button>
+            <ul class="item-children" id={`character-group-${group.id}`} hidden={!expanded}>
+              {#if expanded}
+                {#each group.characterIds ?? [] as id (id)}
+                  {@const character = charactersByID.get(id)}
+                  {#if character && !character.trashed}{@render characterRow(character, group)}{/if}
+                {/each}
+              {/if}
+            </ul>
+          </li>
+        {/each}
+      </ul>
+      {#if !visibleCharacters.length && !visibleCharacterGroups.length}
+        <p class="empty-sidebar-section">{m.no_characters()}</p>
+      {/if}
+    </nav>
+  </section>
+{/snippet}
+
 {#snippet emptySidebarSection(id: string, title: string, Icon: typeof FileText, emptyMessage: string, expanded: boolean, toggle: () => void)}
   <section class="sidebar-section" aria-labelledby={`${id}-heading`}>
     <div class="texts-header">
@@ -925,8 +1257,7 @@
           {/if}
         </nav>
       </section>
-      {@render emptySidebarSection('characters', m.characters(), Users, m.no_characters(), charactersExpanded,
-        () => { charactersExpanded = !charactersExpanded; })}
+      {@render charactersSection()}
       {@render emptySidebarSection('world', m.world(), Globe, m.no_locations(), worldExpanded,
         () => { worldExpanded = !worldExpanded; })}
       {@render emptySidebarSection('artifacts', m.artifacts(), Gem, m.no_artifacts(), artifactsExpanded,
@@ -949,6 +1280,7 @@
 {/snippet}
 
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
+  class:dragging-character={draggingCharacter}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
   <ProjectTrash sources={trashSources} {sidebarCollapsed} disabled={leaving} onChange={saveItemChange}
     onFocusSidebar={() => (sidebarCollapsed ? sidebarToggle : document.getElementById('texts-heading'))?.focus({ preventScroll: true })}
@@ -963,7 +1295,8 @@
   {/if}
 
   {#if activeItem}
-    {@const revealLabel = activeText ? m.reveal_work() : m.reveal_collection()}
+    {@const title = itemTitle(activeItem)}
+    {@const revealLabel = activeCharacter ? m.reveal_character() : activeText ? m.reveal_work() : m.reveal_collection()}
     <main class="writing-area">
       <header class="item-header" hidden={focusMode}>
         {#if activeText && activeCollection}
@@ -975,20 +1308,21 @@
         <div class="item-heading">
           <h1>
             <span class="item-title-field">
-              <span class="item-title-measure" aria-hidden="true">{titleEdit?.draft ?? activeItem.title}</span>
+              <span class="item-title-measure" aria-hidden="true">{titleEdit?.draft ?? title}</span>
               {#if titleEdit}
-                <input class="item-title-input" type="text" aria-label={activeText ? m.work_title() : m.collection_title()} autocomplete="off"
+                <input class="item-title-input" type="text" aria-label={activeCharacter ? m.character_name() : activeText ? m.work_title() : m.collection_title()} autocomplete="off"
                   enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
               {:else}
-                <button class="item-title-button" type="button" bind:this={titleButton} title={activeItem.title}
-                  aria-label={activeText ? m.edit_work_title({ title: activeItem.title }) : m.edit_collection_title({ title: activeItem.title })} onclick={() => startTitleEdit(activeItem)} disabled={leaving}>
-                  {activeItem.title}
+                <button class="item-title-button" type="button" bind:this={titleButton} {title}
+                  aria-label={activeCharacter ? m.edit_character_name({ name: title }) : activeText ? m.edit_work_title({ title }) : m.edit_collection_title({ title })}
+                  onclick={() => startTitleEdit(activeItem)} disabled={leaving}>
+                  {title}
                 </button>
               {/if}
             </span>
           </h1>
           <button type="button" class="icon-button reveal-item" aria-label={revealLabel}
-            title={revealLabel} aria-controls="texts-list" onclick={revealActiveItem} disabled={leaving}>
+            title={revealLabel} aria-controls={activeCharacter ? 'characters-list' : 'texts-list'} onclick={revealActiveItem} disabled={leaving}>
             <Crosshair size={18} aria-hidden="true" />
           </button>
         </div>
@@ -1072,6 +1406,18 @@
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => addCollectionDialog.close()}>{m.cancel()}</button>
       <button class="primary" type="submit" disabled={!newCollectionTitle.trim() || !newCollectionKind}>{m.create()}</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog bind:this={addCharacterDialog} aria-labelledby="character-dialog-title">
+  <form onsubmit={addCharacter}>
+    <h2 id="character-dialog-title">{creatingCharacterGroup ? m.create_character_group() : m.add_character()}</h2>
+    <label for="character-name">{creatingCharacterGroup ? m.character_group_title() : m.character_name()}</label>
+    <input id="character-name" type="text" bind:value={newCharacterLabel} autocomplete="off" required />
+    <div class="dialog-actions">
+      <button class="secondary" type="button" onclick={() => addCharacterDialog.close()}>{m.cancel()}</button>
+      <button class="primary" type="submit" disabled={!newCharacterLabel.trim() || leaving}>{m.create()}</button>
     </div>
   </form>
 </dialog>
@@ -1229,6 +1575,9 @@
   }
   .item-button.revealed-row { outline: 2px solid var(--accent); outline-offset: -2px; }
   .item-button[draggable='true'] { cursor: grab; user-select: none; }
+  .character-row { cursor: grab; user-select: none; }
+  .dragged-character { opacity: .6; }
+  .dragging-character .sidebar :global(*) { cursor: grabbing; }
   .item-button :global(.item-grip) { color: var(--muted); }
   .item-button[data-item-drop='before'] { box-shadow: inset 0 2px var(--accent); }
   .item-button[data-item-drop='after'] { box-shadow: inset 0 -2px var(--accent); }

@@ -1,0 +1,53 @@
+package project
+
+import (
+	"errors"
+	"strings"
+
+	"changeme/internal/i18n"
+)
+
+type Character struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Trashed bool   `json:"trashed,omitempty"`
+}
+
+type CharacterGroup struct {
+	ID           string   `json:"id"`
+	Title        string   `json:"title"`
+	CharacterIDs []string `json:"characterIds"`
+	Trashed      bool     `json:"trashed,omitempty"`
+}
+
+func validateCharacters(characters []Character, groups []CharacterGroup) error {
+	characterIDs := make(map[string]bool, len(characters))
+	for _, character := range characters {
+		if !validItemID(character.ID) || characterIDs[character.ID] {
+			return errors.New(i18n.Text("native_archive_character_id_invalid"))
+		}
+		if strings.TrimSpace(character.Name) == "" {
+			return errors.New(i18n.Text("native_character_name_required"))
+		}
+		characterIDs[character.ID] = true
+	}
+
+	groupIDs := make(map[string]bool, len(groups))
+	for _, group := range groups {
+		if !validItemID(group.ID) || groupIDs[group.ID] {
+			return errors.New(i18n.Text("native_archive_character_group_id_invalid"))
+		}
+		if strings.TrimSpace(group.Title) == "" {
+			return errors.New(i18n.Text("native_character_group_title_required"))
+		}
+		groupIDs[group.ID] = true
+		members := make(map[string]bool, len(group.CharacterIDs))
+		for _, id := range group.CharacterIDs {
+			if !characterIDs[id] || members[id] {
+				return i18n.Errorf("native_character_group_reference_invalid", group.Title)
+			}
+			members[id] = true
+		}
+	}
+	return nil
+}
