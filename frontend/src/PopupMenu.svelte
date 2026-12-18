@@ -8,7 +8,7 @@
     id: string;
     label: string;
     items: readonly { value: Value; label: string; lang?: string; title?: string; destructive?: boolean; icon?: typeof Check;
-      separatorBefore?: boolean; opensDialog?: boolean }[];
+      separatorBefore?: boolean; opensDialog?: boolean; shortcut?: string }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
     alignRight?: boolean;
@@ -120,10 +120,11 @@
       {#if index > 0 && item.separatorBefore}<hr />{/if}
       <button type="button" role={selected === undefined || item.opensDialog ? 'menuitem' : 'menuitemradio'} tabindex="-1"
         aria-checked={selected === undefined || item.opensDialog ? undefined : selected === item.value}
-        aria-haspopup={item.opensDialog ? 'dialog' : undefined} title={item.title} class:destructive={item.destructive}
+        aria-haspopup={item.opensDialog ? 'dialog' : undefined} aria-keyshortcuts={item.shortcut} title={item.title} class:destructive={item.destructive}
         onclick={() => onChoose(item.value)}>
         {#if item.icon}<item.icon class="item-icon" size={16} aria-hidden="true" />{/if}
         <span class="item-label" lang={item.lang}>{item.label}</span>
+        {#if item.shortcut}<kbd aria-hidden="true">{item.shortcut}</kbd>{/if}
         {#if selected === item.value}<Check size={14} aria-hidden="true" />{/if}
       </button>
     {/each}
@@ -191,6 +192,7 @@
     font-size: .875rem;
   }
   .item-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  kbd { color: var(--muted); font: inherit; font-size: .75rem; }
   button :global(svg) { flex-shrink: 0; }
   button:hover, button:focus-visible { background: var(--surface-hover); }
   button[aria-checked='true'] { color: var(--accent); background: var(--surface-hover); }

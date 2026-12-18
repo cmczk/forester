@@ -35,7 +35,7 @@
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import TextExport from './TextExport.svelte';
-  import ProjectTrash, { type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
+  import ProjectTrash, { renameShortcut, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
   import { createItemDrag, moveRelative, type DropPosition, type DropTarget, type ItemLocation, type TextLocation } from './itemDrag';
   import { nextSidebarRow } from './sidebarNavigation';
@@ -298,7 +298,7 @@
   let newItemField = $derived(newItemKind === 'character'
     ? (creatingGroup ? m.character_group_title() : m.character_name())
     : (creatingGroup ? titledSectionOptions[newItemKind].groupTitle() : titledSectionOptions[newItemKind].itemTitle()));
-  let titleEdit = $state<{ item: WorkspaceItem; draft: string }>();
+  let titleEdit = $state<{ item: WorkspaceItem; draft: string; rowID?: string }>();
   let titleInput = $state<HTMLInputElement>();
   let titleButton = $state<HTMLButtonElement>();
 
@@ -347,10 +347,11 @@
 
   function toggleSidebar() {
     endSidebarDrag();
-    sidebarCollapsed = !sidebarCollapsed;
-    if (sidebarCollapsed && sidebarToggle.closest('aside')?.contains(document.activeElement)) {
-      sidebarToggle.focus({ preventScroll: true });
+    if (!sidebarCollapsed) {
+      if (sidebarToggle.closest('aside')?.contains(document.activeElement)) sidebarToggle.focus({ preventScroll: true });
+      if (titleEdit?.rowID) commitTitleEdit();
     }
+    sidebarCollapsed = !sidebarCollapsed;
   }
 
   function toggleFocusMode() {
@@ -1069,10 +1070,12 @@
     return activeText ? m.edit_work_title({ title }) : m.edit_collection_title({ title });
   }
 
-  function startTitleEdit(item: WorkspaceItem) {
-    flushSync(() => { titleEdit = { item, draft: itemTitle(item) }; });
+  function startTitleEdit(item: WorkspaceItem, rowID?: string) {
+    commitTitleEdit();
+    flushSync(() => { titleEdit = { item, rowID, draft: itemTitle(item) }; });
     titleInput?.focus({ preventScroll: true });
     titleInput?.select();
+    if (rowID) titleInput?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   function commitTitleEdit() {
@@ -1091,12 +1094,14 @@
   }
 
   async function handleTitleKey(event: KeyboardEvent) {
-    if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+    if (!titleEdit || event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
     event.preventDefault();
+    const { rowID } = titleEdit;
     if (event.key === 'Enter') commitTitleEdit();
     else titleEdit = undefined;
     await tick();
-    titleButton?.focus({ preventScroll: true });
+    const button = rowID ? document.getElementById(rowID) : titleButton;
+    button?.focus({ preventScroll: true });
   }
 
   function showAddText(collection?: Collection) {
@@ -1155,6 +1160,14 @@
 
   function showTextMenu(event: TrashMenuEvent, id: string, collectionID: string) {
     projectTrash.showMenu(event, { kind: 'text', id }, {
+      onRename: () => {
+        const text = textsByID.get(id);
+        if (!text) return;
+        sidebarCollapsed = false;
+        textsExpanded = true;
+        if (collectionID) expandedCollections.add(collectionID);
+        startTitleEdit(text, `text-row-${textRowID(id, collectionID)}`);
+      },
       onDuplicate: () => duplicateText(id, collectionID),
       onExport: async () => {
         commitTitleEdit();
@@ -1164,8 +1177,11 @@
     });
   }
 
-  function showCollectionMenu(event: TrashMenuEvent, id: string) {
-    projectTrash.showMenu(event, { kind: 'collection', id }, { onDuplicate: () => duplicateCollection(id) });
+  function showCollectionMenu(event: TrashMenuEvent, collection: Collection) {
+    projectTrash.showMenu(event, { kind: 'collection', id: collection.id }, {
+      onRename: () => startTitleEdit(collection, `collection-row-${collection.id}`),
+      onDuplicate: () => duplicateCollection(collection.id),
+    });
   }
 
   function groupedItemRowID(kind: GroupedItemKind, id: string, groupID = '') {
@@ -1209,8 +1225,11 @@
     document.getElementById(`character-group-row-${copy.id}`)?.focus({ preventScroll: true });
   }
 
-  function showCharacterGroupMenu(event: TrashMenuEvent, id: string) {
-    projectTrash.showMenu(event, { kind: 'character-group', id }, { onDuplicate: () => duplicateCharacterGroup(id) });
+  function showCharacterGroupMenu(event: TrashMenuEvent, group: CharacterGroup) {
+    projectTrash.showMenu(event, { kind: 'character-group', id: group.id }, {
+      onRename: () => startTitleEdit(group, `character-group-row-${group.id}`),
+      onDuplicate: () => duplicateCharacterGroup(group.id),
+    });
   }
 
   async function duplicateTitledItem(kind: TitledKind, id: string, groupID: string) {
@@ -1256,16 +1275,19 @@
     document.getElementById(`${kind}-group-row-${copy.id}`)?.focus({ preventScroll: true });
   }
 
-  function showGroupedItemMenu(event: TrashMenuEvent, { kind, id, groupID }: GroupedItemSource) {
-    projectTrash.showMenu(event, { kind, id }, {
+  function showGroupedItemMenu(event: TrashMenuEvent, kind: GroupedItemKind, item: Character | TitledItem, groupID: string) {
+    projectTrash.showMenu(event, { kind, id: item.id }, {
+      onRename: () => startTitleEdit(item, groupedItemRowID(kind, item.id, groupID)),
       onDuplicate: () => kind === 'character'
-        ? duplicateCharacter(id, characterGroups.find((group) => group.id === groupID))
-        : duplicateTitledItem(kind, id, groupID),
+        ? duplicateCharacter(item.id, characterGroups.find((group) => group.id === groupID))
+        : duplicateTitledItem(kind, item.id, groupID),
     });
   }
 
-  function showTitledGroupMenu(event: TrashMenuEvent, kind: TitledKind, id: string) {
+  function showTitledGroupMenu(event: TrashMenuEvent, kind: TitledKind, group: TitledGroup) {
+    const { id } = group;
     projectTrash.showMenu(event, { kind: `${kind}-group`, id }, {
+      onRename: () => startTitleEdit(group, `${kind}-group-row-${id}`),
       onDuplicate: () => duplicateTitledGroup(kind, id),
       extraActions: kind === 'location' ? [
         { value: 'add-location', label: m.add_location(), icon: MapPinPlus, opensDialog: true,
@@ -1405,28 +1427,44 @@
   onpointermovecapture={moveSidebarDrag} onpointerupcapture={endSidebarDrag} onpointercancelcapture={endSidebarDrag}
   onblur={() => { endSidebarDrag(); cancelGroupedItemDrag(); }} onresize={() => endSidebarDrag()} />
 
+{#snippet sidebarTitleEditor(Icon: typeof FileText, label: string, current = false)}
+  {#if titleEdit}
+    <div class="item-button sidebar-title-editor" aria-current={current ? 'true' : undefined}>
+      <Icon size={16} aria-hidden="true" />
+      <input id="sidebar-item-title" type="text" aria-label={label} autocomplete="off" enterkeyhint="done"
+        bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet textRow(text: Text, collectionID: string)}
   {@const rowID = textRowID(text.id, collectionID)}
   {@const buttonID = `text-row-${rowID}`}
   {@const expanded = expandedTexts.has(rowID)}
+  {@const current = text.id === activeTextID && collectionID === activeCollectionID}
   {@const location = { kind: 'text' as const, id: text.id, collectionID }}
   <li>
-    <button type="button" class="item-button" class:revealed-row={revealedRowID === buttonID}
-      id={buttonID} aria-controls={`text-outline-${rowID}`}
-      aria-expanded={expanded} aria-current={text.id === activeTextID && collectionID === activeCollectionID ? 'true' : undefined}
-      data-text-id={text.id} data-collection-id={collectionID} title={text.title} disabled={leaving}
-      draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
-      {...itemDrag.target(location, leaving)}
-      aria-haspopup="menu" oncontextmenu={(event) => showTextMenu(event, text.id, collectionID)}
-      onclick={() => toggleText(text.id, collectionID)} onblur={clearRevealedRow} onkeydown={(event) => {
-        showTextMenu(event, text.id, collectionID);
-        navigateItems(event);
-      }}>
-      <FileText size={16} aria-hidden="true" />
-      <span class="item-name">{text.title}</span>
-      <GripVertical class="item-grip" size={14} aria-hidden="true" />
-      <ChevronRight class="item-caret" size={14} aria-hidden="true" />
-    </button>
+    {#if titleEdit?.rowID === buttonID}
+      {@render sidebarTitleEditor(FileText, m.work_title(), current)}
+    {:else}
+      <button type="button" class="item-button" class:revealed-row={revealedRowID === buttonID}
+        id={buttonID} aria-controls={`text-outline-${rowID}`}
+        aria-expanded={expanded} aria-current={current ? 'true' : undefined} aria-keyshortcuts={renameShortcut}
+        data-text-id={text.id} data-collection-id={collectionID} title={text.title} disabled={leaving}
+        draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
+        {...itemDrag.target(location, leaving)}
+        aria-haspopup="menu" oncontextmenu={(event) => showTextMenu(event, text.id, collectionID)}
+        onclick={(event) => { toggleText(text.id, collectionID); event.currentTarget.focus({ preventScroll: true }); }}
+        onblur={clearRevealedRow} onkeydown={(event) => {
+          showTextMenu(event, text.id, collectionID);
+          navigateItems(event);
+        }}>
+        <FileText size={16} aria-hidden="true" />
+        <span class="item-name">{text.title}</span>
+        <GripVertical class="item-grip" size={14} aria-hidden="true" />
+        <ChevronRight class="item-caret" size={14} aria-hidden="true" />
+      </button>
+    {/if}
     <ul class="item-children" id={`text-outline-${rowID}`} hidden={!expanded}>
       {#if expanded}
         {#each textHeadings.get(text.id) ?? [] as heading, headingIndex}
@@ -1447,24 +1485,30 @@
 {#snippet collectionRow(collection: Collection)}
   {@const buttonID = `collection-row-${collection.id}`}
   {@const expanded = expandedCollections.has(collection.id)}
+  {@const current = !activeText && collection.id === activeCollectionID}
   {@const location = { kind: 'collection' as const, id: collection.id }}
   <li>
-    <button type="button" class="item-button" class:revealed-row={revealedRowID === buttonID}
-      id={buttonID} aria-controls={`collection-members-${collection.id}`}
-      aria-expanded={expanded} aria-current={!activeText && collection.id === activeCollectionID ? 'true' : undefined}
-      data-collection-id={collection.id} title={collection.title} disabled={leaving}
-      draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
-      {...itemDrag.target(location, leaving)}
-      aria-haspopup="menu" oncontextmenu={(event) => showCollectionMenu(event, collection.id)}
-      onclick={() => toggleCollection(collection.id)} onblur={clearRevealedRow} onkeydown={(event) => {
-        showCollectionMenu(event, collection.id);
-        navigateItems(event);
-      }}>
-      <LibraryBig size={16} aria-hidden="true" />
-      <span class="item-name">{collection.title}</span>
-      <GripVertical class="item-grip" size={14} aria-hidden="true" />
-      <ChevronRight class="item-caret" size={14} aria-hidden="true" />
-    </button>
+    {#if titleEdit?.rowID === buttonID}
+      {@render sidebarTitleEditor(LibraryBig, m.collection_title(), current)}
+    {:else}
+      <button type="button" class="item-button" class:revealed-row={revealedRowID === buttonID}
+        id={buttonID} aria-controls={`collection-members-${collection.id}`}
+        aria-expanded={expanded} aria-current={current ? 'true' : undefined} aria-keyshortcuts={renameShortcut}
+        data-collection-id={collection.id} title={collection.title} disabled={leaving}
+        draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
+        {...itemDrag.target(location, leaving)}
+        aria-haspopup="menu" oncontextmenu={(event) => showCollectionMenu(event, collection)}
+        onclick={(event) => { toggleCollection(collection.id); event.currentTarget.focus({ preventScroll: true }); }}
+        onblur={clearRevealedRow} onkeydown={(event) => {
+          showCollectionMenu(event, collection);
+          navigateItems(event);
+        }}>
+        <LibraryBig size={16} aria-hidden="true" />
+        <span class="item-name">{collection.title}</span>
+        <GripVertical class="item-grip" size={14} aria-hidden="true" />
+        <ChevronRight class="item-caret" size={14} aria-hidden="true" />
+      </button>
+    {/if}
     <ul class="item-children" id={`collection-members-${collection.id}`} hidden={!expanded}>
       {#if expanded}
         {#each collectionMembers(collection) as text (text.id)}
@@ -1483,31 +1527,36 @@
   {@const isCharacter = kind === 'character'}
   {@const active = isCharacter ? activeCharacter : titledSelection?.kind === kind ? activeTitledItem : undefined}
   {@const activeGroup = isCharacter ? activeCharacterGroup : activeTitledGroup}
+  {@const current = active?.id === id && (activeGroup?.id ?? '') === groupID}
   {@const Icon = kind === 'character' ? User : titledSectionOptions[kind].itemIcon}
   <li>
-    <button type="button" class="item-button grouped-item-row" id={rowID} {title}
-      disabled={leaving} aria-haspopup="menu"
-      aria-current={active?.id === id && (activeGroup?.id ?? '') === groupID ? 'true' : undefined}
-      data-grouped-kind={kind} {...{ [`data-${kind}-id`]: id, [`data-${kind}-group-id`]: groupID }}
-      class:revealed-row={revealedRowID === rowID}
-      class:dragged-grouped-item={draggingGroupedItem && groupedItemDrag?.source.kind === kind
-        && !groupedItemDrag.source.group && groupedItemDrag.source.id === id && groupedItemDrag.source.groupID === groupID}
-      onpointerdown={(event) => startGroupedItemDrag(event, source)}
-      onpointermove={moveGroupedItemDrag} onpointerup={finishGroupedItemDrag}
-      onpointercancel={cancelGroupedItemDrag} onlostpointercapture={cancelGroupedItemDrag}
-      onclick={(event) => {
-        if (event.detail !== 0 && skipGroupedItemClick) return;
-        if (kind === 'character') selectCharacter(id, groupID);
-        else selectTitledItem(kind, id, groupID);
-        event.currentTarget.focus({ preventScroll: true });
-      }}
-      onblur={clearRevealedRow}
-      oncontextmenu={(event) => showGroupedItemMenu(event, source)}
-      onkeydown={(event) => { showGroupedItemMenu(event, source); navigateItems(event); }}>
-      <Icon size={16} aria-hidden="true" />
-      <span class="item-name">{title}</span>
-      <GripVertical class="item-grip" size={14} aria-hidden="true" />
-    </button>
+    {#if titleEdit?.rowID === rowID}
+      {@render sidebarTitleEditor(Icon, kind === 'character' ? m.character_name() : titledSectionOptions[kind].itemTitle(), current)}
+    {:else}
+      <button type="button" class="item-button grouped-item-row" id={rowID} {title}
+        disabled={leaving} aria-haspopup="menu" aria-keyshortcuts={renameShortcut}
+        aria-current={current ? 'true' : undefined}
+        data-grouped-kind={kind} {...{ [`data-${kind}-id`]: id, [`data-${kind}-group-id`]: groupID }}
+        class:revealed-row={revealedRowID === rowID}
+        class:dragged-grouped-item={draggingGroupedItem && groupedItemDrag?.source.kind === kind
+          && !groupedItemDrag.source.group && groupedItemDrag.source.id === id && groupedItemDrag.source.groupID === groupID}
+        onpointerdown={(event) => startGroupedItemDrag(event, source)}
+        onpointermove={moveGroupedItemDrag} onpointerup={finishGroupedItemDrag}
+        onpointercancel={cancelGroupedItemDrag} onlostpointercapture={cancelGroupedItemDrag}
+        onclick={(event) => {
+          if (event.detail !== 0 && skipGroupedItemClick) return;
+          if (kind === 'character') selectCharacter(id, groupID);
+          else selectTitledItem(kind, id, groupID);
+          event.currentTarget.focus({ preventScroll: true });
+        }}
+        onblur={clearRevealedRow}
+        oncontextmenu={(event) => showGroupedItemMenu(event, kind, item, groupID)}
+        onkeydown={(event) => { showGroupedItemMenu(event, kind, item, groupID); navigateItems(event); }}>
+        <Icon size={16} aria-hidden="true" />
+        <span class="item-name">{title}</span>
+        <GripVertical class="item-grip" size={14} aria-hidden="true" />
+      </button>
+    {/if}
   </li>
 {/snippet}
 
@@ -1545,20 +1594,26 @@
         {/each}
         {#each visibleCharacterGroups as group (group.id)}
           {@const expanded = expandedCharacterGroups.has(group.id)}
+          {@const rowID = `character-group-row-${group.id}`}
           <li data-group-kind="character" data-group-drop={group.id}>
-            <button type="button" class="item-button" id={`character-group-row-${group.id}`} title={group.title} disabled={leaving}
-              aria-expanded={expanded} aria-controls={`character-group-${group.id}`} aria-haspopup="menu"
-              data-item-drop={groupedItemDrag?.source.kind === 'character' && groupedItemDropTarget === group.id ? 'inside' : undefined}
-              oncontextmenu={(event) => showCharacterGroupMenu(event, group.id)}
-              onkeydown={(event) => { showCharacterGroupMenu(event, group.id); navigateItems(event); }}
-              onclick={() => {
-                if (expanded) expandedCharacterGroups.delete(group.id);
-                else expandedCharacterGroups.add(group.id);
-              }}>
-              <Users size={16} aria-hidden="true" />
-              <span class="item-name">{group.title}</span>
-              <ChevronRight class="item-caret" size={14} aria-hidden="true" />
-            </button>
+            {#if titleEdit?.rowID === rowID}
+              {@render sidebarTitleEditor(Users, m.character_group_title())}
+            {:else}
+              <button type="button" class="item-button" id={rowID} title={group.title} disabled={leaving}
+                aria-expanded={expanded} aria-controls={`character-group-${group.id}`} aria-haspopup="menu" aria-keyshortcuts={renameShortcut}
+                data-item-drop={groupedItemDrag?.source.kind === 'character' && groupedItemDropTarget === group.id ? 'inside' : undefined}
+                oncontextmenu={(event) => showCharacterGroupMenu(event, group)}
+                onkeydown={(event) => { showCharacterGroupMenu(event, group); navigateItems(event); }}
+                onclick={(event) => {
+                  if (expanded) expandedCharacterGroups.delete(group.id);
+                  else expandedCharacterGroups.add(group.id);
+                  event.currentTarget.focus({ preventScroll: true });
+                }}>
+                <Users size={16} aria-hidden="true" />
+                <span class="item-name">{group.title}</span>
+                <ChevronRight class="item-caret" size={14} aria-hidden="true" />
+              </button>
+            {/if}
             <ul class="item-children" id={`character-group-${group.id}`} hidden={!expanded}>
               {#if expanded}
                 {#each group.characterIds ?? [] as id (id)}
@@ -1581,37 +1636,42 @@
   {@const GroupIcon = titledSectionOptions[kind].groupIcon}
   {@const expanded = expandedTitledGroups[kind].has(group.id)}
   {@const rowID = `${kind}-group-row-${group.id}`}
+  {@const current = titledSelection?.kind === kind && !activeTitledItem && activeTitledGroup?.id === group.id}
   <li data-group-kind={kind} data-group-drop={group.id}>
-    <button type="button" class="item-button" id={rowID} title={group.title} disabled={leaving}
-      aria-expanded={expanded} aria-controls={`${kind}-group-${group.id}`} aria-haspopup="menu"
-      aria-current={titledSelection?.kind === kind && !activeTitledItem && activeTitledGroup?.id === group.id ? 'true' : undefined}
-      data-grouped-kind={kind} {...{ [`data-${kind}-group-id`]: group.id }} class:revealed-row={revealedRowID === rowID}
-      data-item-drop={groupedItemDrag?.source.kind === kind && groupedItemDropTarget === group.id ? 'inside' : undefined}
-      class:grouped-item-row={kind === 'location'}
-      class:dragged-grouped-item={draggingGroupedItem && kind === 'location' && groupedItemDrag?.source.group
-        && groupedItemDrag.source.id === group.id}
-      onpointerdown={(event) => {
-        if (kind === 'location') startGroupedItemDrag(event, {
-          kind, id: group.id, groupID: group.parentId ?? '', group: true,
-        });
-      }}
-      onpointermove={moveGroupedItemDrag} onpointerup={finishGroupedItemDrag}
-      onpointercancel={cancelGroupedItemDrag} onlostpointercapture={cancelGroupedItemDrag}
-      onblur={clearRevealedRow}
-      oncontextmenu={(event) => showTitledGroupMenu(event, kind, group.id)}
-      onkeydown={(event) => { showTitledGroupMenu(event, kind, group.id); navigateItems(event); }}
-      onclick={(event) => {
-        if (kind === 'location' && event.detail !== 0 && skipGroupedItemClick) return;
-        selectTitledItem(kind, '', group.id);
-        if (expanded) expandedTitledGroups[kind].delete(group.id);
-        else expandedTitledGroups[kind].add(group.id);
-        event.currentTarget.focus({ preventScroll: true });
-      }}>
-      <GroupIcon size={16} aria-hidden="true" />
-      <span class="item-name">{group.title}</span>
-      {#if kind === 'location'}<GripVertical class="item-grip" size={14} aria-hidden="true" />{/if}
-      <ChevronRight class="item-caret" size={14} aria-hidden="true" />
-    </button>
+    {#if titleEdit?.rowID === rowID}
+      {@render sidebarTitleEditor(GroupIcon, titledSectionOptions[kind].groupTitle(), current)}
+    {:else}
+      <button type="button" class="item-button" id={rowID} title={group.title} disabled={leaving}
+        aria-expanded={expanded} aria-controls={`${kind}-group-${group.id}`} aria-haspopup="menu" aria-keyshortcuts={renameShortcut}
+        aria-current={current ? 'true' : undefined}
+        data-grouped-kind={kind} {...{ [`data-${kind}-group-id`]: group.id }} class:revealed-row={revealedRowID === rowID}
+        data-item-drop={groupedItemDrag?.source.kind === kind && groupedItemDropTarget === group.id ? 'inside' : undefined}
+        class:grouped-item-row={kind === 'location'}
+        class:dragged-grouped-item={draggingGroupedItem && kind === 'location' && groupedItemDrag?.source.group
+          && groupedItemDrag.source.id === group.id}
+        onpointerdown={(event) => {
+          if (kind === 'location') startGroupedItemDrag(event, {
+            kind, id: group.id, groupID: group.parentId ?? '', group: true,
+          });
+        }}
+        onpointermove={moveGroupedItemDrag} onpointerup={finishGroupedItemDrag}
+        onpointercancel={cancelGroupedItemDrag} onlostpointercapture={cancelGroupedItemDrag}
+        onblur={clearRevealedRow}
+        oncontextmenu={(event) => showTitledGroupMenu(event, kind, group)}
+        onkeydown={(event) => { showTitledGroupMenu(event, kind, group); navigateItems(event); }}
+        onclick={(event) => {
+          if (kind === 'location' && event.detail !== 0 && skipGroupedItemClick) return;
+          selectTitledItem(kind, '', group.id);
+          if (expanded) expandedTitledGroups[kind].delete(group.id);
+          else expandedTitledGroups[kind].add(group.id);
+          event.currentTarget.focus({ preventScroll: true });
+        }}>
+        <GroupIcon size={16} aria-hidden="true" />
+        <span class="item-name">{group.title}</span>
+        {#if kind === 'location'}<GripVertical class="item-grip" size={14} aria-hidden="true" />{/if}
+        <ChevronRight class="item-caret" size={14} aria-hidden="true" />
+      </button>
+    {/if}
     <ul class="item-children" id={`${kind}-group-${group.id}`} hidden={!expanded}>
       {#if expanded}
         {#each group.memberIds as id (id)}
@@ -1768,6 +1828,7 @@
 
   {#if activeItem}
     {@const title = itemTitle(activeItem)}
+    {@const detailTitleEdit = titleEdit?.rowID ? undefined : titleEdit}
     <main class="writing-area">
       <header class="item-header" hidden={focusMode}>
         {#if activeText && activeCollection}
@@ -1779,11 +1840,11 @@
         <div class="item-heading">
           <h1>
             <span class="item-title-field">
-              <span class="item-title-measure" aria-hidden="true">{titleEdit?.draft ?? title}</span>
-              {#if titleEdit}
+              <span class="item-title-measure" aria-hidden="true">{detailTitleEdit?.draft ?? title}</span>
+              {#if detailTitleEdit}
                 <span class="floating-field">
                   <input class="floating-control item-title-input" id="workspace-item-title" type="text" placeholder=" " autocomplete="off"
-                    enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
+                    enterkeyhint="done" bind:this={titleInput} bind:value={detailTitleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
                   <label class="floating-label" for="workspace-item-title">{activeTitleField}</label>
                 </span>
               {:else}
@@ -2072,6 +2133,19 @@
   .sidebar :global(.item-button:hover:enabled), .heading-button:hover:enabled { color: var(--accent); background: var(--surface-hover); }
   .sidebar :global(.item-name) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sidebar :global(.item-button svg) { flex-shrink: 0; }
+  .sidebar .sidebar-title-editor { padding-block: 0; }
+  .sidebar-title-editor input {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    margin-inline-start: -5px;
+    padding: 0 4px;
+    border: 1px solid var(--border);
+    background: var(--inset);
+    color: inherit;
+  }
+  .sidebar-title-editor input:focus { border-color: var(--accent); }
+  .sidebar-title-editor input:focus-visible { outline-width: 1px; outline-offset: -1px; }
   .item-button[aria-expanded='true'] :global(.item-caret) { transform: rotate(90deg); }
   .heading-button, .empty-outline { padding: 6px 8px; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
   .heading-button { width: 100%; min-height: 30px; border: 0; background: transparent; text-align: left; }

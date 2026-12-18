@@ -3,6 +3,7 @@
 
   export type TrashItemRef = { kind: string; id: string };
   export type TrashMenuEvent = (MouseEvent | KeyboardEvent) & { currentTarget: HTMLButtonElement };
+  export const renameShortcut = 'F2';
   type ItemMenuAction = {
     value: string;
     label: string;
@@ -11,6 +12,7 @@
     run: () => void;
   };
   type ItemMenuActions = {
+    onRename?: () => void;
     onDuplicate?: () => Promise<void>;
     onExport?: () => Promise<void>;
     extraActions?: readonly ItemMenuAction[];
@@ -35,6 +37,7 @@
   import { tick, type Snippet } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
+  import Pencil from '@lucide/svelte/icons/pencil';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Trash from '@lucide/svelte/icons/trash';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -51,6 +54,7 @@
   } = $props();
 
   const moveAction = { value: 'trash', label: m.move_to_trash(), icon: Trash } as const;
+  const renameAction = { value: 'rename', label: m.rename(), icon: Pencil, shortcut: renameShortcut } as const;
   const duplicateAction = { value: 'duplicate', label: m.duplicate(), icon: Copy } as const;
   const exportAction = { value: 'export', label: m.export_menu(), icon: Download, opensDialog: true } as const;
   const deleteAction = { value: 'delete', label: m.delete(), icon: Trash, destructive: true, opensDialog: true } as const;
@@ -73,9 +77,10 @@
   let menuEntry = $derived(contextMenu && findEntry(contextMenu.target));
   let itemActions = $derived([
     ...(contextMenu?.extraActions ?? []),
+    ...(contextMenu?.onRename ? [renameAction] : []),
     ...(contextMenu?.onDuplicate ? [duplicateAction] : []),
     ...(contextMenu?.onExport ? [exportAction] : []),
-    { ...moveAction, separatorBefore: !!(contextMenu?.extraActions?.length || contextMenu?.onDuplicate || contextMenu?.onExport) },
+    { ...moveAction, separatorBefore: !!(contextMenu?.extraActions?.length || contextMenu?.onRename || contextMenu?.onDuplicate || contextMenu?.onExport) },
     deleteAction,
   ]);
   let deletingAll = $derived(deleteTarget === 'all');
@@ -93,6 +98,14 @@
   }
 
   export function showMenu(event: TrashMenuEvent, target: TrashItemRef, actions?: ItemMenuActions) {
+    if (event instanceof KeyboardEvent && event.key === renameShortcut && actions?.onRename &&
+        !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if (event.repeat || disabled) return;
+      const entry = findEntry(target);
+      if (entry && !entry.item.trashed) actions.onRename();
+      return;
+    }
     if (event instanceof KeyboardEvent && event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
     event.preventDefault();
     if (disabled || !findEntry(target)) return;
@@ -114,9 +127,13 @@
 
   async function chooseAction(action: string) {
     if (!contextMenu || !menuEntry || disabled) return;
-    const { target, onDuplicate, onExport, extraActions } = contextMenu;
+    const { target, onRename, onDuplicate, onExport, extraActions } = contextMenu;
     const { source, item } = menuEntry;
-    dismissMenu(true);
+    dismissMenu(action !== 'rename');
+    if (action === 'rename') {
+      if (!item.trashed) onRename?.();
+      return;
+    }
     if (action === 'duplicate') {
       if (!item.trashed) await onDuplicate?.();
       return;

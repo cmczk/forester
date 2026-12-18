@@ -1,6 +1,6 @@
 export function nextSidebarRow(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-  const rows = Array.from(event.currentTarget.closest('nav')?.querySelectorAll<HTMLButtonElement>('.item-button') ?? []);
+  const rows = Array.from(event.currentTarget.closest('nav')?.querySelectorAll<HTMLButtonElement>('button.item-button') ?? []);
   const index = rows.indexOf(event.currentTarget);
   if (index < 0) return;
 
