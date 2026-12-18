@@ -35,6 +35,7 @@
   import CharacterDetails from './CharacterDetails.svelte';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
+  import PopupMenu from './PopupMenu.svelte';
   import TextExport from './TextExport.svelte';
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
@@ -51,6 +52,12 @@
   const titledKinds = ['location', 'artifact', 'history-event'] as const;
   type TitledKind = typeof titledKinds[number];
   type GroupedItemKind = 'character' | TitledKind;
+  type SectionAction = {
+    value: 'item' | 'group';
+    label: string;
+    icon: typeof FileText;
+    run: () => void;
+  };
   type WorkspaceSelection = ProjectSelection & { kind: 'text' | 'collection' | GroupedItemKind };
   const titledSectionOptions = {
     location: {
@@ -266,6 +273,13 @@
   let textsExpanded = $state(false);
   let revealedRowID = $state('');
   let charactersExpanded = $state(false);
+  let sectionMenu = $state.raw<{
+    label: string;
+    actions: SectionAction[];
+    trigger: HTMLButtonElement;
+    x: number;
+    y: number;
+  }>();
   let sidebarToggleLabel = $derived(sidebarCollapsed ? m.expand_sidebar() : m.collapse_sidebar());
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
@@ -366,7 +380,7 @@
 
   function toggleFocusMode() {
     if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
-        discardDialog.open || projectTrash?.isOpen() || textExport?.isOpen()) return;
+        discardDialog.open || sectionMenu || projectTrash?.isOpen() || textExport?.isOpen()) return;
     commitTitleEdit();
     endSidebarDrag();
     itemDrag.finish();
@@ -379,7 +393,7 @@
 
   function useWorkspaceShortcut(event: KeyboardEvent) {
     if (itemDrag.escape(event)) return;
-    if (projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
+    if (sectionMenu || projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
         discardDialog.open || textExport?.isOpen()) return;
     const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing;
     if (event.key === sidebarShortcut && unmodified && !focusMode && !leaving) {
@@ -1052,6 +1066,47 @@
     button?.focus({ preventScroll: true });
   }
 
+  function sectionCreationActions(kind: SectionKind): SectionAction[] {
+    if (kind === 'text') {
+      return [
+        { value: 'item', label: m.add_work(), icon: FilePlus, run: () => showAddText() },
+        { value: 'group', label: m.create_collection(), icon: FolderPlus, run: showAddCollection },
+      ];
+    }
+    const options = kind === 'character'
+      ? { addItem: m.add_character, addGroup: m.create_character_group, addIcon: UserPlus, groupIcon: Users }
+      : titledSectionOptions[kind];
+    return [
+      { value: 'item', label: options.addItem(), icon: options.addIcon, run: () => showAddNamedItem(kind, false) },
+      { value: 'group', label: options.addGroup(), icon: options.groupIcon, run: () => showAddNamedItem(kind, true) },
+    ];
+  }
+
+  function showSectionMenu(event: (MouseEvent | KeyboardEvent) & { currentTarget: HTMLButtonElement },
+    label: string, actions: SectionAction[]) {
+    if (event instanceof KeyboardEvent && (event.isComposing ||
+        (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')))) return;
+    event.preventDefault();
+    if (leaving) return;
+    const trigger = event.currentTarget;
+    const rect = trigger.getBoundingClientRect();
+    const atPointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0);
+    sectionMenu = { label, actions, trigger, x: atPointer ? event.clientX : rect.left, y: atPointer ? event.clientY : rect.bottom };
+  }
+
+  function dismissSectionMenu(restoreFocus: boolean) {
+    const trigger = sectionMenu?.trigger;
+    sectionMenu = undefined;
+    if (restoreFocus) trigger?.focus({ preventScroll: true });
+  }
+
+  function chooseSectionAction(value: SectionAction['value']) {
+    if (!sectionMenu || leaving) return;
+    const action = sectionMenu.actions.find((action) => action.value === value);
+    dismissSectionMenu(true);
+    action?.run();
+  }
+
   function showAddText(collection?: Collection) {
     newTextTitle = '';
     newTextKind = undefined;
@@ -1340,6 +1395,7 @@
 
   async function leave(quit: boolean) {
     if (leaving || discardDialog.open || (textExport?.isOpen() && !textExport.close())) return;
+    dismissSectionMenu(false);
     commitTitleEdit();
     endSidebarDrag();
     itemDrag.finish();
@@ -1552,34 +1608,47 @@
   </li>
 {/snippet}
 
+{#snippet sectionHeader(kind: SectionKind, id: string, label: string, Icon: typeof FileText, expanded: boolean,
+  dropHint: string, toggle: () => void, groupButtonIcon?: Snippet)}
+  {@const actions = sectionCreationActions(kind)}
+  <div class="texts-header">
+    <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={expanded}
+      aria-controls={`${id}-list`} title={dropHint} aria-haspopup="menu"
+      {...itemDrag.target({ section: kind, containerID: '' }, leaving)}
+      oncontextmenu={(event) => showSectionMenu(event, label, actions)}
+      onkeydown={(event) => showSectionMenu(event, label, actions)} onclick={toggle}>
+      <Icon size={16} aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+    <div class="texts-actions">
+      {#each actions as action (action.value)}
+        <button class="icon-button" type="button" aria-label={action.label} title={action.label}
+          onclick={action.run} disabled={leaving}>
+          {#if action.value === 'group' && groupButtonIcon}
+            {@render groupButtonIcon()}
+          {:else}
+            <action.icon size={20} aria-hidden="true" />
+          {/if}
+        </button>
+      {/each}
+    </div>
+  </div>
+{/snippet}
+
 {#snippet charactersSection()}
   {@const rows = treeRows('character')}
+  {#snippet groupButtonIcon()}
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="6.5" cy="8" r="3" />
+      <path d="M1.5 20v-1.5A3.5 3.5 0 0 1 5 15h3a3.5 3.5 0 0 1 3.5 3.5V20" />
+      <path d="M12.5 5.2a3 3 0 1 1 0 5.6M14 15h.5a3 3 0 0 1 3 3V20" />
+      <path d="M20 10v6m-3-3h6" />
+    </svg>
+  {/snippet}
   <section class="sidebar-section" aria-labelledby="characters-heading">
-    <div class="texts-header">
-      <button class="texts-toggle" id="characters-heading" type="button" data-ripple-parent aria-expanded={charactersExpanded}
-        aria-controls="characters-list" title={m.remove_character_from_group()}
-        {...itemDrag.target({ section: 'character', containerID: '' }, leaving)}
-        onclick={() => { charactersExpanded = !charactersExpanded; }}>
-        <Users size={16} aria-hidden="true" />
-        <span>{m.characters()}</span>
-      </button>
-      <div class="texts-actions">
-        <button class="icon-button" type="button" aria-label={m.add_character()} title={m.add_character()}
-          onclick={() => showAddNamedItem('character', false)} disabled={leaving}>
-          <UserPlus size={20} aria-hidden="true" />
-        </button>
-        <button class="icon-button" type="button" aria-label={m.create_character_group()} title={m.create_character_group()}
-          onclick={() => showAddNamedItem('character', true)} disabled={leaving}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="6.5" cy="8" r="3" />
-            <path d="M1.5 20v-1.5A3.5 3.5 0 0 1 5 15h3a3.5 3.5 0 0 1 3.5 3.5V20" />
-            <path d="M12.5 5.2a3 3 0 1 1 0 5.6M14 15h.5a3 3 0 0 1 3 3V20" />
-            <path d="M20 10v6m-3-3h6" />
-          </svg>
-        </button>
-      </div>
-    </div>
+    {@render sectionHeader('character', 'characters', m.characters(), Users, charactersExpanded,
+      m.remove_character_from_group(), () => { charactersExpanded = !charactersExpanded; }, groupButtonIcon)}
     <nav id="characters-list" aria-labelledby="characters-heading" hidden={!charactersExpanded}>
       <ul class="item-list">
         {#each rows as row (rowKey(row))}
@@ -1647,28 +1716,14 @@
 {#snippet titledSidebarSection(kind: TitledKind)}
   {@const section = titledSections[kind]}
   {@const options = titledSectionOptions[kind]}
-  {@const { id, icon: Icon, itemIcon: ItemIcon, addIcon: AddIcon } = options}
+  {@const { id, icon: Icon, itemIcon: ItemIcon } = options}
   {@const rows = treeRows(kind)}
+  {#snippet groupButtonIcon()}
+    {@render addGroupIcon(ItemIcon, `${id}-group-icon-mask`)}
+  {/snippet}
   <section class="sidebar-section" aria-labelledby={`${id}-heading`}>
-    <div class="texts-header">
-      <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={section.expanded}
-        aria-controls={`${id}-list`} title={options.rootDropHint()}
-        {...itemDrag.target({ section: kind, containerID: '' }, leaving)}
-        onclick={() => { section.expanded = !section.expanded; }}>
-        <Icon size={16} aria-hidden="true" />
-        <span>{options.label()}</span>
-      </button>
-      <div class="texts-actions">
-        <button class="icon-button" type="button" aria-label={options.addItem()} title={options.addItem()}
-          onclick={() => showAddNamedItem(kind, false)} disabled={leaving}>
-          <AddIcon size={20} aria-hidden="true" />
-        </button>
-        <button class="icon-button" type="button" aria-label={options.addGroup()} title={options.addGroup()}
-          onclick={() => showAddNamedItem(kind, true)} disabled={leaving}>
-          {@render addGroupIcon(ItemIcon, `${id}-group-icon-mask`)}
-        </button>
-      </div>
-    </div>
+    {@render sectionHeader(kind, id, options.label(), Icon, section.expanded,
+      options.rootDropHint(), () => { section.expanded = !section.expanded; }, groupButtonIcon)}
     <nav id={`${id}-list`} aria-labelledby={`${id}-heading`} hidden={!section.expanded}>
       <ul class="item-list">
         {@render titledRows(kind, rows)}
@@ -1707,24 +1762,8 @@
 
     <div class="sidebar-texts" id="project-texts" data-item-scroll hidden={sidebarCollapsed}>
       <section aria-labelledby="texts-heading">
-        <div class="texts-header">
-          <button class="texts-toggle" id="texts-heading" type="button" data-ripple-parent aria-expanded={textsExpanded}
-            aria-controls="texts-list" title={m.move_work_to_root()}
-            {...itemDrag.target({ section: 'text', containerID: '' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
-            <BookOpen size={16} aria-hidden="true" />
-            <span>{m.works()}</span>
-          </button>
-          <div class="texts-actions">
-            <button class="icon-button" type="button" aria-label={m.add_work()} title={m.add_work()}
-              onclick={() => showAddText()} disabled={leaving}>
-              <FilePlus size={20} aria-hidden="true" />
-            </button>
-            <button class="icon-button" type="button" aria-label={m.create_collection()} title={m.create_collection()}
-              onclick={showAddCollection} disabled={leaving}>
-              <FolderPlus size={20} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
+        {@render sectionHeader('text', 'texts', m.works(), BookOpen, textsExpanded,
+          m.move_work_to_root(), () => { textsExpanded = !textsExpanded; })}
         <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
           <ul class="item-list">
             {#each visibleRootOrder as item (rowKey(item))}
@@ -1885,6 +1924,14 @@
     </main>
   {/if}
 </div>
+
+{#if sectionMenu}
+  {#key sectionMenu}
+    <PopupMenu id="section-context-menu" label={sectionMenu.label}
+      items={sectionMenu.actions.map((action) => ({ ...action, opensDialog: true }))}
+      origin={sectionMenu} onChoose={chooseSectionAction} onDismiss={dismissSectionMenu} />
+  {/key}
+{/if}
 
 <TextExport bind:this={textExport} projectPath={project.project.path} />
 
