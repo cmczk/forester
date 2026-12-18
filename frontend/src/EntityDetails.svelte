@@ -3,8 +3,23 @@
 
   const characterSections = [
     {
+      id: 'appearance',
+      title: m.character_appearance,
+      rows: 2,
+      fields: [
+        { field: 'apparentAge', label: m.character_apparent_age },
+        { field: 'heightAndBuild', label: m.character_height_and_build },
+        { field: 'faceAndEyes', label: m.character_face_and_eyes },
+        { field: 'hair', label: m.character_hair },
+        { field: 'distinguishingFeatures', label: m.character_distinguishing_features },
+        { field: 'clothingAndAccessories', label: m.character_clothing_and_accessories },
+        { field: 'postureAndGait', label: m.character_posture_and_gait },
+      ],
+    },
+    {
       id: 'motivation-and-development',
       title: m.character_motivation_and_development,
+      rows: 8,
       fields: [
         { field: 'goal', label: m.character_goal },
         { field: 'desire', label: m.character_desire },
@@ -15,6 +30,7 @@
     {
       id: 'conflicts',
       title: m.character_conflicts,
+      rows: 8,
       fields: [
         { field: 'internalConflict', label: m.character_internal_conflict },
         { field: 'externalConflict', label: m.character_external_conflict },
@@ -76,7 +92,7 @@
         {#each section.fields as { field, label } (field)}
           {@const id = `${fieldPrefix}-${field}`}
           <div class="floating-field">
-            <textarea class="floating-control" {id} rows="8" value={character[field] ?? ''} placeholder=" "
+            <textarea class="floating-control" {id} rows={section.rows} value={character[field] ?? ''} placeholder=" "
               {disabled} readonly={readOnly} oninput={(event) => onEdit?.(field, event.currentTarget.value)}></textarea>
             <label class="floating-label" for={id}>{label()}</label>
           </div>

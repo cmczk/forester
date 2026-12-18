@@ -8,19 +8,26 @@ import (
 )
 
 type Character struct {
-	ID                    string `json:"id"`
-	Name                  string `json:"name"`
-	ShortDescription      string `json:"shortDescription,omitempty"`
-	Description           string `json:"description,omitempty"`
-	Goal                  string `json:"goal,omitempty"`
-	Desire                string `json:"desire,omitempty"`
-	Flaw                  string `json:"flaw,omitempty"`
-	Need                  string `json:"need,omitempty"`
-	InternalConflict      string `json:"internalConflict,omitempty"`
-	ExternalConflict      string `json:"externalConflict,omitempty"`
-	RelationshipConflict  string `json:"relationshipConflict,omitempty"`
-	EnvironmentalConflict string `json:"environmentalConflict,omitempty"`
-	Trashed               bool   `json:"trashed,omitempty"`
+	ID                     string `json:"id"`
+	Name                   string `json:"name"`
+	ShortDescription       string `json:"shortDescription,omitempty"`
+	Description            string `json:"description,omitempty"`
+	ApparentAge            string `json:"apparentAge,omitempty"`
+	HeightAndBuild         string `json:"heightAndBuild,omitempty"`
+	FaceAndEyes            string `json:"faceAndEyes,omitempty"`
+	Hair                   string `json:"hair,omitempty"`
+	DistinguishingFeatures string `json:"distinguishingFeatures,omitempty"`
+	ClothingAndAccessories string `json:"clothingAndAccessories,omitempty"`
+	PostureAndGait         string `json:"postureAndGait,omitempty"`
+	Goal                   string `json:"goal,omitempty"`
+	Desire                 string `json:"desire,omitempty"`
+	Flaw                   string `json:"flaw,omitempty"`
+	Need                   string `json:"need,omitempty"`
+	InternalConflict       string `json:"internalConflict,omitempty"`
+	ExternalConflict       string `json:"externalConflict,omitempty"`
+	RelationshipConflict   string `json:"relationshipConflict,omitempty"`
+	EnvironmentalConflict  string `json:"environmentalConflict,omitempty"`
+	Trashed                bool   `json:"trashed,omitempty"`
 }
 
 type CharacterGroup struct {

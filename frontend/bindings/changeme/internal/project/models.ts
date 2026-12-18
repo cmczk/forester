@@ -23,6 +23,13 @@ export interface Character {
     "name": string;
     "shortDescription"?: string;
     "description"?: string;
+    "apparentAge"?: string;
+    "heightAndBuild"?: string;
+    "faceAndEyes"?: string;
+    "hair"?: string;
+    "distinguishingFeatures"?: string;
+    "clothingAndAccessories"?: string;
+    "postureAndGait"?: string;
     "goal"?: string;
     "desire"?: string;
     "flaw"?: string;
