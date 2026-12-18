@@ -1,10 +1,10 @@
-function startRipple(button: HTMLButtonElement, point?: PointerEvent) {
-  const surface = button.hasAttribute('data-ripple-parent') ? button.parentElement ?? button : button;
+function startRipple(trigger: HTMLElement, point?: PointerEvent) {
+  const surface = trigger.hasAttribute('data-ripple-parent') ? trigger.parentElement ?? trigger : trigger;
   const { clientWidth: width, clientHeight: height } = surface;
   const bounds = surface.getBoundingClientRect();
-  const buttonBounds = button.getBoundingClientRect();
-  const clientX = point?.clientX ?? buttonBounds.left + buttonBounds.width / 2;
-  const clientY = point?.clientY ?? buttonBounds.top + buttonBounds.height / 2;
+  const triggerBounds = trigger.getBoundingClientRect();
+  const clientX = point?.clientX ?? triggerBounds.left + triggerBounds.width / 2;
+  const clientY = point?.clientY ?? triggerBounds.top + triggerBounds.height / 2;
   const x = Math.max(0, Math.min(width, clientX - bounds.left - surface.clientLeft));
   const y = Math.max(0, Math.min(height, clientY - bounds.top - surface.clientTop));
   const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
@@ -45,10 +45,10 @@ export function installButtonRipple(root: HTMLElement) {
   const capture = { capture: true, signal: listeners.signal };
   const pressed = new Map<number, ReturnType<typeof startRipple>>();
 
-  function getButton(event: Event) {
+  function getTrigger(event: Event) {
     if (motion.matches || !(event.target instanceof Element)) return;
-    const button = event.target.closest('button');
-    if (button && !button.closest(':disabled, [aria-disabled="true"], [inert]')) return button;
+    const trigger = event.target.closest<HTMLElement>('button, summary[data-ripple]');
+    if (trigger && !trigger.closest(':disabled, [aria-disabled="true"], [inert]')) return trigger;
   }
 
   function release(event: PointerEvent) {
@@ -63,16 +63,16 @@ export function installButtonRipple(root: HTMLElement) {
 
   root.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || !event.isPrimary) return;
-    const button = getButton(event);
-    if (!button) return;
+    const trigger = getTrigger(event);
+    if (!trigger) return;
     pressed.get(event.pointerId)?.(true);
-    pressed.set(event.pointerId, startRipple(button, event));
+    pressed.set(event.pointerId, startRipple(trigger, event));
   }, capture);
 
   root.addEventListener('click', (event) => {
     if (event.detail !== 0) return;
-    const button = getButton(event);
-    if (button) startRipple(button)();
+    const trigger = getTrigger(event);
+    if (trigger) startRipple(trigger)();
   }, capture);
 
   window.addEventListener('pointerup', release, capture);

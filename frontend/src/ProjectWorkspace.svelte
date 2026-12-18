@@ -35,7 +35,7 @@
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import { CollectionKind, TextKind, type Character, type CharacterGroup, type Collection, type Text } from '../bindings/changeme/internal/project';
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
-  import CharacterDetails from './CharacterDetails.svelte';
+  import CharacterDetails, { type CharacterField } from './CharacterDetails.svelte';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import PopupMenu from './PopupMenu.svelte';
@@ -508,7 +508,7 @@
     }
   }
 
-  function editCharacterDescription(character: Character, field: 'shortDescription' | 'description', value: string) {
+  function editCharacterField(character: Character, field: CharacterField, value: string) {
     if ((character[field] ?? '') === value) return;
     character[field] = value;
     recordEdit();
@@ -1312,7 +1312,7 @@
   }
 
   function copyCharacter(character: Character, name = character.name): Character {
-    return { id: newItemID(), name, shortDescription: character.shortDescription, description: character.description };
+    return { ...character, id: newItemID(), name, trashed: false };
   }
 
   async function duplicateCharacter(id: string, groupID: string) {
@@ -2040,7 +2040,7 @@
       {:else if activeCharacter}
         {#key activeCharacter.id}
           {@const character = activeCharacter}
-          <CharacterDetails {character} disabled={leaving} onEdit={(field, value) => editCharacterDescription(character, field, value)} />
+          <CharacterDetails {character} disabled={leaving} onEdit={(field, value) => editCharacterField(character, field, value)} />
         {/key}
       {/if}
     </main>

@@ -72,7 +72,15 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 	characters := []Character{
 		{
 			ID: "anna", Name: "Анна", ShortDescription: "Анна хранит ключи от городских ворот.",
-			Description: strings.Repeat("Она выросла в портовом городе.\n", 1500),
+			Description:           strings.Repeat("Она выросла в портовом городе.\n", 1500),
+			Goal:                  "Найти корабль до рассвета.",
+			Desire:                "Уехать из города и начать новую жизнь.",
+			Flaw:                  "Она скрывает свои планы даже от близких.",
+			Need:                  "Научиться доверять другим.\nИ просить помощи.",
+			InternalConflict:      "Анна хочет уехать.\nНо она боится оставить город.",
+			ExternalConflict:      "Стража требует ключи.",
+			RelationshipConflict:  "Брат просит её остаться.",
+			EnvironmentalConflict: "Шторм перекрыл выход из гавани.",
 		},
 		{ID: "mark", Name: "Марк", Trashed: true},
 	}

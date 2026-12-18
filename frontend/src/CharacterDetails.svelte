@@ -1,31 +1,87 @@
-<script lang="ts">
-  import type { Character } from '../bindings/changeme/internal/project';
+<script module lang="ts">
   import { m } from './paraglide/messages.js';
+
+  const sections = [
+    {
+      id: 'motivation-and-development',
+      title: m.character_motivation_and_development,
+      fields: [
+        { field: 'goal', label: m.character_goal },
+        { field: 'desire', label: m.character_desire },
+        { field: 'flaw', label: m.character_flaw },
+        { field: 'need', label: m.character_need },
+      ],
+    },
+    {
+      id: 'conflicts',
+      title: m.character_conflicts,
+      fields: [
+        { field: 'internalConflict', label: m.character_internal_conflict },
+        { field: 'externalConflict', label: m.character_external_conflict },
+        { field: 'environmentalConflict', label: m.character_environmental_conflict },
+        { field: 'relationshipConflict', label: m.character_relationship_conflict },
+      ],
+    },
+  ] as const;
+
+  export type CharacterField = 'shortDescription' | 'description' | typeof sections[number]['fields'][number]['field'];
+</script>
+
+<script lang="ts">
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import type { Snippet } from 'svelte';
+  import type { Character } from '../bindings/changeme/internal/project';
 
   let { character, disabled = false, readOnly = false, onEdit }: {
     character: Character;
     disabled?: boolean;
     readOnly?: boolean;
-    onEdit?: (field: 'shortDescription' | 'description', value: string) => void;
+    onEdit?: (field: CharacterField, value: string) => void;
   } = $props();
   const fieldPrefix = $derived(readOnly ? 'trash-character' : 'character');
 </script>
 
+{#snippet collapsibleSection(id: string, title: string, fields: Snippet)}
+  {@const headingID = `${fieldPrefix}-${id}`}
+  <details class="character-section" aria-labelledby={headingID} open>
+    <summary data-ripple>
+      <h2 id={headingID}>{title}<ChevronRight class="section-caret" size={18} aria-hidden="true" /></h2>
+    </summary>
+    <div class="character-fields">
+      {@render fields()}
+    </div>
+  </details>
+{/snippet}
+
+{#snippet generalFields()}
+  <div class="floating-field">
+    <input class="floating-control" id={`${fieldPrefix}-short-description`} type="text" value={character.shortDescription ?? ''}
+      placeholder={readOnly ? ' ' : m.character_short_description_hint()} autocomplete="off" {disabled} readonly={readOnly}
+      oninput={(event) => onEdit?.('shortDescription', event.currentTarget.value)} />
+    <label class="floating-label" for={`${fieldPrefix}-short-description`}>{m.character_short_description()}</label>
+  </div>
+  <div class="floating-field">
+    <textarea class="floating-control" id={`${fieldPrefix}-description`} rows="8" value={character.description ?? ''} placeholder=" "
+      {disabled} readonly={readOnly} oninput={(event) => onEdit?.('description', event.currentTarget.value)}></textarea>
+    <label class="floating-label" for={`${fieldPrefix}-description`}>{m.character_detailed_description()}</label>
+  </div>
+{/snippet}
+
 <div class="character-details">
-  <section class="character-section" aria-labelledby={`${fieldPrefix}-general-information`}>
-    <h2 id={`${fieldPrefix}-general-information`}>{m.character_general_information()}</h2>
-    <div class="floating-field">
-      <input class="floating-control" id={`${fieldPrefix}-short-description`} type="text" value={character.shortDescription ?? ''}
-        placeholder={readOnly ? ' ' : m.character_short_description_hint()} autocomplete="off" {disabled} readonly={readOnly}
-        oninput={(event) => onEdit?.('shortDescription', event.currentTarget.value)} />
-      <label class="floating-label" for={`${fieldPrefix}-short-description`}>{m.character_short_description()}</label>
-    </div>
-    <div class="floating-field">
-      <textarea class="floating-control" id={`${fieldPrefix}-description`} rows="8" value={character.description ?? ''} placeholder=" "
-        {disabled} readonly={readOnly} oninput={(event) => onEdit?.('description', event.currentTarget.value)}></textarea>
-      <label class="floating-label" for={`${fieldPrefix}-description`}>{m.character_detailed_description()}</label>
-    </div>
-  </section>
+  {@render collapsibleSection('general-information', m.character_general_information(), generalFields)}
+  {#each sections as section (section.id)}
+    {#snippet fields()}
+      {#each section.fields as { field, label } (field)}
+        {@const id = `${fieldPrefix}-${field}`}
+        <div class="floating-field">
+          <textarea class="floating-control" {id} rows="8" value={character[field] ?? ''} placeholder=" "
+            {disabled} readonly={readOnly} oninput={(event) => onEdit?.(field, event.currentTarget.value)}></textarea>
+          <label class="floating-label" for={id}>{label()}</label>
+        </div>
+      {/each}
+    {/snippet}
+    {@render collapsibleSection(section.id, section.title(), fields)}
+  {/each}
 </div>
 
 <style>
@@ -38,12 +94,29 @@
     padding: 20px clamp(16px, 3vw, 36px) 28px;
   }
   .character-section {
-    display: grid;
-    gap: 16px;
+    --section-padding: clamp(14px, 2vw, 24px);
     max-width: 56rem;
-    padding: clamp(14px, 2vw, 24px);
     border: 1px solid var(--border);
     background: var(--surface);
   }
-  h2 { margin: 0; font-size: 1.125rem; text-transform: uppercase; }
+  summary { position: relative; display: block; padding: var(--section-padding); cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  summary:hover { background: var(--surface-hover); }
+  summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  h2 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    font-size: 1.125rem;
+    text-transform: uppercase;
+  }
+  h2 :global(.section-caret) { flex: none; }
+  .character-section[open] :global(.section-caret) { transform: rotate(90deg); }
+  .character-fields {
+    display: grid;
+    gap: 16px;
+    padding: 0 var(--section-padding) var(--section-padding);
+  }
 </style>

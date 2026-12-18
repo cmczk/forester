@@ -19,6 +19,14 @@ export interface Character {
     "name": string;
     "shortDescription"?: string;
     "description"?: string;
+    "goal"?: string;
+    "desire"?: string;
+    "flaw"?: string;
+    "need"?: string;
+    "internalConflict"?: string;
+    "externalConflict"?: string;
+    "relationshipConflict"?: string;
+    "environmentalConflict"?: string;
     "trashed"?: boolean;
 }
 
