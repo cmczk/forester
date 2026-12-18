@@ -252,7 +252,7 @@
 
   const minSidebarWidth = 195;
   const sidebarShortcut = 'F9';
-  const initialSidebarWidth = project.sidebarWidth ?? 250;
+  const initialSidebarWidth = project.sidebarWidth ?? 314;
   let workspaceWidth = $state(window.innerWidth);
   let sidebarWidth = $state(initialSidebarWidth);
   let savedSidebarWidth = initialSidebarWidth;

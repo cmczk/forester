@@ -20,7 +20,7 @@ import (
 
 const (
 	defaultEditorZoom   = 100
-	defaultSidebarWidth = 250
+	defaultSidebarWidth = 314
 	minSidebarWidth     = 195
 	maxSidebarWidth     = 560
 )
