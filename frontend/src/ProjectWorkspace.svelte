@@ -2,6 +2,7 @@
   import { m } from './paraglide/messages.js';
   import { flushSync, onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+  import ArrowDownAZ from '@lucide/svelte/icons/arrow-down-a-z';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Calendar from '@lucide/svelte/icons/calendar';
@@ -62,7 +63,7 @@
     icon: typeof FileText;
     run: () => void;
   };
-  type SidebarMenuAction = SectionAction['value'] | SidebarSection | 'hide';
+  type SidebarMenuAction = SectionAction['value'] | SidebarSection | 'sort' | 'hide';
   type WorkspaceSelection = ProjectSelection & { kind: 'text' | 'collection' | GroupedItemKind };
   const titledSectionOptions = {
     location: {
@@ -705,6 +706,23 @@
     return trees[section].children.get(parentID) ?? [];
   }
 
+  function writeVisibleOrder(key: string, order: string[]) {
+    const visible = new Set(order);
+    workspaceOrder[key] = [...order, ...(workspaceOrder[key] ?? []).filter((entry) => !visible.has(entry))];
+  }
+
+  function sortContainer(section: SectionKind, parentID = '') {
+    const rows = treeRows(section, parentID);
+    const order = [...rows].sort(trees[section].compareRowsByTitle).map(rowKey);
+    if (order.every((entry, index) => entry === rowKey(rows[index]))) return;
+    writeVisibleOrder(containerKey(section, parentID), order);
+    saveItemChange();
+  }
+
+  function sortGroupAction(section: SectionKind, id: string) {
+    return { value: 'sort', label: m.sort_alphabetically(), icon: ArrowDownAZ, run: () => sortContainer(section, id) };
+  }
+
   function readMembers(section: SectionKind, id: string): string[] {
     if (section === 'text') return collectionsByID.get(id)?.textIds ?? [];
     if (section === 'character') return characterTree.foldersByID.get(id)?.characterIds ?? [];
@@ -769,8 +787,7 @@
       if (anchor < 0) return;
       next.splice(anchor + (position === 'after' ? 1 : 0), 0, sourceKey);
       if (!moving && next.every((entry, index) => entry === current[index])) return;
-      const visible = new Set(next);
-      workspaceOrder[key] = [...next, ...(workspaceOrder[key] ?? []).filter((entry) => !visible.has(entry))];
+      writeVisibleOrder(key, next);
     }
 
     if (moving) {
@@ -1156,6 +1173,8 @@
     if (hidingFromHeading) {
       setSidebarSectionVisible(section, false);
       sidebarToggle.focus({ preventScroll: true });
+    } else if (value === 'sort') {
+      if (section && section !== 'trash') sortContainer(section);
     } else if (value === 'item' || value === 'group') {
       actions.find((action) => action.value === value)?.run();
     } else if (value !== 'hide') {
@@ -1181,8 +1200,7 @@
     const copyKey = rowKey(copy);
     const order = treeRows(section, parentID).map(rowKey).filter((entry) => entry !== copyKey);
     order.splice(order.indexOf(rowKey(original)) + 1, 0, copyKey);
-    const visible = new Set(order);
-    workspaceOrder[key] = [...order, ...workspaceOrder[key].filter((entry) => !visible.has(entry))];
+    writeVisibleOrder(key, order);
   }
 
   function copyFolderOrder(section: SectionKind, originalID: string, copyID: string, rows: TreeRow[]) {
@@ -1284,6 +1302,7 @@
         { value: 'add-work', label: m.create_work(), icon: FilePlus, opensDialog: true, run: () => showAddText(collection) },
         { value: 'add-collection', label: m.create_collection(), icon: FolderPlus, opensDialog: true,
           run: () => showAddCollection(collection.id) },
+        sortGroupAction('text', collection.id),
       ],
     });
   }
@@ -1332,6 +1351,7 @@
       extraActions: [
         { value: 'add-character', label: m.add_character(), icon: UserPlus, opensDialog: true,
           run: () => showAddNamedItem('character', false, group.id) },
+        sortGroupAction('character', group.id),
       ],
     });
   }
@@ -1405,6 +1425,7 @@
           { value: 'add-location-group', label: options.addGroup(), icon: options.groupIcon, opensDialog: true,
             run: () => showAddNamedItem('location', true, id) },
         ] : []),
+        sortGroupAction(kind, id),
       ],
     });
   }
@@ -2045,6 +2066,9 @@
       label={sidebarMenu.section ? sidebarSectionOptions[sidebarMenu.section].label() : m.sidebar_sections()}
       items={sidebarMenu.section ? [
         ...sidebarMenu.actions.map((action) => ({ ...action, opensDialog: true })),
+        ...(sidebarMenu.section === 'trash' ? [] : [
+          { value: 'sort' as const, label: m.sort_alphabetically(), icon: ArrowDownAZ, separatorBefore: true },
+        ]),
         { value: 'hide', label: m.hide_sidebar_section(), icon: EyeOff, separatorBefore: true },
       ] : sidebarVisibilityActions}
       origin={sidebarMenu} onChoose={chooseSidebarAction} onDismiss={dismissSidebarMenu} />

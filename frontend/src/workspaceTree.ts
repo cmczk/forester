@@ -74,12 +74,14 @@ export function buildTree<I extends TreeItem, F extends TreeItem & { parentId?: 
 
   const collator = new Intl.Collator(getLocale(), { numeric: true, sensitivity: 'base' });
   const titleOf = (row: TreeRow) => itemTitle((row.folder ? foldersByID : itemsByID).get(row.id)!);
+  const compareRowsByTitle = (a: TreeRow, b: TreeRow) =>
+    collator.compare(titleOf(a), titleOf(b)) || collator.compare(rowKey(a), rowKey(b));
   for (const [parentID, rows] of children) {
     const ranks = new Map((order[containerKey(section, parentID)] ?? []).map((key, index) => [key, index]));
     rows.sort((a, b) => (ranks.get(rowKey(a)) ?? ranks.size) - (ranks.get(rowKey(b)) ?? ranks.size)
-      || collator.compare(titleOf(a), titleOf(b)) || collator.compare(rowKey(a), rowKey(b)));
+      || compareRowsByTitle(a, b));
   }
-  return { children, itemsByID, foldersByID, ownerByItem, parentByItem, parentByFolder };
+  return { children, itemsByID, foldersByID, ownerByItem, parentByItem, parentByFolder, compareRowsByTitle };
 }
 
 export function dropParent(target: DropTarget, position: DropPosition) {
