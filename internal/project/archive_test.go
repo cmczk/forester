@@ -162,7 +162,7 @@ func TestSaveRejectsInvalidLocationGroupHierarchy(t *testing.T) {
 				{ID: "city", Title: "Город", ParentID: "district", Trashed: true},
 				{ID: "district", Title: "Район", ParentID: "island"},
 			}
-			_, err = Save(document.Project.Path, document.Revision, nil, nil, nil, nil, nil, nil, groups, nil, nil, nil, nil)
+			_, err = Save(document.Project.Path, document.Revision, nil, nil, []RootItem{}, nil, nil, nil, groups, nil, nil, nil, nil)
 			if err == nil {
 				t.Fatal("saved an invalid location group hierarchy")
 			}
@@ -171,6 +171,86 @@ func TestSaveRejectsInvalidLocationGroupHierarchy(t *testing.T) {
 				t.Fatal(err)
 			}
 			if reopened.Revision != document.Revision || len(reopened.LocationGroups) != 0 {
+				t.Fatalf("rejected save changed the project: %+v", reopened)
+			}
+		})
+	}
+}
+
+func TestSaveAndOpenNestedCollections(t *testing.T) {
+	document, err := Create("Мир", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts := []Text{
+		{ID: "story", Title: "Рассказ", Kind: TextKindShortStory, CollectionOnly: true},
+	}
+	collections := []Collection{
+		{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, TextIDs: []string{}},
+		{ID: "volume", Title: "Том", Kind: CollectionKindCompilation, TextIDs: []string{}, ParentID: "cycle"},
+		{ID: "stories", Title: "Сборник", Kind: CollectionKindCompilation, TextIDs: []string{"story"}, ParentID: "volume"},
+	}
+	for _, step := range []struct {
+		name        string
+		rootID      string
+		parentTrash bool
+	}{
+		{name: "nested", rootID: "cycle"},
+		{name: "parent in trash", rootID: "volume", parentTrash: true},
+		{name: "parent restored", rootID: "cycle"},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			collections[0].Trashed = step.parentTrash
+			order := []RootItem{{ID: step.rootID, Collection: true}}
+			revision, err := Save(document.Project.Path, document.Revision, texts, collections, order,
+				nil, nil, nil, nil, nil, nil, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := Open(document.Project.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reopened.Revision != revision || !reflect.DeepEqual(reopened.RootOrder, order) ||
+				!reflect.DeepEqual(reopened.Collections, collections) || !reflect.DeepEqual(reopened.Texts, texts) {
+				t.Fatalf("unexpected project after reopening: %+v", reopened)
+			}
+			document = reopened
+		})
+	}
+}
+
+func TestSaveRejectsInvalidCollectionHierarchy(t *testing.T) {
+	document, err := Create("Мир", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name   string
+		parent string
+		order  []RootItem
+	}{
+		{name: "missing parent", parent: "missing", order: []RootItem{}},
+		{name: "self reference", parent: "cycle", order: []RootItem{}},
+		{name: "cycle through a trashed collection", parent: "volume", order: []RootItem{{ID: "cycle", Collection: true}}},
+		{name: "nested collection listed at the root", order: []RootItem{{ID: "cycle", Collection: true}, {ID: "stories", Collection: true}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			collections := []Collection{
+				{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, ParentID: tt.parent},
+				{ID: "volume", Title: "Том", Kind: CollectionKindCompilation, ParentID: "cycle", Trashed: true},
+				{ID: "stories", Title: "Сборник", Kind: CollectionKindCompilation, ParentID: "cycle"},
+			}
+			_, err := Save(document.Project.Path, document.Revision, nil, collections, tt.order,
+				nil, nil, nil, nil, nil, nil, nil, nil)
+			if err == nil {
+				t.Fatal("saved an invalid collection hierarchy")
+			}
+			reopened, err := Open(document.Project.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reopened.Revision != document.Revision || len(reopened.Collections) != 0 {
 				t.Fatalf("rejected save changed the project: %+v", reopened)
 			}
 		})

@@ -51,26 +51,8 @@ func validateLocations(locations []Location, groups []LocationGroup) error {
 		}
 	}
 
-	// Follow each parent chain once, including groups in the trash.
-	visitedFrom := make(map[string]string, len(groups))
-	for _, group := range groups {
-		for current := group; ; {
-			if start, visited := visitedFrom[current.ID]; visited {
-				if start == group.ID {
-					return i18n.Errorf("native_location_group_parent_invalid", current.Title)
-				}
-				break
-			}
-			visitedFrom[current.ID] = group.ID
-			if current.ParentID == "" {
-				break
-			}
-			parent, exists := groupsByID[current.ParentID]
-			if !exists {
-				return i18n.Errorf("native_location_group_parent_invalid", current.Title)
-			}
-			current = parent
-		}
+	if id := invalidFolderParent(groupsByID, func(group LocationGroup) string { return group.ParentID }); id != "" {
+		return i18n.Errorf("native_location_group_parent_invalid", groupsByID[id].Title)
 	}
 	return nil
 }

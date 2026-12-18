@@ -34,6 +34,7 @@ export interface Collection {
     "title": string;
     "kind": CollectionKind;
     "textIds": string[] | null;
+    "parentId"?: string;
     "trashed"?: boolean;
 }
 

@@ -40,7 +40,7 @@
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
   import { createItemDrag } from './itemDrag';
-  import { buildTree, containerKey, dropParent, itemTitle, rowKey, uniqueMembers,
+  import { buildTree, containerKey, dropParent, itemTitle, rowKey, supportsNestedFolders, uniqueMembers,
     type DropPosition, type DropTarget, type ItemLocation, type SectionKind, type TreeRow, type WorkspaceOrder } from './workspaceTree';
   import { nextSidebarRow } from './sidebarNavigation';
 
@@ -169,6 +169,8 @@
       ? { kind: initialSelection.kind, id: initialSelection.id, groupID: initialSelection.id ? '' : initialParentID } : undefined);
   let activeText = $derived(textsByID.get(activeTextID));
   let activeCollection = $derived(collectionsByID.get(activeCollectionID));
+  let parentCollection = $derived(activeText ? activeCollection
+    : collectionsByID.get(textTree.parentByFolder.get(activeCollectionID) ?? ''));
   let activeCharacter = $derived(charactersByID.get(activeCharacterID));
   let activeCharacterGroup = $derived(characterTree.foldersByID.get(characterTree.parentByItem.get(activeCharacter?.id ?? '') ?? ''));
   let activeTitledOptions = $derived(titledSelection && titledSectionOptions[titledSelection.kind]);
@@ -185,7 +187,7 @@
   let trashPreview = $derived(trashSelection && getTrashPreview(trashSelection));
   let lastSelection = $derived.by((): WorkspaceSelection | null => {
     if (activeText) return { kind: 'text', id: activeText.id, parentId: activeCollection?.id };
-    if (activeCollection) return { kind: 'collection', id: activeCollection.id };
+    if (activeCollection) return { kind: 'collection', id: activeCollection.id, parentId: parentCollection?.id };
     if (activeCharacter) return { kind: 'character', id: activeCharacter.id, parentId: activeCharacterGroup?.id };
     if (titledSelection && (activeTitledItem || activeTitledGroup)) {
       return { kind: titledSelection.kind, id: activeTitledItem?.id ?? '', parentId: activeTitledGroup?.id };
@@ -307,6 +309,7 @@
   let newTextCollection = $state<Collection>();
   let newCollectionTitle = $state('');
   let newCollectionKind = $state<CollectionKind>();
+  let newCollectionParentID = '';
   let newItemKind = $state<GroupedItemKind>('character');
   let creatingGroup = $state(false);
   let newLocationParentID = '';
@@ -542,7 +545,7 @@
     titledSelection = undefined;
     activeTextID = id;
     selectedCollectionID = '';
-    if (collectionID) expandedCollections.add(collectionID);
+    expandFolderPath('text', collectionID);
   }
 
   function selectCollection(id: string) {
@@ -552,6 +555,7 @@
     titledSelection = undefined;
     activeTextID = '';
     selectedCollectionID = id;
+    expandFolderPath('text', textTree.parentByFolder.get(id) ?? '');
   }
 
   function selectCharacter(id: string, groupID = '') {
@@ -590,7 +594,7 @@
     }
     if (kind === 'collection') {
       const collection = collectionsByID.get(id);
-      if (collection && !collection.trashed) return { kind, id };
+      if (collection && !collection.trashed) return { kind, id, parentId: textTree.parentByFolder.get(id) };
       return;
     }
     if (kind === 'character') {
@@ -605,9 +609,11 @@
     if (item && !item.trashed) return { kind: titledKind, id, parentId: id ? tree.parentByItem.get(id) : parentId };
   }
 
-  function expandLocationPath(groupID: string) {
-    for (let group = locationGroupsByID.get(groupID); group && !group.trashed; group = locationGroupsByID.get(group.parentId ?? '')) {
-      expandedTitledGroups.location.add(group.id);
+  function expandFolderPath(section: 'text' | 'location', folderID: string) {
+    const expanded = section === 'text' ? expandedCollections : expandedTitledGroups.location;
+    const { parentByFolder } = trees[section];
+    for (let id = folderID; id; id = parentByFolder.get(id) ?? '') {
+      expanded.add(id);
     }
   }
 
@@ -632,7 +638,7 @@
       titledSections[kind].expanded = true;
       if (activeTitledGroup) {
         if (kind === 'location') {
-          expandLocationPath(activeTitledItem ? activeTitledGroup.id : activeTitledGroup.parentId ?? '');
+          expandFolderPath('location', activeTitledItem ? activeTitledGroup.id : locationTree.parentByFolder.get(activeTitledGroup.id) ?? '');
         } else if (activeTitledItem) {
           expandedTitledGroups[kind].add(activeTitledGroup.id);
         }
@@ -642,7 +648,7 @@
         : `${kind}-group-row-${titledSelection.groupID}`;
     }
     textsExpanded = true;
-    if (activeText && activeCollectionID) expandedCollections.add(activeCollectionID);
+    expandFolderPath('text', parentCollection?.id ?? '');
     return activeText ? `text-row-${textRowID(activeTextID, activeCollectionID)}` : `collection-row-${activeCollectionID}`;
   }
 
@@ -673,10 +679,6 @@
     return trees[section].children.get(parentID) ?? [];
   }
 
-  function collectionMembers(collection: Collection) {
-    return treeRows('text', collection.id).map(({ id }) => textsByID.get(id)!);
-  }
-
   function readMembers(section: SectionKind, id: string): string[] {
     if (section === 'text') return collectionsByID.get(id)?.textIds ?? [];
     if (section === 'character') return characterTree.foldersByID.get(id)?.characterIds ?? [];
@@ -691,9 +693,8 @@
 
   function expandFolder(section: SectionKind, id: string) {
     if (!id) return;
-    if (section === 'text') expandedCollections.add(id);
+    if (supportsNestedFolders(section)) expandFolderPath(section, id);
     else if (section === 'character') expandedCharacterGroups.add(id);
-    else if (section === 'location') expandLocationPath(id);
     else expandedTitledGroups[section].add(id);
   }
 
@@ -720,8 +721,9 @@
     const tree = trees[source.section];
     if (destination && (!tree.foldersByID.has(destination) || tree.foldersByID.get(destination)?.trashed)) return false;
     if (!source.folder || !destination) return true;
-    if (source.section !== 'location') return false;
-    for (let folder = locationGroupsByID.get(destination); folder; folder = locationGroupsByID.get(folder.parentId ?? '')) {
+    if (!supportsNestedFolders(source.section)) return false;
+    const { foldersByID } = trees[source.section];
+    for (let folder = foldersByID.get(destination); folder; folder = foldersByID.get(folder.parentId ?? '')) {
       if (folder.id === source.id) return false;
     }
     return true;
@@ -746,12 +748,13 @@
     }
 
     if (moving) {
-      const previousOwner = source.folder ? locationGroupsByID.get(id)?.parentId : trees[section].ownerByItem.get(id);
+      const folder = source.folder && supportsNestedFolders(section) ? trees[section].foldersByID.get(id) : undefined;
+      const previousOwner = source.folder ? folder?.parentId : trees[section].ownerByItem.get(id);
       forgetOrderRow(section, source, parentID);
       if (previousOwner && previousOwner !== parentID) forgetOrderRow(section, source, previousOwner);
-      if (source.folder) {
-        locationGroupsByID.get(id)!.parentId = destination || undefined;
-      } else {
+      if (folder) {
+        folder.parentId = destination || undefined;
+      } else if (!source.folder) {
         if (previousOwner) writeMembers(section, previousOwner, readMembers(section, previousOwner).filter((member) => member !== id));
         if (destination) writeMembers(section, destination, [...readMembers(section, destination), id]);
         if (section === 'text' && expandedTexts.delete(textRowID(id, parentID))) {
@@ -844,7 +847,7 @@
     if (trashed) selectAfterTitledGroupRemoval(kind, group);
     else {
       section.expanded = true;
-      if (kind === 'location' && group.parentId) expandLocationPath(group.parentId);
+      if (kind === 'location') expandFolderPath(kind, locationTree.parentByFolder.get(id) ?? '');
     }
   }
 
@@ -895,8 +898,12 @@
     commitTitleEdit();
     itemDrag.finish();
     const index = visibleRootOrder.findIndex((row) => row.folder && row.id === id);
+    const parentID = textTree.parentByFolder.get(id);
     collection.trashed = true;
-    if (selectedCollectionID === id) selectNearbyRoot(index);
+    if (selectedCollectionID === id) {
+      if (parentID) selectCollection(parentID);
+      else selectNearbyRoot(index);
+    }
   }
 
   function restoreText(id: string) {
@@ -912,6 +919,7 @@
     if (!collection) return;
     collection.trashed = false;
     textsExpanded = true;
+    expandFolderPath('text', textTree.parentByFolder.get(id) ?? '');
     if (activeCollectionID === id) expandedCollections.add(id);
   }
 
@@ -940,6 +948,9 @@
     const index = visibleRootOrder.findIndex((row) => row.folder && row.id === id);
     forgetDeletedRow('text', { id, folder: true });
     for (const member of collectionsByID.get(id)?.textIds ?? []) expandedTexts.delete(textRowID(member, id));
+    for (const child of collections) {
+      if (child.parentId === id) child.parentId = undefined;
+    }
     collections = collections.filter((collection) => collection.id !== id);
     expandedCollections.delete(id);
     if (selectedCollectionID === id) selectNearbyRoot(index);
@@ -999,7 +1010,9 @@
     if (kind === 'collection') {
       const collection = collectionsByID.get(id);
       if (!collection?.trashed) return;
-      return { title: collection.title, list: { items: memberTitles(collection.textIds, textsByID), emptyLabel: m.empty_collection() } };
+      const items = memberTitles(collection.textIds, textsByID);
+      items.push(...collections.filter((child) => child.parentId === id).map((child) => child.title));
+      return { title: collection.title, list: { items, emptyLabel: m.empty_collection() } };
     }
     if (kind === 'character') {
       const character = charactersByID.get(id);
@@ -1070,7 +1083,7 @@
     if (kind === 'text') {
       return [
         { value: 'item', label: m.add_work(), icon: FilePlus, run: () => showAddText() },
-        { value: 'group', label: m.create_collection(), icon: FolderPlus, run: showAddCollection },
+        { value: 'group', label: m.create_collection(), icon: FolderPlus, run: () => showAddCollection() },
       ];
     }
     const options = kind === 'character'
@@ -1160,15 +1173,36 @@
     if (!collection || collection.trashed) return;
 
     commitTitleEdit();
-    const copyID = newItemID();
-    const members = collectionMembers(collection).map((text) => copyText(text));
-    texts.push(...members);
-    collections.push({ id: copyID, title: m.copy_title({ title: collection.title }), kind: collection.kind, textIds: members.map((text) => text.id) });
-    copyFolderOrder('text', id, copyID, members.map(({ id }) => ({ id, folder: false })));
-    placeCopy('text', '', { id, folder: true }, { id: copyID, folder: true });
+    const parentID = textTree.parentByFolder.get(id) ?? '';
+    const copy: Collection & { textIds: string[] } = {
+      id: newItemID(), title: m.copy_title({ title: collection.title }), kind: collection.kind, textIds: [],
+      parentId: parentID || undefined,
+    };
+    const foldersToCopy = [{ originalID: id, copy }];
+    const copiedTexts: Text[] = [];
+    for (const { originalID, copy: folder } of foldersToCopy) {
+      const rows = treeRows('text', originalID).map((row) => {
+        if (row.folder) {
+          const child = collectionsByID.get(row.id)!;
+          const id = newItemID();
+          foldersToCopy.push({
+            originalID: child.id, copy: { id, title: child.title, kind: child.kind, textIds: [], parentId: folder.id },
+          });
+          return { id, folder: true };
+        }
+        const text = copyText(textsByID.get(row.id)!);
+        copiedTexts.push(text);
+        folder.textIds.push(text.id);
+        return { id: text.id, folder: false };
+      });
+      copyFolderOrder('text', originalID, folder.id, rows);
+    }
+    texts.push(...copiedTexts);
+    collections.push(...foldersToCopy.map(({ copy }) => copy));
+    placeCopy('text', parentID, { id, folder: true }, { id: copy.id, folder: true });
     textsExpanded = true;
-    selectCollection(copyID);
-    expandedCollections.add(copyID);
+    selectCollection(copy.id);
+    expandedCollections.add(copy.id);
     saveItemChange();
     await tick();
   }
@@ -1180,7 +1214,7 @@
         if (!text) return;
         sidebarCollapsed = false;
         textsExpanded = true;
-        if (collectionID) expandedCollections.add(collectionID);
+        expandFolderPath('text', collectionID);
         startTitleEdit(text, `text-row-${textRowID(id, collectionID)}`);
       },
       onDuplicate: () => duplicateText(id, collectionID),
@@ -1194,8 +1228,18 @@
 
   function showCollectionMenu(event: TrashMenuEvent, collection: Collection) {
     projectTrash.showMenu(event, { kind: 'collection', id: collection.id }, {
-      onRename: () => startTitleEdit(collection, `collection-row-${collection.id}`),
+      onRename: () => {
+        sidebarCollapsed = false;
+        textsExpanded = true;
+        expandFolderPath('text', textTree.parentByFolder.get(collection.id) ?? '');
+        startTitleEdit(collection, `collection-row-${collection.id}`);
+      },
       onDuplicate: () => duplicateCollection(collection.id),
+      extraActions: [
+        { value: 'add-work', label: m.create_work(), icon: FilePlus, opensDialog: true, run: () => showAddText(collection) },
+        { value: 'add-collection', label: m.create_collection(), icon: FolderPlus, opensDialog: true,
+          run: () => showAddCollection(collection.id) },
+      ],
     });
   }
 
@@ -1317,7 +1361,7 @@
     event.preventDefault();
     const title = newTextTitle.trim();
     const kind = newTextKind;
-    if (!title || !kind) return;
+    if (!title || !kind || leaving || newTextCollection?.trashed) return;
     const id = newItemID();
     const collection = newTextCollection;
     texts.push({ id, title, kind, html: '' });
@@ -1330,24 +1374,28 @@
     textEditor?.focusText();
   }
 
-  function showAddCollection() {
+  function showAddCollection(parentID = '') {
+    newCollectionParentID = parentID;
     newCollectionTitle = '';
     newCollectionKind = undefined;
     addCollectionDialog.showModal();
   }
 
-  function addCollection(event: SubmitEvent) {
+  async function addCollection(event: SubmitEvent) {
     event.preventDefault();
     const title = newCollectionTitle.trim();
     const kind = newCollectionKind;
-    if (!title || !kind) return;
+    if (!title || !kind || leaving) return;
+    const parent = collectionsByID.get(newCollectionParentID);
+    if (newCollectionParentID && (!parent || parent.trashed)) return;
     const id = newItemID();
-    collections.push({ id, title, kind, textIds: [] });
+    collections.push({ id, title, kind, textIds: [], parentId: parent?.id });
     textsExpanded = true;
     selectCollection(id);
     expandedCollections.add(id);
     recordEdit();
     addCollectionDialog.close();
+    if (parent) await revealActiveItem();
   }
 
   function showAddNamedItem(kind: GroupedItemKind, group: boolean, locationParentID = '') {
@@ -1384,7 +1432,7 @@
       }
       section.expanded = true;
       if (parent) {
-        expandLocationPath(parent.id);
+        expandFolderPath('location', parent.id);
         selectTitledItem('location', creatingGroup ? '' : id, creatingGroup ? id : parent.id);
       }
     }
@@ -1503,11 +1551,21 @@
   </li>
 {/snippet}
 
-{#snippet collectionRow(collection: Collection)}
+{#snippet workRows(rows: TreeRow[], parentID = '')}
+  {#each rows as row (rowKey(row))}
+    {#if row.folder}
+      {@render collectionRow(collectionsByID.get(row.id)!, parentID)}
+    {:else}
+      {@render textRow(textsByID.get(row.id)!, parentID)}
+    {/if}
+  {/each}
+{/snippet}
+
+{#snippet collectionRow(collection: Collection, parentID: string)}
   {@const buttonID = `collection-row-${collection.id}`}
   {@const expanded = expandedCollections.has(collection.id)}
   {@const current = !trashPreview && !activeText && collection.id === activeCollectionID}
-  {@const location = { section: 'text' as const, id: collection.id, parentID: '', folder: true }}
+  {@const location = { section: 'text' as const, id: collection.id, parentID, folder: true }}
   <li>
     {#if titleEdit?.rowID === buttonID}
       {@render sidebarTitleEditor(LibraryBig, m.collection_title(), current)}
@@ -1531,9 +1589,7 @@
     {/if}
     <ul class="item-children" id={`collection-members-${collection.id}`} hidden={!expanded}>
       {#if expanded}
-        {#each collectionMembers(collection) as text (text.id)}
-          {@render textRow(text, collection.id)}
-        {/each}
+        {@render workRows(treeRows('text', collection.id), collection.id)}
       {/if}
     </ul>
   </li>
@@ -1766,15 +1822,7 @@
           m.move_work_to_root(), () => { textsExpanded = !textsExpanded; })}
         <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
           <ul class="item-list">
-            {#each visibleRootOrder as item (rowKey(item))}
-              {#if item.folder}
-                {@const collection = collectionsByID.get(item.id)}
-                {#if collection}{@render collectionRow(collection)}{/if}
-              {:else}
-                {@const text = textsByID.get(item.id)}
-                {#if text}{@render textRow(text, '')}{/if}
-              {/if}
-            {/each}
+            {@render workRows(visibleRootOrder)}
           </ul>
           {#if !visibleRootOrder.length}
             <p class="empty-sidebar-section">{m.no_works()}</p>
@@ -1847,8 +1895,8 @@
     {@const detailTitleEdit = titleEdit?.rowID ? undefined : titleEdit}
     <main class="writing-area" class:preview-hidden={!!trashPreview} inert={!!trashPreview}>
       <header class="item-header" hidden={focusMode}>
-        {#if activeText && activeCollection}
-          {@const collection = activeCollection}
+        {#if parentCollection}
+          {@const collection = parentCollection}
           <button type="button" class="parent-collection" onclick={() => selectCollection(collection.id)} disabled={leaving}>
             <ArrowLeft size={16} aria-hidden="true" /> {collection.title}
           </button>
@@ -1899,8 +1947,15 @@
       {:else if activeCollection}
         {@const collection = activeCollection}
         {#key collection.id}
-          <CollectionView collectionID={collection.id} {itemDrag} texts={collectionMembers(collection)} disabled={leaving}
-            onCreate={() => showAddText(collection)} onOpen={(id) => selectText(id, collection.id)} onTextMenu={(event, id) => showTextMenu(event, id, collection.id)} />
+          <CollectionView collectionID={collection.id} {itemDrag}
+            items={treeRows('text', collection.id).map((row) => ({
+              ...row, title: (row.folder ? collectionsByID : textsByID).get(row.id)!.title,
+            }))} disabled={leaving}
+            onCreateWork={() => showAddText(collection)} onCreateCollection={() => showAddCollection(collection.id)}
+            onOpen={({ id, folder }) => folder ? selectCollection(id) : selectText(id, collection.id)}
+            onItemMenu={(event, { id, folder }) => folder
+              ? showCollectionMenu(event, collectionsByID.get(id)!)
+              : showTextMenu(event, id, collection.id)} />
         {/key}
       {:else if activeCharacter}
         {#key activeCharacter.id}
@@ -1916,7 +1971,7 @@
         <button class="primary" type="button" onclick={() => showAddText()} disabled={leaving}>
           <Plus size={16} aria-hidden="true" /> {m.add_work()}
         </button>
-        <button class="secondary" type="button" onclick={showAddCollection} disabled={leaving}>
+        <button class="secondary" type="button" onclick={() => showAddCollection()} disabled={leaving}>
           <LibraryBig size={16} aria-hidden="true" /> {m.create_collection()}
         </button>
       </div>

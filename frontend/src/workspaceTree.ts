@@ -8,6 +8,10 @@ export type DropTarget = ItemLocation | { section: SectionKind; containerID: str
 export type DropPosition = 'before' | 'after' | 'inside';
 export type WorkspaceOrder = Record<string, string[]>;
 
+export function supportsNestedFolders(section: SectionKind): section is 'text' | 'location' {
+  return section === 'text' || section === 'location';
+}
+
 export function itemTitle(item: TreeItem) {
   return 'name' in item ? item.name : item.title;
 }
@@ -43,6 +47,7 @@ export function buildTree<I extends TreeItem, F extends TreeItem & { parentId?: 
   const foldersByID = new Map(folders.map((folder) => [folder.id, folder]));
   const ownerByItem = new Map<string, string>();
   const parentByItem = new Map<string, string>();
+  const parentByFolder = new Map<string, string>();
   const children = new Map<string, TreeRow[]>();
 
   function add(row: TreeRow, parentID: string) {
@@ -58,7 +63,9 @@ export function buildTree<I extends TreeItem, F extends TreeItem & { parentId?: 
     }
     if (!folder.trashed) {
       const parent = foldersByID.get(folder.parentId ?? '');
-      add({ id: folder.id, folder: true }, parent && !parent.trashed ? parent.id : '');
+      const parentID = parent && !parent.trashed ? parent.id : '';
+      if (parentID) parentByFolder.set(folder.id, parentID);
+      add({ id: folder.id, folder: true }, parentID);
     }
   }
   for (const item of items) {
@@ -72,7 +79,7 @@ export function buildTree<I extends TreeItem, F extends TreeItem & { parentId?: 
     rows.sort((a, b) => (ranks.get(rowKey(a)) ?? ranks.size) - (ranks.get(rowKey(b)) ?? ranks.size)
       || collator.compare(titleOf(a), titleOf(b)) || collator.compare(rowKey(a), rowKey(b)));
   }
-  return { children, itemsByID, foldersByID, ownerByItem, parentByItem };
+  return { children, itemsByID, foldersByID, ownerByItem, parentByItem, parentByFolder };
 }
 
 export function dropParent(target: DropTarget, position: DropPosition) {

@@ -54,11 +54,12 @@ const (
 )
 
 type Collection struct {
-	ID      string         `json:"id"`
-	Title   string         `json:"title"`
-	Kind    CollectionKind `json:"kind"`
-	TextIDs []string       `json:"textIds"`
-	Trashed bool           `json:"trashed,omitempty"`
+	ID       string         `json:"id"`
+	Title    string         `json:"title"`
+	Kind     CollectionKind `json:"kind"`
+	TextIDs  []string       `json:"textIds"`
+	ParentID string         `json:"parentId,omitempty"`
+	Trashed  bool           `json:"trashed,omitempty"`
 }
 
 type RootItem struct {
@@ -289,7 +290,7 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 	return metadata, metadata.validateContents()
 }
 
-func (metadata projectManifest) validateRootOrder(activeLinks map[string]bool) error {
+func (metadata projectManifest) validateRootOrder(activeLinks map[string]bool, collectionsByID map[string]Collection) error {
 	if metadata.RootOrder == nil {
 		return errors.New(i18n.Text("native_manifest_order_missing"))
 	}
@@ -301,7 +302,9 @@ func (metadata projectManifest) validateRootOrder(activeLinks map[string]bool) e
 		}
 	}
 	for _, collection := range metadata.Collections {
-		remaining[RootItem{ID: collection.ID, Collection: true}] = !collection.Trashed
+		if collection.ParentID == "" || collectionsByID[collection.ParentID].Trashed {
+			remaining[RootItem{ID: collection.ID, Collection: true}] = !collection.Trashed
+		}
 	}
 	for _, item := range metadata.RootOrder {
 		if _, ok := remaining[item]; !ok {
@@ -337,14 +340,14 @@ func (metadata projectManifest) validateContents() error {
 		}
 		textIDs[text.ID] = true
 	}
-	collectionIDs := make(map[string]bool, len(collections))
+	collectionsByID := make(map[string]Collection, len(collections))
 	linkedTexts := make(map[string]bool, len(texts))
 	activeLinks := make(map[string]bool, len(texts))
 	for _, collection := range collections {
-		if !validItemID(collection.ID) || collectionIDs[collection.ID] {
+		if _, exists := collectionsByID[collection.ID]; !validItemID(collection.ID) || exists {
 			return errors.New(i18n.Text("native_archive_collection_id_invalid"))
 		}
-		collectionIDs[collection.ID] = true
+		collectionsByID[collection.ID] = collection
 		if strings.TrimSpace(collection.Title) == "" {
 			return errors.New(i18n.Text("native_collection_title_required"))
 		}
@@ -365,12 +368,15 @@ func (metadata projectManifest) validateContents() error {
 			}
 		}
 	}
+	if id := invalidFolderParent(collectionsByID, func(collection Collection) string { return collection.ParentID }); id != "" {
+		return i18n.Errorf("native_collection_parent_invalid", collectionsByID[id].Title)
+	}
 	for _, text := range texts {
 		if !text.Trashed && text.CollectionOnly && !linkedTexts[text.ID] {
 			return i18n.Errorf("native_work_requires_collection", text.Title)
 		}
 	}
-	if err := metadata.validateRootOrder(activeLinks); err != nil {
+	if err := metadata.validateRootOrder(activeLinks, collectionsByID); err != nil {
 		return err
 	}
 	if err := validateCharacters(metadata.Characters, metadata.CharacterGroups); err != nil {
@@ -383,6 +389,31 @@ func (metadata projectManifest) validateContents() error {
 		return err
 	}
 	return validateHistory(metadata.HistoryEvents, metadata.HistoryEventGroups)
+}
+
+// Follow each parent chain once, including folders in the trash.
+func invalidFolderParent[F any](folders map[string]F, parentID func(F) string) string {
+	visitedFrom := make(map[string]string, len(folders))
+	for id := range folders {
+		for current := id; ; {
+			if start, visited := visitedFrom[current]; visited {
+				if start == id {
+					return current
+				}
+				break
+			}
+			visitedFrom[current] = id
+			parent := parentID(folders[current])
+			if parent == "" {
+				break
+			}
+			if _, exists := folders[parent]; !exists {
+				return current
+			}
+			current = parent
+		}
+	}
+	return ""
 }
 
 func validItemID(id string) bool {

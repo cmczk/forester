@@ -1,5 +1,5 @@
 import { createAttachmentKey } from 'svelte/attachments';
-import { dropParent, rowKey, type DropPosition, type DropTarget, type ItemLocation } from './workspaceTree';
+import { dropParent, rowKey, supportsNestedFolders, type DropPosition, type DropTarget, type ItemLocation } from './workspaceTree';
 
 type PointerDrag = {
   item: ItemLocation;
@@ -45,7 +45,7 @@ export function createItemDrag(
     const bounds = element.getBoundingClientRect();
     const fraction = (y - bounds.top) / bounds.height;
     if (fraction >= 0.3 && fraction <= 0.7) {
-      if (target.folder && (!active.item.folder || active.item.section === 'location')) return 'inside';
+      if (target.folder && (!active.item.folder || supportsNestedFolders(active.item.section))) return 'inside';
       // At the center of a sibling row, move it past that sibling in the direction of the drag.
       if (element.closest('ul') === active.row.closest('ul')) {
         return bounds.top < active.row.getBoundingClientRect().top ? 'before' : 'after';
