@@ -50,6 +50,7 @@ type OpenedProject struct {
 	Revision           string                      `json:"revision"`
 	EditorZoom         int                         `json:"editorZoom"`
 	SidebarWidth       int                         `json:"sidebarWidth"`
+	LastSelection      *settings.ProjectSelection  `json:"lastSelection,omitempty"`
 	Warning            string                      `json:"warning"`
 }
 
@@ -241,6 +242,12 @@ func (s *ProjectService) SetSidebarWidth(path string, width int) error {
 
 func validSidebarWidth(width int) bool {
 	return width >= minSidebarWidth && width <= maxSidebarWidth
+}
+
+func (s *ProjectService) SetLastSelection(path string, selection *settings.ProjectSelection) error {
+	return s.updateProjectSettings(path, func(preferences *settings.Project) {
+		preferences.LastSelection = selection
+	})
 }
 
 func (s *ProjectService) updateProjectSettings(path string, update func(*settings.Project)) error {
@@ -445,6 +452,7 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 			if validSidebarWidth(preferences.SidebarWidth) {
 				opened.SidebarWidth = preferences.SidebarWidth
 			}
+			opened.LastSelection = preferences.LastSelection
 		}
 	}
 	if err := s.recent.Remember(document.Project); err != nil {

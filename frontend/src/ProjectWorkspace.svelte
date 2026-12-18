@@ -31,6 +31,7 @@
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import { CollectionKind, TextKind, type Character, type CharacterGroup, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
+  import type { ProjectSelection } from '../bindings/changeme/internal/settings';
   import CharacterDetails from './CharacterDetails.svelte';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
@@ -47,6 +48,7 @@
   const titledKinds = ['location', 'artifact', 'history-event'] as const;
   type TitledKind = typeof titledKinds[number];
   type GroupedItemKind = 'character' | TitledKind;
+  type WorkspaceSelection = ProjectSelection & { kind: 'text' | 'collection' | GroupedItemKind };
   type GroupedItemSelection = { id: string; groupID: string };
   type GroupedItemSource = GroupedItemSelection & (
     { kind: GroupedItemKind; group?: never } | { kind: 'location'; group: true }
@@ -159,11 +161,20 @@
   let textsByID = $derived(new Map(texts.map((text) => [text.id, text])));
   let collectionsByID = $derived(new Map(collections.map((collection) => [collection.id, collection])));
   let visibleRootOrder = $derived(rootOrder.filter(isVisibleRootItem));
-  const initialItem = untrack(() => visibleRootOrder[0]);
-  let activeTextID = $state(initialItem?.collection ? '' : initialItem?.id ?? '');
-  let activeCollectionID = $state(initialItem?.collection ? initialItem.id : '');
-  let characterSelection = $state.raw<GroupedItemSelection>();
-  let titledSelection = $state.raw<GroupedItemSelection & { kind: TitledKind }>();
+  const restoredSelection = untrack(() => restoreSelection(project.lastSelection));
+  const initialSelection = restoredSelection ?? untrack((): WorkspaceSelection | undefined => {
+    const item = visibleRootOrder[0];
+    return item && { kind: item.collection ? 'collection' : 'text', id: item.id };
+  });
+  const initialParentID = initialSelection?.parentId ?? '';
+  let activeTextID = $state(initialSelection?.kind === 'text' ? initialSelection.id : '');
+  let activeCollectionID = $state(initialSelection?.kind === 'collection' ? initialSelection.id
+    : initialSelection?.kind === 'text' ? initialParentID : '');
+  let characterSelection = $state.raw<GroupedItemSelection | undefined>(initialSelection?.kind === 'character'
+    ? { id: initialSelection.id, groupID: initialParentID } : undefined);
+  let titledSelection = $state.raw<(GroupedItemSelection & { kind: TitledKind }) | undefined>(
+    initialSelection && initialSelection.kind !== 'text' && initialSelection.kind !== 'collection' && initialSelection.kind !== 'character'
+      ? { kind: initialSelection.kind, id: initialSelection.id, groupID: initialParentID } : undefined);
   let activeText = $derived(textsByID.get(activeTextID));
   let activeCollection = $derived(collectionsByID.get(activeCollectionID));
   let activeCharacter = $derived(charactersByID.get(characterSelection?.id ?? ''));
@@ -174,6 +185,15 @@
   let activeTitledGroup = $derived(titledSelection && titledSections[titledSelection.kind].groups.find((group) =>
     !group.trashed && group.id === titledSelection?.groupID && (!titledSelection.id || group.memberIds.includes(titledSelection.id))));
   let activeItem = $derived(activeText ?? activeCollection ?? activeCharacter ?? activeTitledItem ?? activeTitledGroup);
+  let lastSelection = $derived.by((): WorkspaceSelection | null => {
+    if (activeText) return { kind: 'text', id: activeText.id, parentId: activeCollection?.id };
+    if (activeCollection) return { kind: 'collection', id: activeCollection.id };
+    if (activeCharacter) return { kind: 'character', id: activeCharacter.id, parentId: activeCharacterGroup?.id };
+    if (titledSelection && (activeTitledItem || activeTitledGroup)) {
+      return { kind: titledSelection.kind, id: activeTitledItem?.id ?? '', parentId: activeTitledGroup?.id };
+    }
+    return null;
+  });
   let activeTitleField = $derived(activeCharacter ? m.character_name() : activeTitledOptions
     ? (activeTitledItem ? activeTitledOptions.itemTitle() : activeTitledOptions.groupTitle())
     : activeText ? m.work_title() : m.collection_title());
@@ -269,6 +289,7 @@
   const initialEditorZoom = project.editorZoom ?? 100;
   let editorZoom = $state(initialEditorZoom);
   let savedEditorZoom = initialEditorZoom;
+  let savedSelection = project.lastSelection ?? null;
   let settingsSave: Promise<void> | undefined;
   let settingsSaveError = $state('');
   let focusMode = $state(false);
@@ -302,8 +323,12 @@
   let titleButton = $state<HTMLButtonElement>();
 
   $effect(() => { onDirtyChange(dirty); });
+  $effect(() => {
+    if (!sameSelection(lastSelection, savedSelection)) untrack(() => void saveProjectSettings());
+  });
 
   onMount(() => {
+    if (restoredSelection) expandActiveItemPath();
     const unsubscribe = Events.On('forester:close-requested', () => void leave(true));
     return () => {
       unsubscribe();
@@ -414,7 +439,8 @@
   }
 
   function saveProjectSettings() {
-    if (editorZoom === savedEditorZoom && (sidebarDrag || sidebarWidth === savedSidebarWidth)) return settingsSave;
+    if (editorZoom === savedEditorZoom && (sidebarDrag || sidebarWidth === savedSidebarWidth) &&
+        sameSelection(lastSelection, savedSelection)) return settingsSave;
     settingsSave ??= writeProjectSettings().finally(() => { settingsSave = undefined; });
     return settingsSave;
   }
@@ -431,6 +457,10 @@
           const width = sidebarWidth;
           await ProjectService.SetSidebarWidth(project.project.path, width);
           savedSidebarWidth = width;
+        } else if (!sameSelection(lastSelection, savedSelection)) {
+          const selection = lastSelection;
+          await ProjectService.SetLastSelection(project.project.path, selection);
+          savedSelection = selection;
         } else {
           return;
         }
@@ -538,6 +568,41 @@
     if (id && groupID) expandedTitledGroups[kind].add(groupID);
   }
 
+  function sameSelection(first: ProjectSelection | null, second: ProjectSelection | null) {
+    return first?.kind === second?.kind && first?.id === second?.id && first?.parentId === second?.parentId;
+  }
+
+  function restoreSelection(saved: ProjectSelection | null | undefined): WorkspaceSelection | undefined {
+    if (!saved) return;
+    const { kind, id, parentId = '' } = saved;
+    if (kind === 'text') {
+      const text = textsByID.get(id);
+      if (!text || text.trashed) return;
+      const collection = collectionsByID.get(parentId);
+      if (collection && !collection.trashed && collection.textIds?.includes(id)) return { kind, id, parentId };
+      if (rootItemIndex(id) >= 0) return { kind, id };
+      const linked = findActiveCollection(id);
+      if (linked) return { kind, id, parentId: linked.id };
+      return;
+    }
+    if (kind === 'collection') {
+      if (visibleRootOrder.some((item) => item.collection && item.id === id)) return { kind, id };
+      return;
+    }
+    if (kind === 'character') {
+      const character = charactersByID.get(id);
+      if (!character || character.trashed) return;
+      const group = visibleCharacterGroups.find((group) => group.id === parentId && group.characterIds?.includes(id));
+      return { kind, id, parentId: group?.id };
+    }
+    const titledKind = titledKinds.find((candidate) => candidate === kind);
+    if (!titledKind) return;
+    const group = titledSections[titledKind].groups.find((group) =>
+      group.id === parentId && !group.trashed && (!id || group.memberIds.includes(id)));
+    const item = titledItemsByID[titledKind].get(id);
+    if (id ? item && !item.trashed : group) return { kind: titledKind, id, parentId: group?.id };
+  }
+
   function expandLocationPath(groupID: string) {
     for (let group = locationGroupsByID.get(groupID); group && !group.trashed; group = locationGroupsByID.get(group.parentId ?? '')) {
       expandedTitledGroups.location.add(group.id);
@@ -554,14 +619,13 @@
     return collectionID ? `${collectionID}-${id}` : id;
   }
 
-  async function revealActiveItem() {
-    sidebarCollapsed = false;
-    let rowID: string;
+  function expandActiveItemPath() {
     if (activeCharacter) {
       charactersExpanded = true;
       if (activeCharacterGroup) expandedCharacterGroups.add(activeCharacterGroup.id);
-      rowID = groupedItemRowID('character', activeCharacter.id, activeCharacterGroup?.id);
-    } else if (titledSelection) {
+      return groupedItemRowID('character', activeCharacter.id, activeCharacterGroup?.id);
+    }
+    if (titledSelection) {
       const { kind } = titledSelection;
       titledSections[kind].expanded = true;
       if (activeTitledGroup) {
@@ -571,14 +635,18 @@
           expandedTitledGroups[kind].add(activeTitledGroup.id);
         }
       }
-      rowID = activeTitledItem
+      return activeTitledItem
         ? groupedItemRowID(kind, activeTitledItem.id, activeTitledGroup?.id)
         : `${kind}-group-row-${titledSelection.groupID}`;
-    } else {
-      textsExpanded = true;
-      if (activeText && activeCollectionID) expandedCollections.add(activeCollectionID);
-      rowID = activeText ? `text-row-${textRowID(activeTextID, activeCollectionID)}` : `collection-row-${activeCollectionID}`;
     }
+    textsExpanded = true;
+    if (activeText && activeCollectionID) expandedCollections.add(activeCollectionID);
+    return activeText ? `text-row-${textRowID(activeTextID, activeCollectionID)}` : `collection-row-${activeCollectionID}`;
+  }
+
+  async function revealActiveItem() {
+    sidebarCollapsed = false;
+    const rowID = expandActiveItemPath();
     await tick();
 
     const row = document.getElementById(rowID);

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"changeme/internal/project"
+	"changeme/internal/settings"
 )
 
 func TestCreateProjectRequiresAnExistingExplicitDirectory(t *testing.T) {
@@ -332,6 +333,10 @@ func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 		t.Fatalf("new project returned zoom %d and sidebar width %d, %v", second.EditorZoom, second.SidebarWidth, err)
 	}
 	before := recentProjectFromDisk(t, first.Project)
+	selection := &settings.ProjectSelection{Kind: "text", ID: "story", ParentID: "volume"}
+	if err := service.SetLastSelection(first.Project.Path, selection); err != nil {
+		t.Fatal(err)
+	}
 	if err := service.SetSidebarWidth(first.Project.Path, 420); err != nil {
 		t.Fatal(err)
 	}
@@ -356,14 +361,24 @@ func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 
 	restarted := newProjectService(directory, recentPath)
 	for _, item := range []struct {
-		project OpenedProject
-		zoom    int
-		width   int
-	}{{first, 200, 420}, {second, 75, defaultSidebarWidth}} {
+		project   OpenedProject
+		zoom      int
+		width     int
+		selection *settings.ProjectSelection
+	}{{first, 200, 420, selection}, {second, 75, defaultSidebarWidth, nil}} {
 		reopened, err := restarted.Open(item.project.Project.Path)
 		if err != nil || reopened.Revision != item.project.Revision || reopened.EditorZoom != item.zoom || reopened.SidebarWidth != item.width {
 			t.Fatalf("reopened project: %+v, %v, want zoom %d, sidebar width %d and the original revision", reopened, err, item.zoom, item.width)
 		}
+		if !reflect.DeepEqual(reopened.LastSelection, item.selection) {
+			t.Fatalf("reopened %q with selection %+v, want %+v", reopened.Project.Title, reopened.LastSelection, item.selection)
+		}
+	}
+	if err := restarted.SetLastSelection(first.Project.Path, nil); err != nil {
+		t.Fatal(err)
+	}
+	if reopened, err := restarted.Open(first.Project.Path); err != nil || reopened.LastSelection != nil {
+		t.Fatalf("reopened project with cleared selection: %+v, %v", reopened.LastSelection, err)
 	}
 	if after := recentProjectFromDisk(t, first.Project); after != before {
 		t.Fatalf("changing settings changed the project modification time: %+v", after)

@@ -4,6 +4,9 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as project$0 from "../project/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as settings$0 from "../settings/models.js";
 
 export interface ExportFormat {
     "id": string;
@@ -27,6 +30,7 @@ export interface OpenedProject {
     "revision": string;
     "editorZoom": number;
     "sidebarWidth": number;
+    "lastSelection"?: settings$0.ProjectSelection | null;
     "warning": string;
 }
 

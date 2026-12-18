@@ -8,6 +8,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as project$0 from "../project/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as settings$0 from "../settings/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -90,6 +93,10 @@ export function SelectProject(): $CancellablePromise<string> {
 
 export function SetEditorZoom(path: string, zoom: number): $CancellablePromise<void> {
     return $Call.ByID(1601485044, path, zoom);
+}
+
+export function SetLastSelection(path: string, selection: settings$0.ProjectSelection | null): $CancellablePromise<void> {
+    return $Call.ByID(909617192, path, selection);
 }
 
 export function SetSidebarWidth(path: string, width: number): $CancellablePromise<void> {
