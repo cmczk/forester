@@ -28,6 +28,8 @@ type Character struct {
 	RelationshipConflict   string `json:"relationshipConflict,omitempty"`
 	EnvironmentalConflict  string `json:"environmentalConflict,omitempty"`
 	Trashed                bool   `json:"trashed,omitempty"`
+
+	FieldHeights map[string]int `json:"fieldHeights,omitempty"`
 }
 
 type CharacterGroup struct {

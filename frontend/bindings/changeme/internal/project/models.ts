@@ -39,6 +39,7 @@ export interface Character {
     "relationshipConflict"?: string;
     "environmentalConflict"?: string;
     "trashed"?: boolean;
+    "fieldHeights"?: { [_ in string]?: number } | null;
 }
 
 export interface CharacterGroup {

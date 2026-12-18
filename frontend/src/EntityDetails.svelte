@@ -1,11 +1,11 @@
 <script module lang="ts">
   import { m } from './paraglide/messages.js';
 
+  const characterTextareaRows = 2;
   const characterSections = [
     {
       id: 'appearance',
       title: m.character_appearance,
-      rows: 2,
       fields: [
         { field: 'apparentAge', label: m.character_apparent_age },
         { field: 'heightAndBuild', label: m.character_height_and_build },
@@ -19,7 +19,6 @@
     {
       id: 'motivation-and-development',
       title: m.character_motivation_and_development,
-      rows: 8,
       fields: [
         { field: 'goal', label: m.character_goal },
         { field: 'desire', label: m.character_desire },
@@ -30,7 +29,6 @@
     {
       id: 'conflicts',
       title: m.character_conflicts,
-      rows: 8,
       fields: [
         { field: 'internalConflict', label: m.character_internal_conflict },
         { field: 'externalConflict', label: m.character_external_conflict },
@@ -40,7 +38,8 @@
     },
   ] as const;
 
-  export type EntityField = 'shortDescription' | 'description' | typeof characterSections[number]['fields'][number]['field'];
+  export type EntityTextareaField = 'description' | typeof characterSections[number]['fields'][number]['field'];
+  export type EntityField = 'shortDescription' | EntityTextareaField;
 </script>
 
 <script lang="ts">
@@ -48,13 +47,30 @@
   import type { Snippet } from 'svelte';
   import type { Character } from '../bindings/changeme/internal/project';
 
-  let { entity, disabled = false, readOnly = false, onEdit }: {
+  let { entity, disabled = false, readOnly = false, onEdit, onResize }: {
     entity: Character | { title: string; shortDescription?: string; description?: string };
     disabled?: boolean;
     readOnly?: boolean;
     onEdit?: (field: EntityField, value: string) => void;
+    onResize?: (field: EntityTextareaField, height: number) => void;
   } = $props();
   const fieldPrefix = $derived(`${readOnly ? 'trash-' : ''}${'name' in entity ? 'character' : 'entity'}`);
+
+  function savedHeight(field: EntityTextareaField) {
+    const height = 'name' in entity ? entity.fieldHeights?.[field] : undefined;
+    return height !== undefined && Number.isSafeInteger(height) && height > 0 ? `${height}px` : undefined;
+  }
+
+  function observeResize(node: HTMLTextAreaElement, field: EntityTextareaField) {
+    if (!onResize) return;
+    const observer = new MutationObserver(() => {
+      // The native resize handle sets an inline height when the user drags it.
+      const height = Math.round(Number.parseFloat(node.style.height));
+      if (!disabled && Number.isSafeInteger(height) && height > 0) onResize?.(field, height);
+    });
+    observer.observe(node, { attributes: true, attributeFilter: ['style'] });
+    return { destroy: () => observer.disconnect() };
+  }
 </script>
 
 {#snippet collapsibleSection(id: string, title: string, fields: Snippet)}
@@ -77,7 +93,9 @@
     <label class="floating-label" for={`${fieldPrefix}-short-description`}>{m.entity_short_description()}</label>
   </div>
   <div class="floating-field">
-    <textarea class="floating-control" id={`${fieldPrefix}-description`} rows="8" value={entity.description ?? ''} placeholder=" "
+    <textarea class="floating-control" id={`${fieldPrefix}-description`} rows={'name' in entity ? characterTextareaRows : 8}
+      value={entity.description ?? ''} placeholder=" "
+      style:--saved-field-height={savedHeight('description')} use:observeResize={'description'}
       {disabled} readonly={readOnly} oninput={(event) => onEdit?.('description', event.currentTarget.value)}></textarea>
     <label class="floating-label" for={`${fieldPrefix}-description`}>{m.entity_detailed_description()}</label>
   </div>
@@ -92,7 +110,8 @@
         {#each section.fields as { field, label } (field)}
           {@const id = `${fieldPrefix}-${field}`}
           <div class="floating-field">
-            <textarea class="floating-control" {id} rows={section.rows} value={character[field] ?? ''} placeholder=" "
+            <textarea class="floating-control" {id} rows={characterTextareaRows} value={character[field] ?? ''} placeholder=" "
+              style:--saved-field-height={savedHeight(field)} use:observeResize={field}
               {disabled} readonly={readOnly} oninput={(event) => onEdit?.(field, event.currentTarget.value)}></textarea>
             <label class="floating-label" for={id}>{label()}</label>
           </div>
@@ -104,6 +123,7 @@
 </div>
 
 <style>
+  textarea.floating-control { height: var(--saved-field-height, auto); }
   .entity-details {
     display: grid;
     align-content: start;

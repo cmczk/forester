@@ -88,8 +88,9 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 			ExternalConflict:       "Стража требует ключи.",
 			RelationshipConflict:   "Брат просит её остаться.",
 			EnvironmentalConflict:  "Шторм перекрыл выход из гавани.",
+			FieldHeights:           map[string]int{"description": 280, "clothingAndAccessories": 160},
 		},
-		{ID: "mark", Name: "Марк", Trashed: true},
+		{ID: "mark", Name: "Марк", Trashed: true, FieldHeights: map[string]int{"description": 360}},
 	}
 	groups := []CharacterGroup{
 		{

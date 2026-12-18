@@ -38,7 +38,7 @@
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
-  import EntityDetails, { type EntityField } from './EntityDetails.svelte';
+  import EntityDetails, { type EntityField, type EntityTextareaField } from './EntityDetails.svelte';
   import PopupMenu from './PopupMenu.svelte';
   import TextExport from './TextExport.svelte';
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
@@ -517,6 +517,12 @@
   function editEntityField(entity: Partial<Record<EntityField, string>>, field: EntityField, value: string) {
     if ((entity[field] ?? '') === value) return;
     entity[field] = value;
+    recordEdit();
+  }
+
+  function resizeCharacterField(character: Character, field: EntityTextareaField, height: number) {
+    if (character.fieldHeights?.[field] === height) return;
+    character.fieldHeights = { ...character.fieldHeights, [field]: height };
     recordEdit();
   }
 
@@ -2065,9 +2071,11 @@
         {/key}
       {:else if activeEntity}
         {@const entityKind = titledSelection?.kind ?? 'character'}
+        {@const character = activeCharacter}
         {#key `${entityKind}:${activeCharacter || activeTitledItem ? 'item' : 'group'}:${activeEntity.id}`}
           {@const entity = activeEntity}
-          <EntityDetails {entity} disabled={leaving} onEdit={(field, value) => editEntityField(entity, field, value)} />
+          <EntityDetails {entity} disabled={leaving} onEdit={(field, value) => editEntityField(entity, field, value)}
+            onResize={character && ((field, height) => resizeCharacterField(character, field, height))} />
         {/key}
       {/if}
     </main>
