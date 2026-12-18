@@ -8,16 +8,20 @@ import (
 )
 
 type Artifact struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Trashed bool   `json:"trashed,omitempty"`
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	ShortDescription string `json:"shortDescription,omitempty"`
+	Description      string `json:"description,omitempty"`
+	Trashed          bool   `json:"trashed,omitempty"`
 }
 
 type ArtifactGroup struct {
-	ID          string   `json:"id"`
-	Title       string   `json:"title"`
-	ArtifactIDs []string `json:"artifactIds"`
-	Trashed     bool     `json:"trashed,omitempty"`
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	ShortDescription string   `json:"shortDescription,omitempty"`
+	Description      string   `json:"description,omitempty"`
+	ArtifactIDs      []string `json:"artifactIds"`
+	Trashed          bool     `json:"trashed,omitempty"`
 }
 
 func validateArtifacts(artifacts []Artifact, groups []ArtifactGroup) error {

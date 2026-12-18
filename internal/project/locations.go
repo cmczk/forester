@@ -8,17 +8,21 @@ import (
 )
 
 type Location struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Trashed bool   `json:"trashed,omitempty"`
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	ShortDescription string `json:"shortDescription,omitempty"`
+	Description      string `json:"description,omitempty"`
+	Trashed          bool   `json:"trashed,omitempty"`
 }
 
 type LocationGroup struct {
-	ID          string   `json:"id"`
-	Title       string   `json:"title"`
-	LocationIDs []string `json:"locationIds"`
-	ParentID    string   `json:"parentId,omitempty"`
-	Trashed     bool     `json:"trashed,omitempty"`
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	ShortDescription string   `json:"shortDescription,omitempty"`
+	Description      string   `json:"description,omitempty"`
+	LocationIDs      []string `json:"locationIds"`
+	ParentID         string   `json:"parentId,omitempty"`
+	Trashed          bool     `json:"trashed,omitempty"`
 }
 
 func validateLocations(locations []Location, groups []LocationGroup) error {

@@ -85,36 +85,64 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 		{ID: "mark", Name: "Марк", Trashed: true},
 	}
 	groups := []CharacterGroup{
-		{ID: "friends", Title: "Друзья", CharacterIDs: []string{"anna", "mark"}},
+		{
+			ID: "friends", Title: "Друзья", CharacterIDs: []string{"anna", "mark"},
+			ShortDescription: "Друзья детства.",
+			Description:      "Анна и Марк выросли в одном квартале.\nОни до сих пор встречаются у гавани.",
+		},
 		{ID: "family", Title: "Семья", CharacterIDs: []string{"anna", "mark"}, Trashed: true},
 		{ID: "neighbors", Title: "Соседи", CharacterIDs: []string{}},
 	}
 	worldLocations := []Location{
-		{ID: "gate", Title: "Городские ворота"},
+		{
+			ID: "gate", Title: "Городские ворота",
+			ShortDescription: "Вход в старый город.",
+			Description:      "По обе стороны ворот стоят башни.\nНа закате стража поднимает мост.",
+		},
 		{ID: "harbor", Title: "Гавань", Trashed: true},
 		{ID: "cave", Title: "Пещера"},
 	}
 	locationGroups := []LocationGroup{
-		{ID: "city", Title: "Город", LocationIDs: []string{"gate", "harbor"}, ParentID: "island"},
+		{
+			ID: "city", Title: "Город", LocationIDs: []string{"gate", "harbor"}, ParentID: "island",
+			ShortDescription: "Портовый город.",
+			Description:      "Старый город окружён стеной.\nЗа стеной начинается гавань.",
+		},
 		{ID: "route", Title: "Маршрут", LocationIDs: []string{"gate"}, Trashed: true},
 		{ID: "island", Title: "Остров", LocationIDs: []string{"cave"}, ParentID: "archipelago"},
 		{ID: "archipelago", Title: "Архипелаг", LocationIDs: []string{}},
 	}
 	artifacts := []Artifact{
-		{ID: "key", Title: "Ключ"},
+		{
+			ID: "key", Title: "Ключ",
+			ShortDescription: "Запасной ключ от городских ворот.",
+			Description:      "Ключ выковал городской кузнец.\nНа бородке видна метка мастера.",
+		},
 		{ID: "ring", Title: "Кольцо", Trashed: true},
 	}
 	artifactGroups := []ArtifactGroup{
-		{ID: "treasury", Title: "Сокровищница", ArtifactIDs: []string{"key", "ring"}},
+		{
+			ID: "treasury", Title: "Сокровищница", ArtifactIDs: []string{"key", "ring"},
+			ShortDescription: "Реликвии городского совета.",
+			Description:      "Каждая реликвия имеет свою историю.\nИх хранят под охраной.",
+		},
 		{ID: "heirlooms", Title: "Реликвии", ArtifactIDs: []string{"key"}, Trashed: true},
 		{ID: "museum", Title: "Музей", ArtifactIDs: []string{}},
 	}
 	events := []HistoryEvent{
-		{ID: "founding", Title: "Основание города"},
+		{
+			ID: "founding", Title: "Основание города",
+			ShortDescription: "Первые поселенцы высадились на острове.",
+			Description:      "Поселенцы построили пристань.\nК зиме вокруг неё выросли первые дома.",
+		},
 		{ID: "flood", Title: "Наводнение", Trashed: true},
 	}
 	eventGroups := []HistoryEventGroup{
-		{ID: "cityhistory", Title: "История города", EventIDs: []string{"founding", "flood"}},
+		{
+			ID: "cityhistory", Title: "История города", EventIDs: []string{"founding", "flood"},
+			ShortDescription: "Вехи истории порта.",
+			Description:      "Летопись начинается с высадки поселенцев.\nПоследняя запись рассказывает о наводнении.",
+		},
 		{ID: "firstcentury", Title: "Первый век", EventIDs: []string{"founding"}, Trashed: true},
 		{ID: "secondcentury", Title: "Второй век", EventIDs: []string{}},
 	}

@@ -8,16 +8,20 @@ import (
 )
 
 type HistoryEvent struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Trashed bool   `json:"trashed,omitempty"`
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	ShortDescription string `json:"shortDescription,omitempty"`
+	Description      string `json:"description,omitempty"`
+	Trashed          bool   `json:"trashed,omitempty"`
 }
 
 type HistoryEventGroup struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	EventIDs []string `json:"eventIds"`
-	Trashed  bool     `json:"trashed,omitempty"`
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	ShortDescription string   `json:"shortDescription,omitempty"`
+	Description      string   `json:"description,omitempty"`
+	EventIDs         []string `json:"eventIds"`
+	Trashed          bool     `json:"trashed,omitempty"`
 }
 
 func validateHistory(events []HistoryEvent, groups []HistoryEventGroup) error {

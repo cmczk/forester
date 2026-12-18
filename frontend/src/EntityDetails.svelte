@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { m } from './paraglide/messages.js';
 
-  const sections = [
+  const characterSections = [
     {
       id: 'motivation-and-development',
       title: m.character_motivation_and_development,
@@ -24,7 +24,7 @@
     },
   ] as const;
 
-  export type CharacterField = 'shortDescription' | 'description' | typeof sections[number]['fields'][number]['field'];
+  export type EntityField = 'shortDescription' | 'description' | typeof characterSections[number]['fields'][number]['field'];
 </script>
 
 <script lang="ts">
@@ -32,22 +32,22 @@
   import type { Snippet } from 'svelte';
   import type { Character } from '../bindings/changeme/internal/project';
 
-  let { character, disabled = false, readOnly = false, onEdit }: {
-    character: Character;
+  let { entity, disabled = false, readOnly = false, onEdit }: {
+    entity: Character | { title: string; shortDescription?: string; description?: string };
     disabled?: boolean;
     readOnly?: boolean;
-    onEdit?: (field: CharacterField, value: string) => void;
+    onEdit?: (field: EntityField, value: string) => void;
   } = $props();
-  const fieldPrefix = $derived(readOnly ? 'trash-character' : 'character');
+  const fieldPrefix = $derived(`${readOnly ? 'trash-' : ''}${'name' in entity ? 'character' : 'entity'}`);
 </script>
 
 {#snippet collapsibleSection(id: string, title: string, fields: Snippet)}
   {@const headingID = `${fieldPrefix}-${id}`}
-  <details class="character-section" aria-labelledby={headingID} open>
+  <details class="entity-section" aria-labelledby={headingID} open>
     <summary data-ripple>
       <h2 id={headingID}>{title}<ChevronRight class="section-caret" size={18} aria-hidden="true" /></h2>
     </summary>
-    <div class="character-fields">
+    <div class="entity-fields">
       {@render fields()}
     </div>
   </details>
@@ -55,37 +55,40 @@
 
 {#snippet generalFields()}
   <div class="floating-field">
-    <input class="floating-control" id={`${fieldPrefix}-short-description`} type="text" value={character.shortDescription ?? ''}
-      placeholder={readOnly ? ' ' : m.character_short_description_hint()} autocomplete="off" {disabled} readonly={readOnly}
+    <input class="floating-control" id={`${fieldPrefix}-short-description`} type="text" value={entity.shortDescription ?? ''}
+      placeholder={readOnly ? ' ' : m.entity_short_description_hint()} autocomplete="off" {disabled} readonly={readOnly}
       oninput={(event) => onEdit?.('shortDescription', event.currentTarget.value)} />
-    <label class="floating-label" for={`${fieldPrefix}-short-description`}>{m.character_short_description()}</label>
+    <label class="floating-label" for={`${fieldPrefix}-short-description`}>{m.entity_short_description()}</label>
   </div>
   <div class="floating-field">
-    <textarea class="floating-control" id={`${fieldPrefix}-description`} rows="8" value={character.description ?? ''} placeholder=" "
+    <textarea class="floating-control" id={`${fieldPrefix}-description`} rows="8" value={entity.description ?? ''} placeholder=" "
       {disabled} readonly={readOnly} oninput={(event) => onEdit?.('description', event.currentTarget.value)}></textarea>
-    <label class="floating-label" for={`${fieldPrefix}-description`}>{m.character_detailed_description()}</label>
+    <label class="floating-label" for={`${fieldPrefix}-description`}>{m.entity_detailed_description()}</label>
   </div>
 {/snippet}
 
-<div class="character-details">
-  {@render collapsibleSection('general-information', m.character_general_information(), generalFields)}
-  {#each sections as section (section.id)}
-    {#snippet fields()}
-      {#each section.fields as { field, label } (field)}
-        {@const id = `${fieldPrefix}-${field}`}
-        <div class="floating-field">
-          <textarea class="floating-control" {id} rows="8" value={character[field] ?? ''} placeholder=" "
-            {disabled} readonly={readOnly} oninput={(event) => onEdit?.(field, event.currentTarget.value)}></textarea>
-          <label class="floating-label" for={id}>{label()}</label>
-        </div>
-      {/each}
-    {/snippet}
-    {@render collapsibleSection(section.id, section.title(), fields)}
-  {/each}
+<div class="entity-details">
+  {@render collapsibleSection('general-information', m.entity_general_information(), generalFields)}
+  {#if 'name' in entity}
+    {@const character = entity}
+    {#each characterSections as section (section.id)}
+      {#snippet fields()}
+        {#each section.fields as { field, label } (field)}
+          {@const id = `${fieldPrefix}-${field}`}
+          <div class="floating-field">
+            <textarea class="floating-control" {id} rows="8" value={character[field] ?? ''} placeholder=" "
+              {disabled} readonly={readOnly} oninput={(event) => onEdit?.(field, event.currentTarget.value)}></textarea>
+            <label class="floating-label" for={id}>{label()}</label>
+          </div>
+        {/each}
+      {/snippet}
+      {@render collapsibleSection(section.id, section.title(), fields)}
+    {/each}
+  {/if}
 </div>
 
 <style>
-  .character-details {
+  .entity-details {
     display: grid;
     align-content: start;
     gap: 16px;
@@ -93,7 +96,7 @@
     overflow: auto;
     padding: 20px clamp(16px, 3vw, 36px) 28px;
   }
-  .character-section {
+  .entity-section {
     --section-padding: clamp(14px, 2vw, 24px);
     max-width: 56rem;
     border: 1px solid var(--border);
@@ -113,8 +116,8 @@
     text-transform: uppercase;
   }
   h2 :global(.section-caret) { flex: none; }
-  .character-section[open] :global(.section-caret) { transform: rotate(90deg); }
-  .character-fields {
+  .entity-section[open] :global(.section-caret) { transform: rotate(90deg); }
+  .entity-fields {
     display: grid;
     gap: 16px;
     padding: 0 var(--section-padding) var(--section-padding);

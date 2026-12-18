@@ -24,10 +24,12 @@ type Character struct {
 }
 
 type CharacterGroup struct {
-	ID           string   `json:"id"`
-	Title        string   `json:"title"`
-	CharacterIDs []string `json:"characterIds"`
-	Trashed      bool     `json:"trashed,omitempty"`
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	ShortDescription string   `json:"shortDescription,omitempty"`
+	Description      string   `json:"description,omitempty"`
+	CharacterIDs     []string `json:"characterIds"`
+	Trashed          bool     `json:"trashed,omitempty"`
 }
 
 func validateCharacters(characters []Character, groups []CharacterGroup) error {

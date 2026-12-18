@@ -4,12 +4,16 @@
 export interface Artifact {
     "id": string;
     "title": string;
+    "shortDescription"?: string;
+    "description"?: string;
     "trashed"?: boolean;
 }
 
 export interface ArtifactGroup {
     "id": string;
     "title": string;
+    "shortDescription"?: string;
+    "description"?: string;
     "artifactIds": string[] | null;
     "trashed"?: boolean;
 }
@@ -33,6 +37,8 @@ export interface Character {
 export interface CharacterGroup {
     "id": string;
     "title": string;
+    "shortDescription"?: string;
+    "description"?: string;
     "characterIds": string[] | null;
     "trashed"?: boolean;
 }
@@ -59,12 +65,16 @@ export enum CollectionKind {
 export interface HistoryEvent {
     "id": string;
     "title": string;
+    "shortDescription"?: string;
+    "description"?: string;
     "trashed"?: boolean;
 }
 
 export interface HistoryEventGroup {
     "id": string;
     "title": string;
+    "shortDescription"?: string;
+    "description"?: string;
     "eventIds": string[] | null;
     "trashed"?: boolean;
 }
@@ -72,12 +82,16 @@ export interface HistoryEventGroup {
 export interface Location {
     "id": string;
     "title": string;
+    "shortDescription"?: string;
+    "description"?: string;
     "trashed"?: boolean;
 }
 
 export interface LocationGroup {
     "id": string;
     "title": string;
+    "shortDescription"?: string;
+    "description"?: string;
     "locationIds": string[] | null;
     "parentId"?: string;
     "trashed"?: boolean;
