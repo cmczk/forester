@@ -70,6 +70,7 @@ export interface LocationGroup {
     "id": string;
     "title": string;
     "locationIds": string[] | null;
+    "parentId"?: string;
     "trashed"?: boolean;
 }
 

@@ -3,6 +3,18 @@
 
   export type TrashItemRef = { kind: string; id: string };
   export type TrashMenuEvent = (MouseEvent | KeyboardEvent) & { currentTarget: HTMLButtonElement };
+  type ItemMenuAction = {
+    value: string;
+    label: string;
+    icon: typeof FileText;
+    opensDialog?: boolean;
+    run: () => void;
+  };
+  type ItemMenuActions = {
+    onDuplicate?: () => Promise<void>;
+    onExport?: () => Promise<void>;
+    extraActions?: readonly ItemMenuAction[];
+  };
 
   // Each kind identifies one source whose handlers update its items before the workspace saves.
   export type TrashSource = {
@@ -51,20 +63,19 @@
   let heading: HTMLButtonElement;
   let list: HTMLElement;
   let deleteDialog: HTMLDialogElement;
-  let contextMenu = $state.raw<{
+  let contextMenu = $state.raw<ItemMenuActions & {
     target: TrashItemRef;
     trigger: HTMLButtonElement;
     x: number;
     y: number;
-    onDuplicate?: () => Promise<void>;
-    onExport?: () => Promise<void>;
   }>();
   let deleteTarget = $state.raw<TrashItemRef | 'all'>();
   let menuEntry = $derived(contextMenu && findEntry(contextMenu.target));
   let itemActions = $derived([
+    ...(contextMenu?.extraActions ?? []),
     ...(contextMenu?.onDuplicate ? [duplicateAction] : []),
     ...(contextMenu?.onExport ? [exportAction] : []),
-    { ...moveAction, separatorBefore: !!(contextMenu?.onDuplicate || contextMenu?.onExport) },
+    { ...moveAction, separatorBefore: !!(contextMenu?.extraActions?.length || contextMenu?.onDuplicate || contextMenu?.onExport) },
     deleteAction,
   ]);
   let deletingAll = $derived(deleteTarget === 'all');
@@ -81,10 +92,7 @@
     return !!menuEntry || !!deleteDialog?.open;
   }
 
-  export function showMenu(event: TrashMenuEvent, target: TrashItemRef, actions?: {
-    onDuplicate?: () => Promise<void>;
-    onExport?: () => Promise<void>;
-  }) {
+  export function showMenu(event: TrashMenuEvent, target: TrashItemRef, actions?: ItemMenuActions) {
     if (event instanceof KeyboardEvent && event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
     event.preventDefault();
     if (disabled || !findEntry(target)) return;
@@ -104,9 +112,9 @@
     return Array.from(list.querySelectorAll<HTMLButtonElement>('.item-button'));
   }
 
-  async function chooseAction(action: 'duplicate' | 'export' | 'trash' | 'restore' | 'delete') {
+  async function chooseAction(action: string) {
     if (!contextMenu || !menuEntry || disabled) return;
-    const { target, onDuplicate, onExport } = contextMenu;
+    const { target, onDuplicate, onExport, extraActions } = contextMenu;
     const { source, item } = menuEntry;
     dismissMenu(true);
     if (action === 'duplicate') {
@@ -128,7 +136,8 @@
       return;
     }
     if (action === 'restore') await restoreItem(target);
-    else await confirmDeletion(target);
+    else if (action === 'delete') await confirmDeletion(target);
+    else if (!item.trashed) extraActions?.find(({ value }) => value === action)?.run();
   }
 
   async function confirmDeletion(target: TrashItemRef | 'all') {

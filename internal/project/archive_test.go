@@ -83,11 +83,13 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 	worldLocations := []Location{
 		{ID: "gate", Title: "Городские ворота"},
 		{ID: "harbor", Title: "Гавань", Trashed: true},
+		{ID: "cave", Title: "Пещера"},
 	}
 	locationGroups := []LocationGroup{
-		{ID: "city", Title: "Город", LocationIDs: []string{"gate", "harbor"}},
+		{ID: "city", Title: "Город", LocationIDs: []string{"gate", "harbor"}, ParentID: "island"},
 		{ID: "route", Title: "Маршрут", LocationIDs: []string{"gate"}, Trashed: true},
-		{ID: "woods", Title: "Леса", LocationIDs: []string{}},
+		{ID: "island", Title: "Остров", LocationIDs: []string{"cave"}, ParentID: "archipelago"},
+		{ID: "archipelago", Title: "Архипелаг", LocationIDs: []string{}},
 	}
 	artifacts := []Artifact{
 		{ID: "key", Title: "Ключ"},
@@ -136,6 +138,41 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 	defer entry.Close()
 	if data, err := io.ReadAll(entry); err != nil || string(data) != locations {
 		t.Fatalf("shared file changed: %q, %v", data, err)
+	}
+}
+
+func TestSaveRejectsInvalidLocationGroupHierarchy(t *testing.T) {
+	tests := []struct {
+		name   string
+		parent string
+	}{
+		{name: "missing parent", parent: "missing"},
+		{name: "self reference", parent: "island"},
+		{name: "cycle through a trashed group", parent: "city"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			document, err := Create("Мир", t.TempDir(), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			groups := []LocationGroup{
+				{ID: "island", Title: "Остров", ParentID: tt.parent},
+				{ID: "city", Title: "Город", ParentID: "district", Trashed: true},
+				{ID: "district", Title: "Район", ParentID: "island"},
+			}
+			_, err = Save(document.Project.Path, document.Revision, nil, nil, nil, nil, nil, nil, groups, nil, nil, nil, nil)
+			if err == nil {
+				t.Fatal("saved an invalid location group hierarchy")
+			}
+			reopened, err := Open(document.Project.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reopened.Revision != document.Revision || len(reopened.LocationGroups) != 0 {
+				t.Fatalf("rejected save changed the project: %+v", reopened)
+			}
+		})
 	}
 }
 
