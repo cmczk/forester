@@ -19,6 +19,7 @@
   import ProjectCover from './ProjectCover.svelte';
   import ProjectWorkspace from './ProjectWorkspace.svelte';
   import UserSettings from './UserSettings.svelte';
+  import WindowTitleBar from './WindowTitleBar.svelte';
   import { applyLanguage } from './locale.svelte';
   import { getLocale } from './paraglide/runtime.js';
 
@@ -395,6 +396,8 @@
   }
 </script>
 
+<WindowTitleBar title={windowTitle} />
+
 {#if current}
   <ProjectWorkspace opened={current} {autoPairBrackets} onClose={closeProject} onDirtyChange={(dirty) => { projectDirty = dirty; }} />
 {:else if settingsOpen}
@@ -572,8 +575,7 @@
   .start-screen {
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
-    min-height: 100dvh;
+    min-height: calc(100dvh - var(--window-titlebar-height));
     padding-bottom: max(var(--page-top-padding), env(safe-area-inset-bottom));
   }
 

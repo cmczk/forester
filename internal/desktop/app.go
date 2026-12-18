@@ -47,6 +47,7 @@ func Run(assets fs.FS) error {
 		Height:           640,
 		MinWidth:         420,
 		MinHeight:        420,
+		Frameless:        true,
 		StartState:       application.WindowStateMaximised,
 		BackgroundColour: application.NewRGB(18, 25, 20),
 		URL:              "/",

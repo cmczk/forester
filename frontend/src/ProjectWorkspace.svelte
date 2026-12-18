@@ -2170,7 +2170,7 @@
     display: grid;
     grid-template-columns: calc(var(--sidebar-width) - var(--sidebar-resizer-width)) var(--sidebar-resizer-width) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
-    height: 100dvh;
+    height: calc(100dvh - var(--window-titlebar-height));
   }
   .workspace > main { grid-area: -2 / -2 / -1 / -1; }
   .preview-hidden { visibility: hidden; }

@@ -12,6 +12,8 @@
     --surface: #1c2720;
     --surface-hover: #25342a;
     --inset: #151f18;
+    --window-titlebar-height: 36px;
+    scroll-padding-top: var(--window-titlebar-height);
     --control-height: 44px;
     --floating-control-height: 60px;
     --floating-control-padding-start: 31px;
