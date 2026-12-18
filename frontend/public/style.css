@@ -309,7 +309,10 @@ textarea.floating-control { line-height: 1.5; resize: vertical; }
     transform: translateY(var(--label-offset, calc((var(--floating-control-height) - 16px) / 2))) scale(1);
     pointer-events: none;
 }
-.floating-field:not(:focus-within) > .floating-control:is(input, textarea):placeholder-shown + .floating-label {
+textarea.floating-control + .floating-label {
+    --label-offset: var(--floating-label-offset, 9px);
+}
+.floating-field:not(:focus-within) > input.floating-control:placeholder-shown + .floating-label {
     inset-block-start: 50%;
     --label-offset: -50%;
 }
