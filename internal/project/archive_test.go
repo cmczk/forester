@@ -62,12 +62,13 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 		{ID: "outpost", Title: "Застава", Kind: TextKindNovel, HTML: "<h1>Глава первая</h1><p><strong>Текст романа</strong></p>"},
 		{ID: "return", Title: "Возвращение", Kind: TextKindNovella, HTML: "<p><em>Текст повести</em></p>", CollectionOnly: true},
 		{ID: "road", Title: "Дорога", Kind: TextKindShortStory},
+		{ID: "screenplay", Title: "Сценарий", Kind: TextKindScreenplay},
 	}
 	collections := []Collection{
 		{ID: "stories", Title: "Мир", Kind: CollectionKindCompilation, TextIDs: []string{"road", "outpost"}},
 		{ID: "cycle", Title: "Застава", Kind: CollectionKindCycle, TextIDs: []string{"outpost", "return"}},
 	}
-	order := []RootItem{{ID: "outpost"}, {ID: "road"}, {ID: "stories", Collection: true}, {ID: "cycle", Collection: true}}
+	order := []RootItem{{ID: "outpost"}, {ID: "road"}, {ID: "screenplay"}, {ID: "stories", Collection: true}, {ID: "cycle", Collection: true}}
 	characters := []Character{
 		{
 			ID: "anna", Name: "Анна", ShortDescription: "Анна хранит ключи от городских ворот.",

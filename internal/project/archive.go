@@ -33,6 +33,7 @@ const (
 	TextKindShortStory  TextKind = "short_story"
 	TextKindNovella     TextKind = "novella"
 	TextKindNovel       TextKind = "novel"
+	TextKindScreenplay  TextKind = "screenplay"
 	TextKindUnspecified TextKind = "unspecified"
 )
 
@@ -328,7 +329,7 @@ func (metadata projectManifest) validateContents() error {
 			return errors.New(i18n.Text("native_work_title_required"))
 		}
 		switch text.Kind {
-		case TextKindShortStory, TextKindNovella, TextKindNovel, TextKindUnspecified:
+		case TextKindShortStory, TextKindNovella, TextKindNovel, TextKindScreenplay, TextKindUnspecified:
 		default:
 			return i18n.Errorf("native_invalid_work_type", text.Title)
 		}

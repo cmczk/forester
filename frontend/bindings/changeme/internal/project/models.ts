@@ -102,5 +102,6 @@ export enum TextKind {
     TextKindShortStory = "short_story",
     TextKindNovella = "novella",
     TextKindNovel = "novel",
+    TextKindScreenplay = "screenplay",
     TextKindUnspecified = "unspecified",
 };
