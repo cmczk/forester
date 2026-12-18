@@ -2,7 +2,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import PopupMenu from './PopupMenu.svelte';
 
-  let { id, label, placeholder, items, value, disabled = false, floatingLabel = true, fullWidth = false,
+  let { id, label, placeholder, items, value, disabled = false, floatingLabel = true, fullWidth = false, wide = false,
     alignRight = false, searchLabel, onChoose }: {
     id: string;
     label: string;
@@ -12,6 +12,7 @@
     disabled?: boolean;
     floatingLabel?: boolean;
     fullWidth?: boolean;
+    wide?: boolean;
     alignRight?: boolean;
     searchLabel?: string;
     onChoose: (value: Value) => void;
@@ -52,7 +53,7 @@
 
 <button type="button" class:floating-field={floatingLabel} class:floating-control={floatingLabel}
   class:plain={!floatingLabel} class:has-value={selectedItem !== undefined} data-label={floatingLabel ? label : undefined}
-  class:full-width={fullWidth} {id} bind:this={trigger} {disabled}
+  class:full-width={fullWidth} class:wide {id} bind:this={trigger} {disabled}
   aria-label={displayLabel === label ? label : `${label} — ${displayLabel}`}
   aria-haspopup={searchLabel ? 'dialog' : 'menu'} aria-expanded={!!origin && !disabled}
   aria-controls={origin && !disabled ? menuID : undefined}
@@ -64,7 +65,7 @@
 </button>
 
 {#if origin && !disabled}
-  <PopupMenu id={menuID} {label} {items} {origin} anchor={trigger} {alignRight} width={fullWidth ? origin.width : undefined} selected={value}
+  <PopupMenu id={menuID} {label} {items} {origin} anchor={trigger} {alignRight} width={fullWidth || wide ? origin.width : undefined} selected={value}
     {searchLabel} onChoose={choose} onDismiss={dismiss} />
 {/if}
 
@@ -118,5 +119,6 @@
   @media (prefers-reduced-motion: no-preference) {
     .choice-value { transition: opacity 160ms ease; }
   }
+  .wide { width: clamp(12rem, 45%, 16rem); }
   .full-width { width: 100%; background: var(--inset); }
 </style>

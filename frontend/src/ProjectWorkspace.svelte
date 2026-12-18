@@ -1801,10 +1801,10 @@
         </div>
         {#if activeText}
           <ChoiceMenu id="text-kind" label={m.work_kind()} placeholder={m.work_kind_unspecified()}
-            items={textKinds} value={activeText.kind} disabled={leaving} alignRight onChoose={changeTextKind} />
+            items={textKinds} value={activeText.kind} disabled={leaving} wide alignRight onChoose={changeTextKind} />
         {:else if activeCollection}
           <ChoiceMenu id="collection-kind" label={m.collection_kind()} placeholder={m.choose_kind()}
-            items={collectionKinds} value={activeCollection.kind} disabled={leaving} alignRight onChoose={changeCollectionKind} />
+            items={collectionKinds} value={activeCollection.kind} disabled={leaving} wide alignRight onChoose={changeCollectionKind} />
         {/if}
         <span class="save-status" role="status">{saving ? m.saving() : dirty ? m.unsaved() : m.saved()}</span>
         {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}

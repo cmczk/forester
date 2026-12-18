@@ -139,7 +139,6 @@
     z-index: 4;
     width: min(216px, calc(100vw - 16px));
     max-height: calc(100vh - 16px);
-    padding: 4px;
     overflow: auto;
     border: 1px solid var(--border);
     background: var(--surface);
@@ -164,7 +163,7 @@
   .floating-field {
     --field-padding-inline: 8px;
     flex-shrink: 0;
-    margin-bottom: 4px;
+    margin: 4px;
   }
   input { font-size: .875rem; }
   p {
@@ -184,7 +183,7 @@
     gap: 8px;
     width: 100%;
     min-height: 36px;
-    padding: 7px 10px;
+    padding: 7px 14px;
     border: 0;
     color: inherit;
     background: transparent;
