@@ -190,7 +190,11 @@ func TestSaveAndOpenMixedRootOrder(t *testing.T) {
 	}
 	collections := []Collection{{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, TextIDs: []string{"hidden"}}}
 	mixed := []RootItem{{ID: "cycle"}, {ID: "cycle", Collection: true}, {ID: "road"}}
-	revision, err := Save(path, document.Revision, texts, collections, mixed, nil, nil, nil, nil, nil, nil, nil, nil)
+	orderByFolder := map[string][]string{
+		"text/":      {"item:cycle", "folder:cycle", "item:road"},
+		"text/cycle": {"item:hidden"},
+	}
+	revision, err := Save(path, document.Revision, texts, collections, mixed, nil, nil, nil, nil, nil, nil, nil, nil, orderByFolder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,6 +216,9 @@ func TestSaveAndOpenMixedRootOrder(t *testing.T) {
 	}
 	if !reflect.DeepEqual(reopened.RootOrder, mixed) || reopened.Revision != revision {
 		t.Fatalf("root order = %+v, want %+v", reopened.RootOrder, mixed)
+	}
+	if !reflect.DeepEqual(reopened.WorkspaceOrder, orderByFolder) {
+		t.Fatalf("workspace order = %+v, want %+v", reopened.WorkspaceOrder, orderByFolder)
 	}
 }
 

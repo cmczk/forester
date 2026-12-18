@@ -30,7 +30,7 @@
   import Users from '@lucide/svelte/icons/users';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
-  import { CollectionKind, TextKind, type Character, type CharacterGroup, type Collection, type RootItem, type Text } from '../bindings/changeme/internal/project';
+  import { CollectionKind, TextKind, type Character, type CharacterGroup, type Collection, type Text } from '../bindings/changeme/internal/project';
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
   import CharacterDetails from './CharacterDetails.svelte';
   import ChoiceMenu from './ChoiceMenu.svelte';
@@ -38,7 +38,9 @@
   import TextExport from './TextExport.svelte';
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
-  import { createItemDrag, moveRelative, type DropPosition, type DropTarget, type ItemLocation, type TextLocation } from './itemDrag';
+  import { createItemDrag } from './itemDrag';
+  import { buildTree, containerKey, dropParent, itemTitle, rowKey, uniqueMembers,
+    type DropPosition, type DropTarget, type ItemLocation, type SectionKind, type TreeRow, type WorkspaceOrder } from './workspaceTree';
   import { nextSidebarRow } from './sidebarNavigation';
 
   type TitledItem = { id: string; title: string; trashed?: boolean };
@@ -50,22 +52,10 @@
   type TitledKind = typeof titledKinds[number];
   type GroupedItemKind = 'character' | TitledKind;
   type WorkspaceSelection = ProjectSelection & { kind: 'text' | 'collection' | GroupedItemKind };
-  type GroupedItemSelection = { id: string; groupID: string };
-  type GroupedItemSource = GroupedItemSelection & (
-    { kind: GroupedItemKind; group?: never } | { kind: 'location'; group: true }
-  );
-  type GroupedItemDrag = {
-    source: GroupedItemSource;
-    handle: HTMLElement;
-    pointerId: number;
-    startX: number;
-    startY: number;
-  };
-
   const titledSectionOptions = {
     location: {
       id: 'world', label: m.world, icon: Globe, itemIcon: MapPin, groupIcon: MapPinned, addIcon: MapPinPlus,
-      emptyMessage: m.no_locations, unlinkHint: m.remove_location_from_group,
+      emptyMessage: m.no_locations, rootDropHint: m.remove_location_from_group,
       addItem: m.add_location, addGroup: m.create_location_group,
       itemTitle: m.location_title, groupTitle: m.location_group_title,
       editItem: m.edit_location_title, editGroup: m.edit_location_group_title,
@@ -76,7 +66,7 @@
     },
     artifact: {
       id: 'artifacts', label: m.artifacts, icon: Gem, itemIcon: Diamond, groupIcon: Gem, addIcon: DiamondPlus,
-      emptyMessage: m.no_artifacts, unlinkHint: m.remove_artifact_from_group,
+      emptyMessage: m.no_artifacts, rootDropHint: m.remove_artifact_from_group,
       addItem: m.add_artifact, addGroup: m.create_artifact_group,
       itemTitle: m.artifact_title, groupTitle: m.artifact_group_title,
       editItem: m.edit_artifact_title, editGroup: m.edit_artifact_group_title,
@@ -87,7 +77,7 @@
     },
     'history-event': {
       id: 'history', label: m.history, icon: ScrollText, itemIcon: Calendar, groupIcon: CalendarRange, addIcon: CalendarPlus,
-      emptyMessage: m.no_history_events, unlinkHint: m.remove_history_event_from_group,
+      emptyMessage: m.no_history_events, rootDropHint: m.remove_history_event_from_group,
       addItem: m.add_history_event, addGroup: m.create_history_event_group,
       itemTitle: m.history_event_title, groupTitle: m.history_event_group_title,
       editItem: m.edit_history_event_title, editGroup: m.edit_history_event_group_title,
@@ -115,76 +105,74 @@
     { value: CollectionKind.CollectionKindCompilation, label: m.compilation() },
     { value: CollectionKind.CollectionKindCycle, label: m.cycle() },
   ];
-  const initialOrder = project.rootOrder!;
   let texts = $state<Text[]>(project.texts ?? []);
-  let collections = $state<Collection[]>(project.collections ?? []);
+  let collections = $state<Collection[]>(uniqueMembers(project.collections ?? [],
+    (folder) => folder.textIds, (folder, textIds) => ({ ...folder, textIds })));
   let characters = $state<Character[]>(project.characters ?? []);
-  let characterGroups = $state<CharacterGroup[]>(project.characterGroups ?? []);
-  let charactersByID = $derived(new Map(characters.map((character) => [character.id, character])));
-  let visibleCharacters = $derived(characters.filter((character) => !character.trashed));
-  let visibleCharacterGroups = $derived(characterGroups.filter((group) => !group.trashed));
+  let characterGroups = $state<CharacterGroup[]>(uniqueMembers(project.characterGroups ?? [],
+    (folder) => folder.characterIds, (folder, characterIds) => ({ ...folder, characterIds })));
+  const withUniqueMembers = (groups: TitledGroup[]) =>
+    uniqueMembers(groups, (group) => group.memberIds, (group, memberIds) => ({ ...group, memberIds }));
   let titledSections = $state<Record<TitledKind, TitledSection>>({
     location: {
       items: project.locations ?? [],
-      groups: (project.locationGroups ?? []).map(({ locationIds, ...group }) => ({ ...group, memberIds: locationIds ?? [] })),
+      groups: withUniqueMembers((project.locationGroups ?? []).map(({ locationIds, ...group }) => ({ ...group, memberIds: locationIds ?? [] }))),
       expanded: false,
     },
     artifact: {
       items: project.artifacts ?? [],
-      groups: (project.artifactGroups ?? []).map(({ artifactIds, ...group }) => ({ ...group, memberIds: artifactIds ?? [] })),
+      groups: withUniqueMembers((project.artifactGroups ?? []).map(({ artifactIds, ...group }) => ({ ...group, memberIds: artifactIds ?? [] }))),
       expanded: false,
     },
     'history-event': {
       items: project.historyEvents ?? [],
-      groups: (project.historyEventGroups ?? []).map(({ eventIds, ...group }) => ({ ...group, memberIds: eventIds ?? [] })),
+      groups: withUniqueMembers((project.historyEventGroups ?? []).map(({ eventIds, ...group }) => ({ ...group, memberIds: eventIds ?? [] }))),
       expanded: false,
     },
   });
-  let titledItemsByID = $derived({
-    location: new Map(titledSections.location.items.map((item) => [item.id, item])),
-    artifact: new Map(titledSections.artifact.items.map((item) => [item.id, item])),
-    'history-event': new Map(titledSections['history-event'].items.map((item) => [item.id, item])),
-  });
-  let locationGroupsByID = $derived(new Map(titledSections.location.groups.map((group) => [group.id, group])));
-  let visibleLocationGroupsByParent = $derived.by(() => {
-    const children = new Map<string, TitledGroup[]>();
-    for (const group of titledSections.location.groups) {
-      if (group.trashed) continue;
-      const parent = locationGroupsByID.get(group.parentId ?? '');
-      const parentID = parent && !parent.trashed ? parent.id : '';
-      const siblings = children.get(parentID);
-      if (siblings) siblings.push(group);
-      else children.set(parentID, [group]);
-    }
-    return children;
-  });
-  let rootOrder = $state<RootItem[]>(initialOrder);
-  let textsByID = $derived(new Map(texts.map((text) => [text.id, text])));
-  let collectionsByID = $derived(new Map(collections.map((collection) => [collection.id, collection])));
-  let visibleRootOrder = $derived(rootOrder.filter(isVisibleRootItem));
+  let workspaceOrder = $state<WorkspaceOrder>(Object.fromEntries(
+    Object.entries(project.workspaceOrder ?? {}).filter((entry): entry is [string, string[]] => Array.isArray(entry[1])),
+  ));
+  let textTree = $derived(buildTree(texts, collections, (folder) => folder.textIds, workspaceOrder, 'text'));
+  let characterTree = $derived(buildTree(characters, characterGroups, (folder) => folder.characterIds, workspaceOrder, 'character'));
+  let locationTree = $derived(buildTree(titledSections.location.items, titledSections.location.groups,
+    (folder) => folder.memberIds, workspaceOrder, 'location'));
+  let artifactTree = $derived(buildTree(titledSections.artifact.items, titledSections.artifact.groups,
+    (folder) => folder.memberIds, workspaceOrder, 'artifact'));
+  let historyTree = $derived(buildTree(titledSections['history-event'].items, titledSections['history-event'].groups,
+    (folder) => folder.memberIds, workspaceOrder, 'history-event'));
+  let trees = $derived({ text: textTree, character: characterTree, location: locationTree, artifact: artifactTree, 'history-event': historyTree });
+  let textsByID = $derived(textTree.itemsByID);
+  let collectionsByID = $derived(textTree.foldersByID);
+  let charactersByID = $derived(characterTree.itemsByID);
+  let locationGroupsByID = $derived(locationTree.foldersByID);
+  let visibleRootOrder = $derived(treeRows('text'));
   const restoredSelection = untrack(() => restoreSelection(project.lastSelection));
   const initialSelection = restoredSelection ?? untrack((): WorkspaceSelection | undefined => {
     const item = visibleRootOrder[0];
-    return item && { kind: item.collection ? 'collection' : 'text', id: item.id };
+    return item && { kind: item.folder ? 'collection' : 'text', id: item.id };
   });
   const initialParentID = initialSelection?.parentId ?? '';
   let activeTextID = $state(initialSelection?.kind === 'text' ? initialSelection.id : '');
-  let activeCollectionID = $state(initialSelection?.kind === 'collection' ? initialSelection.id
-    : initialSelection?.kind === 'text' ? initialParentID : '');
-  let characterSelection = $state.raw<GroupedItemSelection | undefined>(initialSelection?.kind === 'character'
-    ? { id: initialSelection.id, groupID: initialParentID } : undefined);
-  let titledSelection = $state.raw<(GroupedItemSelection & { kind: TitledKind }) | undefined>(
+  let selectedCollectionID = $state(initialSelection?.kind === 'collection' ? initialSelection.id : '');
+  let activeCollectionID = $derived(activeTextID ? textTree.parentByItem.get(activeTextID) ?? '' : selectedCollectionID);
+  let activeCharacterID = $state(initialSelection?.kind === 'character' ? initialSelection.id : '');
+  let titledSelection = $state.raw<{ kind: TitledKind; id: string; groupID: string } | undefined>(
     initialSelection && initialSelection.kind !== 'text' && initialSelection.kind !== 'collection' && initialSelection.kind !== 'character'
-      ? { kind: initialSelection.kind, id: initialSelection.id, groupID: initialParentID } : undefined);
+      ? { kind: initialSelection.kind, id: initialSelection.id, groupID: initialSelection.id ? '' : initialParentID } : undefined);
   let activeText = $derived(textsByID.get(activeTextID));
   let activeCollection = $derived(collectionsByID.get(activeCollectionID));
-  let activeCharacter = $derived(charactersByID.get(characterSelection?.id ?? ''));
-  let activeCharacterGroup = $derived(visibleCharacterGroups.find((group) =>
-    group.id === characterSelection?.groupID && group.characterIds?.includes(characterSelection.id)));
+  let activeCharacter = $derived(charactersByID.get(activeCharacterID));
+  let activeCharacterGroup = $derived(characterTree.foldersByID.get(characterTree.parentByItem.get(activeCharacter?.id ?? '') ?? ''));
   let activeTitledOptions = $derived(titledSelection && titledSectionOptions[titledSelection.kind]);
-  let activeTitledItem = $derived(titledSelection && titledItemsByID[titledSelection.kind].get(titledSelection.id));
-  let activeTitledGroup = $derived(titledSelection && titledSections[titledSelection.kind].groups.find((group) =>
-    !group.trashed && group.id === titledSelection?.groupID && (!titledSelection.id || group.memberIds.includes(titledSelection.id))));
+  let activeTitledItem = $derived(titledSelection && trees[titledSelection.kind].itemsByID.get(titledSelection.id));
+  let activeTitledGroup = $derived.by(() => {
+    if (!titledSelection) return;
+    const tree = trees[titledSelection.kind];
+    const groupID = titledSelection.id ? tree.parentByItem.get(titledSelection.id) : titledSelection.groupID;
+    const group = tree.foldersByID.get(groupID ?? '');
+    if (group && !group.trashed) return group;
+  });
   let activeItem = $derived(activeText ?? activeCollection ?? activeCharacter ?? activeTitledItem ?? activeTitledGroup);
   let trashSelection = $state.raw<TrashItemRef>();
   let trashPreview = $derived(trashSelection && getTrashPreview(trashSelection));
@@ -204,8 +192,6 @@
     ? (activeTitledItem ? activeTitledOptions.revealItem() : activeTitledOptions.revealGroup())
     : activeText ? m.reveal_work() : m.reveal_collection());
   let revealList = $derived(activeCharacter ? 'characters-list' : activeTitledOptions ? `${activeTitledOptions.id}-list` : 'texts-list');
-  let availableTexts = $derived(texts.filter((text) => !text.trashed && !activeCollection?.textIds?.includes(text.id))
-    .map((text) => ({ value: text.id, label: text.title })));
   let trashSources: TrashSource[] = $derived([
     {
       kind: 'text', items: texts, icon: FileText, menuLabel: m.work_actions(), deleteTitle: (title) => m.delete_work_confirm({ title }),
@@ -251,17 +237,13 @@
   const expandedCollections = new SvelteSet<string>();
   const expandedTexts = new SvelteSet<string>();
   const textHeadings = new SvelteMap<string, TextHeading[]>();
-  const itemDrag = createItemDrag(dropItem);
+  const itemDrag = createItemDrag(canDropItem, dropItem);
   const expandedCharacterGroups = new SvelteSet<string>();
   const expandedTitledGroups = {
     location: new SvelteSet<string>(),
     artifact: new SvelteSet<string>(),
     'history-event': new SvelteSet<string>(),
   };
-  let groupedItemDrag = $state.raw<GroupedItemDrag>();
-  let draggingGroupedItem = $state(false);
-  let groupedItemDropTarget = $state<string>();
-  let skipGroupedItemClick = false;
   let revision = project.revision;
   let edits = $state(0);
   let savedEdits = $state(0);
@@ -337,7 +319,6 @@
     return () => {
       unsubscribe();
       itemDrag.finish();
-      cancelGroupedItemDrag();
       clearTimeout(saveTimer);
       clearTimeout(focusHintTimer);
     };
@@ -375,6 +356,7 @@
 
   function toggleSidebar() {
     endSidebarDrag();
+    itemDrag.finish();
     if (!sidebarCollapsed) {
       if (sidebarToggle.closest('aside')?.contains(document.activeElement)) sidebarToggle.focus({ preventScroll: true });
       if (titleEdit?.rowID) commitTitleEdit();
@@ -387,6 +369,7 @@
         discardDialog.open || projectTrash?.isOpen() || textExport?.isOpen()) return;
     commitTitleEdit();
     endSidebarDrag();
+    itemDrag.finish();
     textEditor?.focusText();
     focusMode = !focusMode;
     showFocusHint = focusMode;
@@ -395,6 +378,7 @@
   }
 
   function useWorkspaceShortcut(event: KeyboardEvent) {
+    if (itemDrag.escape(event)) return;
     if (projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
         discardDialog.open || textExport?.isOpen()) return;
     const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing;
@@ -514,14 +498,16 @@
       while (dirty) {
         const savingEdits = edits;
         revision = await ProjectService.Save(project.project.path, revision,
-          $state.snapshot(texts), $state.snapshot(collections), $state.snapshot(rootOrder),
+          $state.snapshot(texts).map((text) => ({ ...text, collectionOnly: textTree.ownerByItem.has(text.id) })),
+          $state.snapshot(collections), visibleRootOrder.map(({ id, folder }) => ({ id, collection: folder })),
           $state.snapshot(characters), $state.snapshot(characterGroups),
           $state.snapshot(titledSections.location.items),
           $state.snapshot(titledSections.location.groups).map(({ memberIds, ...group }) => ({ ...group, locationIds: memberIds })),
           $state.snapshot(titledSections.artifact.items),
           $state.snapshot(titledSections.artifact.groups).map(({ memberIds, ...group }) => ({ ...group, artifactIds: memberIds })),
           $state.snapshot(titledSections['history-event'].items),
-          $state.snapshot(titledSections['history-event'].groups).map(({ memberIds, ...group }) => ({ ...group, eventIds: memberIds })));
+          $state.snapshot(titledSections['history-event'].groups).map(({ memberIds, ...group }) => ({ ...group, eventIds: memberIds })),
+          $state.snapshot(workspaceOrder));
         savedEdits = savingEdits;
       }
       return true;
@@ -535,45 +521,45 @@
 
   function selectText(id: string, collectionID = '') {
     trashSelection = undefined;
-    if (!characterSelection && !titledSelection && activeTextID === id && activeCollectionID === collectionID) return;
+    if (!activeCharacterID && !titledSelection && activeTextID === id && activeCollectionID === collectionID) return;
     commitTitleEdit();
     if (activeTextID !== id && panel) panel.scrollTop = 0;
-    characterSelection = undefined;
+    activeCharacterID = '';
     titledSelection = undefined;
     activeTextID = id;
-    activeCollectionID = collectionID;
+    selectedCollectionID = '';
     if (collectionID) expandedCollections.add(collectionID);
   }
 
   function selectCollection(id: string) {
     trashSelection = undefined;
     commitTitleEdit();
-    characterSelection = undefined;
+    activeCharacterID = '';
     titledSelection = undefined;
     activeTextID = '';
-    activeCollectionID = id;
+    selectedCollectionID = id;
   }
 
   function selectCharacter(id: string, groupID = '') {
     trashSelection = undefined;
-    if (characterSelection?.id === id && characterSelection.groupID === groupID) return;
+    if (activeCharacterID === id) return;
     commitTitleEdit();
     activeTextID = '';
-    activeCollectionID = '';
+    selectedCollectionID = '';
     titledSelection = undefined;
-    characterSelection = { id, groupID };
+    activeCharacterID = id;
     if (groupID) expandedCharacterGroups.add(groupID);
   }
 
   function selectTitledItem(kind: TitledKind, id: string, groupID = '') {
     trashSelection = undefined;
-    if (titledSelection?.kind === kind && titledSelection.id === id && titledSelection.groupID === groupID) return;
+    if (titledSelection?.kind === kind && titledSelection.id === id && titledSelection.groupID === (id ? '' : groupID)) return;
     commitTitleEdit();
     activeTextID = '';
-    activeCollectionID = '';
-    characterSelection = undefined;
-    titledSelection = { kind, id, groupID };
-    if (id && groupID) expandedTitledGroups[kind].add(groupID);
+    selectedCollectionID = '';
+    activeCharacterID = '';
+    titledSelection = { kind, id, groupID: id ? '' : groupID };
+    if (id) expandFolder(kind, groupID);
   }
 
   function sameSelection(first: ProjectSelection | null, second: ProjectSelection | null) {
@@ -582,33 +568,27 @@
 
   function restoreSelection(saved: ProjectSelection | null | undefined): WorkspaceSelection | undefined {
     if (!saved) return;
-    const { kind, id, parentId = '' } = saved;
+    const { kind, id, parentId } = saved;
     if (kind === 'text') {
       const text = textsByID.get(id);
-      if (!text || text.trashed) return;
-      const collection = collectionsByID.get(parentId);
-      if (collection && !collection.trashed && collection.textIds?.includes(id)) return { kind, id, parentId };
-      if (rootItemIndex(id) >= 0) return { kind, id };
-      const linked = findActiveCollection(id);
-      if (linked) return { kind, id, parentId: linked.id };
+      if (text && !text.trashed) return { kind, id, parentId: textTree.parentByItem.get(id) };
       return;
     }
     if (kind === 'collection') {
-      if (visibleRootOrder.some((item) => item.collection && item.id === id)) return { kind, id };
+      const collection = collectionsByID.get(id);
+      if (collection && !collection.trashed) return { kind, id };
       return;
     }
     if (kind === 'character') {
       const character = charactersByID.get(id);
-      if (!character || character.trashed) return;
-      const group = visibleCharacterGroups.find((group) => group.id === parentId && group.characterIds?.includes(id));
-      return { kind, id, parentId: group?.id };
+      if (character && !character.trashed) return { kind, id, parentId: characterTree.parentByItem.get(id) };
+      return;
     }
     const titledKind = titledKinds.find((candidate) => candidate === kind);
     if (!titledKind) return;
-    const group = titledSections[titledKind].groups.find((group) =>
-      group.id === parentId && !group.trashed && (!id || group.memberIds.includes(id)));
-    const item = titledItemsByID[titledKind].get(id);
-    if (id ? item && !item.trashed : group) return { kind: titledKind, id, parentId: group?.id };
+    const tree = trees[titledKind];
+    const item = id ? tree.itemsByID.get(id) : tree.foldersByID.get(parentId ?? '');
+    if (item && !item.trashed) return { kind: titledKind, id, parentId: id ? tree.parentByItem.get(id) : parentId };
   }
 
   function expandLocationPath(groupID: string) {
@@ -675,158 +655,112 @@
     else expandedTexts.add(rowID);
   }
 
+  function treeRows(section: SectionKind, parentID = '') {
+    return trees[section].children.get(parentID) ?? [];
+  }
+
   function collectionMembers(collection: Collection) {
-    return (collection.textIds ?? []).map((id) => textsByID.get(id)).filter((text): text is Text => text !== undefined && !text.trashed);
+    return treeRows('text', collection.id).map(({ id }) => textsByID.get(id)!);
   }
 
-  function linkText(collection: Collection, id: string) {
-    if (collection.textIds?.includes(id)) return;
-    collection.textIds = [...(collection.textIds ?? []), id];
-    if (textsByID.get(id)?.collectionOnly) removeRootItem(id);
-    expandedCollections.add(collection.id);
-    recordEdit();
+  function readMembers(section: SectionKind, id: string): string[] {
+    if (section === 'text') return collectionsByID.get(id)?.textIds ?? [];
+    if (section === 'character') return characterTree.foldersByID.get(id)?.characterIds ?? [];
+    return trees[section].foldersByID.get(id)?.memberIds ?? [];
   }
 
-  function moveText(collection: Collection, id: string, offset: number) {
-    const ids = collection.textIds ?? [];
-    const members = collectionMembers(collection);
-    const index = members.findIndex((text) => text.id === id);
-    const neighbor = members[index + offset];
-    if (index < 0 || !neighbor) return;
-    const source = ids.indexOf(id);
-    const destination = ids.indexOf(neighbor.id);
-    [ids[source], ids[destination]] = [ids[destination], ids[source]];
-    recordEdit();
+  function writeMembers(section: SectionKind, id: string, ids: string[]) {
+    if (section === 'text') collectionsByID.get(id)!.textIds = ids;
+    else if (section === 'character') characterTree.foldersByID.get(id)!.characterIds = ids;
+    else trees[section].foldersByID.get(id)!.memberIds = ids;
+  }
+
+  function expandFolder(section: SectionKind, id: string) {
+    if (!id) return;
+    if (section === 'text') expandedCollections.add(id);
+    else if (section === 'character') expandedCharacterGroups.add(id);
+    else if (section === 'location') expandLocationPath(id);
+    else expandedTitledGroups[section].add(id);
+  }
+
+  function forgetOrderRow(section: SectionKind, row: TreeRow, parentID: string) {
+    const key = containerKey(section, parentID);
+    const order = workspaceOrder[key];
+    if (order) workspaceOrder[key] = order.filter((id) => id !== rowKey(row));
+  }
+
+  function forgetDeletedRow(section: SectionKind, row: TreeRow) {
+    const key = rowKey(row);
+    for (const container of Object.keys(workspaceOrder)) {
+      if (!container.startsWith(`${section}/`)) continue;
+      if (row.folder && container === containerKey(section, row.id)) delete workspaceOrder[container];
+      else if (workspaceOrder[container].includes(key)) {
+        workspaceOrder[container] = workspaceOrder[container].filter((id) => id !== key);
+      }
+    }
+  }
+
+  function canDropItem(source: ItemLocation, target: DropTarget, position: DropPosition) {
+    if (leaving || !treeRows(source.section, source.parentID).some((row) => rowKey(row) === rowKey(source))) return false;
+    const destination = dropParent(target, position);
+    const tree = trees[source.section];
+    if (destination && (!tree.foldersByID.has(destination) || tree.foldersByID.get(destination)?.trashed)) return false;
+    if (!source.folder || !destination) return true;
+    if (source.section !== 'location') return false;
+    for (let folder = locationGroupsByID.get(destination); folder; folder = locationGroupsByID.get(folder.parentId ?? '')) {
+      if (folder.id === source.id) return false;
+    }
+    return true;
   }
 
   function dropItem(source: ItemLocation, target: DropTarget, position: DropPosition) {
-    if (leaving) return;
-    if (source.kind === 'text' && target.kind === 'collection' && position === 'inside') {
-      dropTextInCollection(source, target.id);
-      return;
-    }
-    if (source.kind === 'text' && target.kind === 'text' && target.collectionID && position !== 'inside') {
-      dropTextInCollection(source, target.collectionID, { id: target.id, position });
-      return;
-    }
-    dropItemAtRoot(source, target, position);
-  }
+    const { section, id, parentID } = source;
+    const destination = dropParent(target, position);
+    const key = containerKey(section, destination);
+    const sourceKey = rowKey(source);
+    const moving = destination !== parentID;
 
-  function dropCharacter(source: GroupedItemSource, targetID: string) {
-    const character = charactersByID.get(source.id);
-    const from = characterGroups.find((group) => group.id === source.groupID);
-    const target = characterGroups.find((group) => group.id === targetID);
-    if (!character || character.trashed || target?.trashed || from?.trashed) return;
-    if (targetID && target) {
-      expandedCharacterGroups.add(target.id);
-      if (target.characterIds?.includes(source.id)) return;
-      target.characterIds = [...(target.characterIds ?? []), source.id];
-    } else if (!targetID && from?.characterIds?.includes(source.id)) {
-      from.characterIds = from.characterIds.filter((id) => id !== source.id);
-    } else {
-      return;
+    if (position !== 'inside' && 'id' in target) {
+      const current = treeRows(section, destination).map(rowKey);
+      const next = current.filter((entry) => entry !== sourceKey);
+      const anchor = next.indexOf(rowKey(target));
+      if (anchor < 0) return;
+      next.splice(anchor + (position === 'after' ? 1 : 0), 0, sourceKey);
+      if (!moving && next.every((entry, index) => entry === current[index])) return;
+      const visible = new Set(next);
+      workspaceOrder[key] = [...next, ...(workspaceOrder[key] ?? []).filter((entry) => !visible.has(entry))];
+    }
+
+    if (moving) {
+      const previousOwner = source.folder ? locationGroupsByID.get(id)?.parentId : trees[section].ownerByItem.get(id);
+      forgetOrderRow(section, source, parentID);
+      if (previousOwner && previousOwner !== parentID) forgetOrderRow(section, source, previousOwner);
+      if (source.folder) {
+        locationGroupsByID.get(id)!.parentId = destination || undefined;
+      } else {
+        if (previousOwner) writeMembers(section, previousOwner, readMembers(section, previousOwner).filter((member) => member !== id));
+        if (destination) writeMembers(section, destination, [...readMembers(section, destination), id]);
+        if (section === 'text' && expandedTexts.delete(textRowID(id, parentID))) {
+          expandedTexts.add(textRowID(id, destination));
+        }
+      }
+      expandFolder(section, destination);
     }
     recordEdit();
-  }
-
-  function dropTitledItem(kind: TitledKind, source: GroupedItemSelection, targetID: string) {
-    const item = titledItemsByID[kind].get(source.id);
-    const { groups } = titledSections[kind];
-    const from = groups.find((group) => group.id === source.groupID);
-    const target = groups.find((group) => group.id === targetID);
-    if (!item || item.trashed || target?.trashed || from?.trashed) return;
-    if (targetID && target) {
-      expandedTitledGroups[kind].add(target.id);
-      if (target.memberIds.includes(source.id)) return;
-      target.memberIds.push(source.id);
-    } else if (!targetID && from?.memberIds.includes(source.id)) {
-      from.memberIds = from.memberIds.filter((id) => id !== source.id);
-      if (titledSelection?.kind === kind && titledSelection.id === source.id && titledSelection.groupID === from.id) {
-        selectTitledItem(kind, source.id);
-      }
-    } else {
-      return;
-    }
-    recordEdit();
-  }
-
-  function startGroupedItemDrag(event: PointerEvent & { currentTarget: HTMLElement }, source: GroupedItemSource) {
-    if (leaving || groupedItemDrag || event.button !== 0 || !event.isPrimary) return;
-    skipGroupedItemClick = false;
-    if (event.pointerType === 'touch') return;
-    event.preventDefault();
-    const handle = event.currentTarget;
-    handle.setPointerCapture(event.pointerId);
-    groupedItemDrag = { source, handle, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
-  }
-
-  function groupedItemTargetAt(event: PointerEvent, source: GroupedItemSource) {
-    const target = document.elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>('[data-group-drop]');
-    const targetID = target?.dataset.groupDrop;
-    if (target?.dataset.groupKind !== source.kind || targetID === undefined || targetID === source.groupID) return;
-    if (source.group) {
-      for (let group = locationGroupsByID.get(targetID); group; group = locationGroupsByID.get(group.parentId ?? '')) {
-        if (group.id === source.id) return;
-      }
-    }
-    return targetID;
-  }
-
-  function moveGroupedItemDrag(event: PointerEvent) {
-    const drag = groupedItemDrag;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    if (!(event.buttons & 1)) {
-      cancelGroupedItemDrag(event);
-      return;
-    }
-    if (!draggingGroupedItem && !movedGroupedItemPointer(event, drag)) return;
-    draggingGroupedItem = true;
-    skipGroupedItemClick = true;
-    groupedItemDropTarget = groupedItemTargetAt(event, drag.source);
-  }
-
-  function movedGroupedItemPointer(event: PointerEvent, drag: GroupedItemDrag) {
-    return Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 5;
-  }
-
-  function finishGroupedItemDrag(event: PointerEvent) {
-    const drag = groupedItemDrag;
-    if (!drag || drag.pointerId !== event.pointerId || event.button !== 0) return;
-    skipGroupedItemClick = draggingGroupedItem || movedGroupedItemPointer(event, drag);
-    const target = skipGroupedItemClick ? groupedItemTargetAt(event, drag.source) : undefined;
-    cancelGroupedItemDrag(event);
-    if (leaving || target === undefined) return;
-    if (drag.source.kind === 'character') dropCharacter(drag.source, target);
-    else if (drag.source.group) {
-      const group = locationGroupsByID.get(drag.source.id);
-      if (!group || group.trashed) return;
-      group.parentId = target || undefined;
-      expandLocationPath(target);
-      recordEdit();
-    } else dropTitledItem(drag.source.kind, drag.source, target);
-  }
-
-  function cancelGroupedItemDrag(event?: PointerEvent) {
-    const drag = groupedItemDrag;
-    if (!drag || (event && drag.pointerId !== event.pointerId)) return;
-    groupedItemDrag = undefined;
-    draggingGroupedItem = false;
-    groupedItemDropTarget = undefined;
-    if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
   }
 
   function setCharacterTrashed(id: string, trashed: boolean) {
     const character = charactersByID.get(id);
     if (!character) return;
-    cancelGroupedItemDrag();
+    itemDrag.finish();
     character.trashed = trashed;
     if (trashed) selectAfterCharacterRemoval(id);
     else charactersExpanded = true;
   }
 
   function deleteCharacter(id: string) {
-    cancelGroupedItemDrag();
+    itemDrag.finish();
+    forgetDeletedRow('character', { id, folder: false });
     characters = characters.filter((character) => character.id !== id);
     for (const group of characterGroups) {
       if (group.characterIds?.includes(id)) group.characterIds = group.characterIds.filter((member) => member !== id);
@@ -835,38 +769,40 @@
   }
 
   function selectAfterCharacterRemoval(id: string) {
-    if (characterSelection?.id !== id) return;
-    const next = visibleCharacters[0];
-    if (next) selectCharacter(next.id);
-    else selectNearbyRoot(-1);
+    if (activeCharacterID !== id) return;
+    const next = characters.find((character) => !character.trashed);
+    if (next) selectCharacter(next.id, characterTree.parentByItem.get(next.id));
+    else selectNearbyRoot();
   }
 
   function setCharacterGroupTrashed(id: string, trashed: boolean) {
     const group = characterGroups.find((group) => group.id === id);
     if (!group) return;
-    cancelGroupedItemDrag();
+    itemDrag.finish();
     group.trashed = trashed;
     if (!trashed) charactersExpanded = true;
   }
 
   function deleteCharacterGroup(id: string) {
-    cancelGroupedItemDrag();
+    itemDrag.finish();
+    forgetDeletedRow('character', { id, folder: true });
     characterGroups = characterGroups.filter((group) => group.id !== id);
     expandedCharacterGroups.delete(id);
   }
 
   function setTitledItemTrashed(kind: TitledKind, id: string, trashed: boolean) {
-    const item = titledItemsByID[kind].get(id);
+    const item = trees[kind].itemsByID.get(id);
     if (!item) return;
-    cancelGroupedItemDrag();
+    itemDrag.finish();
     item.trashed = trashed;
     if (!trashed) titledSections[kind].expanded = true;
     else if (titledSelection?.kind === kind && titledSelection.id === id) selectAfterTitledItemRemoval(kind);
   }
 
   function deleteTitledItem(kind: TitledKind, id: string) {
-    cancelGroupedItemDrag();
+    itemDrag.finish();
     const section = titledSections[kind];
+    forgetDeletedRow(kind, { id, folder: false });
     section.items = section.items.filter((item) => item.id !== id);
     for (const group of section.groups) {
       if (group.memberIds.includes(id)) group.memberIds = group.memberIds.filter((member) => member !== id);
@@ -876,20 +812,20 @@
 
   function selectAfterTitledItemRemoval(kind: TitledKind) {
     const section = titledSections[kind];
-    const parent = section.groups.find((group) => !group.trashed && group.id === titledSelection?.groupID);
+    const parent = activeTitledGroup;
     const nextItem = section.items.find((item) => !item.trashed);
     const nextGroup = section.groups.find((group) => !group.trashed);
     if (parent) selectTitledItem(kind, '', parent.id);
-    else if (nextItem) selectTitledItem(kind, nextItem.id);
+    else if (nextItem) selectTitledItem(kind, nextItem.id, trees[kind].parentByItem.get(nextItem.id));
     else if (nextGroup) selectTitledItem(kind, '', nextGroup.id);
-    else selectNearbyRoot(-1);
+    else selectNearbyRoot();
   }
 
   function setTitledGroupTrashed(kind: TitledKind, id: string, trashed: boolean) {
     const section = titledSections[kind];
     const group = section.groups.find((group) => group.id === id);
     if (!group) return;
-    cancelGroupedItemDrag();
+    itemDrag.finish();
     group.trashed = trashed;
     if (trashed) selectAfterTitledGroupRemoval(kind, group);
     else {
@@ -899,7 +835,7 @@
   }
 
   function deleteTitledGroup(kind: TitledKind, id: string) {
-    cancelGroupedItemDrag();
+    itemDrag.finish();
     const section = titledSections[kind];
     const group = section.groups.find((group) => group.id === id);
     if (!group) return;
@@ -908,6 +844,7 @@
         if (child.parentId === id) child.parentId = undefined;
       }
     }
+    forgetDeletedRow(kind, { id, folder: true });
     section.groups = section.groups.filter((group) => group.id !== id);
     expandedTitledGroups[kind].delete(id);
     selectAfterTitledGroupRemoval(kind, group);
@@ -915,109 +852,14 @@
 
   function selectAfterTitledGroupRemoval(kind: TitledKind, group: TitledGroup) {
     if (titledSelection?.kind !== kind || titledSelection.groupID !== group.id) return;
-    if (titledSelection.id) selectTitledItem(kind, titledSelection.id);
-    else {
-      const parent = locationGroupsByID.get(group.parentId ?? '');
-      if (parent && !parent.trashed) selectTitledItem(kind, '', parent.id);
-      else selectAfterTitledItemRemoval(kind);
-    }
+    const parent = locationGroupsByID.get(group.parentId ?? '');
+    if (parent && !parent.trashed) selectTitledItem(kind, '', parent.id);
+    else selectAfterTitledItemRemoval(kind);
   }
 
-  function dropTextInCollection(source: TextLocation, collectionID: string, placement?: { id: string; position: 'before' | 'after' }) {
-    const collection = collectionsByID.get(collectionID);
-    if (!collection) return;
-    const ids = collection.textIds ?? [];
-    const anchor = placement ? ids.indexOf(placement.id) : -1;
-    if (placement && anchor < 0) return;
-    if (source.collectionID === collection.id) {
-      if (placement && moveRelative(ids, ids.indexOf(source.id), anchor, placement.position)) recordEdit();
-      return;
-    }
-
-    const text = textsByID.get(source.id);
-    const from = rootItemIndex(source.id);
-    if (!text || source.collectionID || from < 0) return;
-    if (!ids.includes(text.id)) ids.push(text.id);
-    if (placement) moveRelative(ids, ids.indexOf(text.id), anchor, placement.position);
-    collection.textIds = ids;
-    text.collectionOnly = true;
-    rootOrder.splice(from, 1);
-    expandedCollections.add(collection.id);
-    if (expandedTexts.delete(text.id)) expandedTexts.add(textRowID(text.id, collection.id));
-    if (activeTextID === text.id && !activeCollectionID) selectText(text.id, collection.id);
-    recordEdit();
-  }
-
-  function rootItemIndex(id: string, collection = false) {
-    return rootOrder.findIndex((item) => item.id === id && !!item.collection === collection);
-  }
-
-  function isVisibleRootItem(item: RootItem) {
-    const entity = item.collection ? collectionsByID.get(item.id) : textsByID.get(item.id);
-    return !!entity && !entity.trashed;
-  }
-
-  function ensureRootItem(id: string, collection = false) {
-    if (rootItemIndex(id, collection) < 0) rootOrder.push(collection ? { id, collection: true } : { id });
-  }
-
-  function removeRootItem(id: string, collection = false) {
-    const index = rootItemIndex(id, collection);
-    if (index >= 0) rootOrder.splice(index, 1);
-  }
-
-  function dropItemAtRoot(source: ItemLocation, target: DropTarget, position: DropPosition) {
-    const anchor = target.kind === 'root' ? -1 : rootItemIndex(target.id, target.kind === 'collection');
-    if (position !== 'inside' && anchor < 0) return;
-
-    const sourceCollectionID = source.kind === 'text' ? source.collectionID : '';
-    if (sourceCollectionID) {
-      const collection = collectionsByID.get(sourceCollectionID);
-      const text = textsByID.get(source.id);
-      if (!text || !collection?.textIds?.includes(text.id)) return;
-      showTextAtRoot(text);
-      if (expandedTexts.has(textRowID(text.id, collection.id))) expandedTexts.add(text.id);
-      unlinkText(collection, text.id);
-      textsExpanded = true;
-      if (activeTextID === text.id && activeCollectionID === collection.id) selectText(text.id);
-    }
-    const from = rootItemIndex(source.id, source.kind === 'collection');
-    const moved = position !== 'inside' && moveRelative(rootOrder, from, anchor, position);
-    if (moved || sourceCollectionID) recordEdit();
-  }
-
-  function showTextAtRoot(text: Text) {
-    if (!text.collectionOnly) return;
-    text.collectionOnly = false;
-    ensureRootItem(text.id);
-  }
-
-  function unlinkText(collection: Collection, id: string) {
-    collection.textIds = (collection.textIds ?? []).filter((linkedID) => linkedID !== id);
-    expandedTexts.delete(textRowID(id, collection.id));
-  }
-
-  function removeTextLink(collection: Collection, id: string) {
-    unlinkText(collection, id);
-    showUnlinkedTextAtRoot(id);
-    recordEdit();
-  }
-
-  function showUnlinkedTextAtRoot(id: string) {
-    const text = textsByID.get(id);
-    if (!text?.collectionOnly || text.trashed || findActiveCollection(id)) return;
-    // Keep collection-only placement while an original collection can still be restored.
-    if (!collections.some((collection) => collection.textIds?.includes(id))) text.collectionOnly = false;
-    ensureRootItem(id);
-  }
-
-  function findActiveCollection(textID: string) {
-    return collections.find((collection) => !collection.trashed && collection.textIds?.includes(textID));
-  }
-
-  function selectNearbyRoot(index: number) {
-    const item = rootOrder.slice(index + 1).find(isVisibleRootItem) ?? rootOrder.findLast(isVisibleRootItem);
-    if (item?.collection) selectCollection(item.id);
+  function selectNearbyRoot(index = 0) {
+    const item = visibleRootOrder[index] ?? visibleRootOrder.at(-1);
+    if (item?.folder) selectCollection(item.id);
     else selectText(item?.id ?? '');
   }
 
@@ -1026,14 +868,11 @@
     if (!text) return;
     commitTitleEdit();
     itemDrag.finish();
+    const index = visibleRootOrder.findIndex((row) => !row.folder && row.id === id);
     text.trashed = true;
-    selectAfterTextRemoval(id);
-  }
-
-  function selectAfterTextRemoval(id: string) {
     if (activeTextID !== id) return;
     if (activeCollectionID) selectCollection(activeCollectionID);
-    else selectNearbyRoot(rootItemIndex(id));
+    else selectNearbyRoot(index);
   }
 
   function trashCollection(id: string) {
@@ -1041,64 +880,55 @@
     if (!collection) return;
     commitTitleEdit();
     itemDrag.finish();
+    const index = visibleRootOrder.findIndex((row) => row.folder && row.id === id);
     collection.trashed = true;
-    for (const textID of collection.textIds ?? []) showUnlinkedTextAtRoot(textID);
-    selectAfterCollectionRemoval(id);
-  }
-
-  function selectAfterCollectionRemoval(id: string) {
-    if (activeCollectionID !== id) return;
-    if (activeText) {
-      const parent = activeText.collectionOnly ? findActiveCollection(activeTextID) : undefined;
-      selectText(activeTextID, parent?.id);
-    } else {
-      selectNearbyRoot(rootItemIndex(id, true));
-    }
+    if (selectedCollectionID === id) selectNearbyRoot(index);
   }
 
   function restoreText(id: string) {
     const text = textsByID.get(id);
     if (!text) return;
     text.trashed = false;
-    if (text.collectionOnly) showUnlinkedTextAtRoot(id);
-    else ensureRootItem(id);
     textsExpanded = true;
+    expandFolder('text', textTree.parentByItem.get(id) ?? '');
   }
 
   function restoreCollection(id: string) {
     const collection = collectionsByID.get(id);
     if (!collection) return;
     collection.trashed = false;
-    ensureRootItem(id, true);
-    for (const textID of collection.textIds ?? []) {
-      if (!textsByID.get(textID)?.collectionOnly) continue;
-      removeRootItem(textID);
-      if (activeTextID === textID && !activeCollectionID) selectText(textID, id);
-    }
     textsExpanded = true;
+    if (activeCollectionID === id) expandedCollections.add(id);
   }
 
   function deleteText(id: string) {
+    itemDrag.finish();
+    const index = visibleRootOrder.findIndex((row) => !row.folder && row.id === id);
+    const parentID = activeCollectionID;
+    forgetDeletedRow('text', { id, folder: false });
     texts = texts.filter((text) => text.id !== id);
-    selectAfterTextRemoval(id);
-    removeRootItem(id);
     expandedTexts.delete(id);
     textHeadings.delete(id);
     for (const collection of collections) {
-      if (collection.textIds?.includes(id)) unlinkText(collection, id);
+      if (collection.textIds?.includes(id)) {
+        collection.textIds = collection.textIds.filter((member) => member !== id);
+        expandedTexts.delete(textRowID(id, collection.id));
+      }
+    }
+    if (activeTextID === id) {
+      if (parentID) selectCollection(parentID);
+      else selectNearbyRoot(index);
     }
   }
 
   function deleteCollection(id: string) {
-    const members = collectionsByID.get(id)?.textIds ?? [];
+    itemDrag.finish();
+    const index = visibleRootOrder.findIndex((row) => row.folder && row.id === id);
+    forgetDeletedRow('text', { id, folder: true });
+    for (const member of collectionsByID.get(id)?.textIds ?? []) expandedTexts.delete(textRowID(member, id));
     collections = collections.filter((collection) => collection.id !== id);
     expandedCollections.delete(id);
-    for (const textID of members) {
-      expandedTexts.delete(textRowID(textID, id));
-      showUnlinkedTextAtRoot(textID);
-    }
-    selectAfterCollectionRemoval(id);
-    removeRootItem(id, true);
+    if (selectedCollectionID === id) selectNearbyRoot(index);
   }
 
   function saveItemChange() {
@@ -1135,10 +965,6 @@
     row.focus();
   }
 
-  function itemTitle(item: WorkspaceItem) {
-    return 'name' in item ? item.name : item.title;
-  }
-
   function openTrashItem(target: TrashItemRef) {
     commitTitleEdit();
     trashSelection = target;
@@ -1173,12 +999,12 @@
     const titledKind = titledKinds.find((candidate) => kind === candidate || kind === `${candidate}-group`);
     if (!titledKind) return;
     if (kind === titledKind) {
-      const item = titledItemsByID[titledKind].get(id);
+      const item = trees[titledKind].itemsByID.get(id);
       return item?.trashed ? { title: item.title } : undefined;
     }
     const group = titledSections[titledKind].groups.find((group) => group.id === id);
     if (!group?.trashed) return;
-    const items = memberTitles(group.memberIds, titledItemsByID[titledKind]);
+    const items = memberTitles(group.memberIds, trees[titledKind].itemsByID);
     if (titledKind === 'location') {
       items.push(...titledSections.location.groups.filter((child) => child.parentId === id).map((child) => child.title));
     }
@@ -1211,6 +1037,7 @@
   }
 
   function commitOnOutsidePointer(event: PointerEvent) {
+    itemDrag.resetClick();
     if (titleEdit && event.target !== titleInput) commitTitleEdit();
   }
 
@@ -1237,22 +1064,35 @@
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  function copyText(text: Text, collectionOnly: boolean, title = text.title): Text {
-    return { id: newItemID(), title, kind: text.kind, html: text.html, collectionOnly };
+  function placeCopy(section: SectionKind, parentID: string, original: TreeRow, copy: TreeRow) {
+    const key = containerKey(section, parentID);
+    if (!workspaceOrder[key]) return;
+    const copyKey = rowKey(copy);
+    const order = treeRows(section, parentID).map(rowKey).filter((entry) => entry !== copyKey);
+    order.splice(order.indexOf(rowKey(original)) + 1, 0, copyKey);
+    const visible = new Set(order);
+    workspaceOrder[key] = [...order, ...workspaceOrder[key].filter((entry) => !visible.has(entry))];
+  }
+
+  function copyFolderOrder(section: SectionKind, originalID: string, copyID: string, rows: TreeRow[]) {
+    if (workspaceOrder[containerKey(section, originalID)]) {
+      workspaceOrder[containerKey(section, copyID)] = rows.map(rowKey);
+    }
+  }
+
+  function copyText(text: Text, title = text.title): Text {
+    return { id: newItemID(), title, kind: text.kind, html: text.html };
   }
 
   async function duplicateText(id: string, collectionID: string) {
     const text = textsByID.get(id);
-    const collection = collectionsByID.get(collectionID);
-    const ids = collection?.textIds;
-    const index = collectionID ? ids?.indexOf(id) ?? -1 : rootItemIndex(id);
-    if (!text || text.trashed || collection?.trashed || index < 0) return;
+    if (!text || text.trashed) return;
 
     commitTitleEdit();
-    const copy = copyText(text, !!collectionID, m.copy_title({ title: text.title }));
+    const copy = copyText(text, m.copy_title({ title: text.title }));
     texts.push(copy);
-    if (ids) ids.splice(index + 1, 0, copy.id);
-    else rootOrder.splice(index + 1, 0, { id: copy.id });
+    if (collectionID) writeMembers('text', collectionID, [...readMembers('text', collectionID), copy.id]);
+    placeCopy('text', collectionID, { id, folder: false }, { id: copy.id, folder: false });
     textsExpanded = true;
     selectText(copy.id, collectionID);
     saveItemChange();
@@ -1262,21 +1102,20 @@
 
   async function duplicateCollection(id: string) {
     const collection = collectionsByID.get(id);
-    const index = rootItemIndex(id, true);
-    if (!collection || collection.trashed || index < 0) return;
+    if (!collection || collection.trashed) return;
 
     commitTitleEdit();
     const copyID = newItemID();
-    const members = collectionMembers(collection).map((text) => copyText(text, true));
+    const members = collectionMembers(collection).map((text) => copyText(text));
     texts.push(...members);
     collections.push({ id: copyID, title: m.copy_title({ title: collection.title }), kind: collection.kind, textIds: members.map((text) => text.id) });
-    rootOrder.splice(index + 1, 0, { id: copyID, collection: true });
+    copyFolderOrder('text', id, copyID, members.map(({ id }) => ({ id, folder: false })));
+    placeCopy('text', '', { id, folder: true }, { id: copyID, folder: true });
     textsExpanded = true;
     selectCollection(copyID);
     expandedCollections.add(copyID);
     saveItemChange();
     await tick();
-    titleButton?.focus({ preventScroll: true });
   }
 
   function showTextMenu(event: TrashMenuEvent, id: string, collectionID: string) {
@@ -1309,37 +1148,33 @@
     return groupID ? `${kind}-row-${groupID}-${id}` : `${kind}-row-${id}`;
   }
 
-  async function duplicateCharacter(id: string, group?: CharacterGroup) {
-    const index = characters.findIndex((character) => character.id === id);
-    const character = characters[index];
-    const memberIDs = group?.characterIds;
-    const memberIndex = memberIDs?.indexOf(id) ?? -1;
-    if (!character || character.trashed || (group && memberIndex < 0)) return;
+  function copyCharacter(character: Character, name = character.name): Character {
+    return { id: newItemID(), name, shortDescription: character.shortDescription, description: character.description };
+  }
 
-    const copy: Character = {
-      id: newItemID(),
-      name: m.copy_title({ title: character.name }),
-      shortDescription: character.shortDescription,
-      description: character.description,
-    };
-    characters.splice(index + 1, 0, copy);
-    memberIDs?.splice(memberIndex + 1, 0, copy.id);
+  async function duplicateCharacter(id: string, groupID: string) {
+    const character = charactersByID.get(id);
+    if (!character || character.trashed) return;
+
+    const copy = copyCharacter(character, m.copy_title({ title: character.name }));
+    characters.push(copy);
+    if (groupID) writeMembers('character', groupID, [...readMembers('character', groupID), copy.id]);
+    placeCopy('character', groupID, { id, folder: false }, { id: copy.id, folder: false });
     saveItemChange();
     await tick();
-    document.getElementById(groupedItemRowID('character', copy.id, group?.id))?.focus({ preventScroll: true });
+    document.getElementById(groupedItemRowID('character', copy.id, groupID))?.focus({ preventScroll: true });
   }
 
   async function duplicateCharacterGroup(id: string) {
-    const index = characterGroups.findIndex((group) => group.id === id);
-    const group = characterGroups[index];
+    const group = characterTree.foldersByID.get(id);
     if (!group || group.trashed) return;
 
-    const copy = {
-      id: newItemID(),
-      title: m.copy_title({ title: group.title }),
-      characterIds: [...(group.characterIds ?? [])],
-    };
-    characterGroups.splice(index + 1, 0, copy);
+    const members = treeRows('character', id).map((row) => copyCharacter(charactersByID.get(row.id)!));
+    const copy = { id: newItemID(), title: m.copy_title({ title: group.title }), characterIds: members.map(({ id }) => id) };
+    characters.push(...members);
+    characterGroups.push(copy);
+    copyFolderOrder('character', id, copy.id, members.map(({ id }) => ({ id, folder: false })));
+    placeCopy('character', '', { id, folder: true }, { id: copy.id, folder: true });
     expandedCharacterGroups.add(copy.id);
     saveItemChange();
     await tick();
@@ -1354,42 +1189,46 @@
   }
 
   async function duplicateTitledItem(kind: TitledKind, id: string, groupID: string) {
-    const { items, groups } = titledSections[kind];
-    const index = items.findIndex((item) => item.id === id);
-    const item = items[index];
-    const group = groups.find((group) => group.id === groupID);
-    const memberIndex = group?.memberIds.indexOf(id) ?? -1;
-    if (!item || item.trashed || (groupID && (!group || group.trashed || memberIndex < 0))) return;
+    const item = trees[kind].itemsByID.get(id);
+    if (!item || item.trashed) return;
 
     const copy = { id: newItemID(), title: m.copy_title({ title: item.title }) };
-    items.splice(index + 1, 0, copy);
-    group?.memberIds.splice(memberIndex + 1, 0, copy.id);
+    titledSections[kind].items.push(copy);
+    if (groupID) writeMembers(kind, groupID, [...readMembers(kind, groupID), copy.id]);
+    placeCopy(kind, groupID, { id, folder: false }, { id: copy.id, folder: false });
     saveItemChange();
     await tick();
     document.getElementById(groupedItemRowID(kind, copy.id, groupID))?.focus({ preventScroll: true });
   }
 
-  async function duplicateTitledGroup(kind: TitledKind, id: string) {
-    const { groups } = titledSections[kind];
-    const index = groups.findIndex((group) => group.id === id);
-    const group = groups[index];
+  async function duplicateTitledGroup(kind: TitledKind, id: string, parentID: string) {
+    const tree = trees[kind];
+    const group = tree.foldersByID.get(id);
     if (!group || group.trashed) return;
 
     const copy: TitledGroup = {
-      id: newItemID(), title: m.copy_title({ title: group.title }), memberIds: [...group.memberIds], parentId: group.parentId,
+      id: newItemID(), title: m.copy_title({ title: group.title }), memberIds: [], parentId: parentID || undefined,
     };
-    const copies = [copy];
-    if (kind === 'location') {
-      const groupsToCopy = [{ originalID: id, copyID: copy.id }];
-      for (const { originalID, copyID } of groupsToCopy) {
-        for (const child of visibleLocationGroupsByParent.get(originalID) ?? []) {
-          const childID = newItemID();
-          copies.push({ id: childID, title: child.title, memberIds: [...child.memberIds], parentId: copyID });
-          groupsToCopy.push({ originalID: child.id, copyID: childID });
+    const groupsToCopy = [{ originalID: id, copy }];
+    const copiedItems: TitledItem[] = [];
+    for (const { originalID, copy: folder } of groupsToCopy) {
+      const rows = (tree.children.get(originalID) ?? []).map((row) => {
+        const id = newItemID();
+        if (row.folder) {
+          const child = tree.foldersByID.get(row.id)!;
+          groupsToCopy.push({ originalID: child.id, copy: { id, title: child.title, memberIds: [], parentId: folder.id } });
+        } else {
+          copiedItems.push({ id, title: tree.itemsByID.get(row.id)!.title });
+          folder.memberIds.push(id);
         }
-      }
+        return { id, folder: row.folder };
+      });
+      copyFolderOrder(kind, originalID, folder.id, rows);
     }
-    groups.splice(index + 1, 0, ...copies);
+    const section = titledSections[kind];
+    section.items.push(...copiedItems);
+    section.groups.push(...groupsToCopy.map(({ copy }) => copy));
+    placeCopy(kind, parentID, { id, folder: true }, { id: copy.id, folder: true });
     expandedTitledGroups[kind].add(copy.id);
     saveItemChange();
     await tick();
@@ -1400,16 +1239,16 @@
     projectTrash.showMenu(event, { kind, id: item.id }, {
       onRename: () => startTitleEdit(item, groupedItemRowID(kind, item.id, groupID)),
       onDuplicate: () => kind === 'character'
-        ? duplicateCharacter(item.id, characterGroups.find((group) => group.id === groupID))
+        ? duplicateCharacter(item.id, groupID)
         : duplicateTitledItem(kind, item.id, groupID),
     });
   }
 
-  function showTitledGroupMenu(event: TrashMenuEvent, kind: TitledKind, group: TitledGroup) {
+  function showTitledGroupMenu(event: TrashMenuEvent, kind: TitledKind, group: TitledGroup, parentID: string) {
     const { id } = group;
     projectTrash.showMenu(event, { kind: `${kind}-group`, id }, {
       onRename: () => startTitleEdit(group, `${kind}-group-row-${id}`),
-      onDuplicate: () => duplicateTitledGroup(kind, id),
+      onDuplicate: () => duplicateTitledGroup(kind, id, parentID),
       extraActions: kind === 'location' ? [
         { value: 'add-location', label: m.add_location(), icon: MapPinPlus, opensDialog: true,
           run: () => showAddNamedItem('location', false, id) },
@@ -1426,12 +1265,9 @@
     if (!title || !kind) return;
     const id = newItemID();
     const collection = newTextCollection;
-    texts.push({ id, title, kind, html: '', collectionOnly: !!collection });
-    if (collection) linkText(collection, id);
-    else {
-      rootOrder.push({ id });
-      recordEdit();
-    }
+    texts.push({ id, title, kind, html: '' });
+    if (collection) writeMembers('text', collection.id, [...readMembers('text', collection.id), id]);
+    recordEdit();
     textsExpanded = true;
     selectText(id, collection?.id);
     addTextDialog.close();
@@ -1452,7 +1288,6 @@
     if (!title || !kind) return;
     const id = newItemID();
     collections.push({ id, title, kind, textIds: [] });
-    rootOrder.push({ id, collection: true });
     textsExpanded = true;
     selectCollection(id);
     expandedCollections.add(id);
@@ -1507,6 +1342,7 @@
     if (leaving || discardDialog.open || (textExport?.isOpen() && !textExport.close())) return;
     commitTitleEdit();
     endSidebarDrag();
+    itemDrag.finish();
     leaving = true;
     try {
       if (await save()) {
@@ -1545,8 +1381,11 @@
 </script>
 
 <svelte:window onkeydowncapture={useWorkspaceShortcut} onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
-  onpointermovecapture={moveSidebarDrag} onpointerupcapture={endSidebarDrag} onpointercancelcapture={endSidebarDrag}
-  onblur={() => { endSidebarDrag(); cancelGroupedItemDrag(); }} onresize={() => endSidebarDrag()} />
+  onclickcapture={itemDrag.preventDragClick}
+  onpointermovecapture={(event) => { itemDrag.move(event); moveSidebarDrag(event); }}
+  onpointerupcapture={(event) => { itemDrag.release(event); endSidebarDrag(event); }}
+  onpointercancelcapture={(event) => { itemDrag.cancel(event); endSidebarDrag(event); }}
+  onblur={() => { endSidebarDrag(); itemDrag.finish(); }} onresize={() => endSidebarDrag()} />
 
 {#snippet projectMessages()}
   {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
@@ -1569,7 +1408,7 @@
   {@const buttonID = `text-row-${rowID}`}
   {@const expanded = expandedTexts.has(rowID)}
   {@const current = !trashPreview && text.id === activeTextID && collectionID === activeCollectionID}
-  {@const location = { kind: 'text' as const, id: text.id, collectionID }}
+  {@const location = { section: 'text' as const, id: text.id, parentID: collectionID, folder: false }}
   <li>
     {#if titleEdit?.rowID === buttonID}
       {@render sidebarTitleEditor(FileText, m.work_title(), current)}
@@ -1578,8 +1417,7 @@
         id={buttonID} aria-controls={`text-outline-${rowID}`}
         aria-expanded={expanded} aria-current={current ? 'true' : undefined} aria-keyshortcuts={renameShortcut}
         data-text-id={text.id} data-collection-id={collectionID} title={text.title} disabled={leaving}
-        draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
-        {...itemDrag.target(location, leaving)}
+        {...itemDrag.row(location, leaving)}
         aria-haspopup="menu" oncontextmenu={(event) => showTextMenu(event, text.id, collectionID)}
         onclick={(event) => { toggleText(text.id, collectionID); event.currentTarget.focus({ preventScroll: true }); }}
         onblur={clearRevealedRow} onkeydown={(event) => {
@@ -1613,7 +1451,7 @@
   {@const buttonID = `collection-row-${collection.id}`}
   {@const expanded = expandedCollections.has(collection.id)}
   {@const current = !trashPreview && !activeText && collection.id === activeCollectionID}
-  {@const location = { kind: 'collection' as const, id: collection.id }}
+  {@const location = { section: 'text' as const, id: collection.id, parentID: '', folder: true }}
   <li>
     {#if titleEdit?.rowID === buttonID}
       {@render sidebarTitleEditor(LibraryBig, m.collection_title(), current)}
@@ -1622,8 +1460,7 @@
         id={buttonID} aria-controls={`collection-members-${collection.id}`}
         aria-expanded={expanded} aria-current={current ? 'true' : undefined} aria-keyshortcuts={renameShortcut}
         data-collection-id={collection.id} title={collection.title} disabled={leaving}
-        draggable={!leaving} ondragstart={(event) => itemDrag.start(event, location)} ondragend={itemDrag.finish}
-        {...itemDrag.target(location, leaving)}
+        {...itemDrag.row(location, leaving)}
         aria-haspopup="menu" oncontextmenu={(event) => showCollectionMenu(event, collection)}
         onclick={(event) => { toggleCollection(collection.id); event.currentTarget.focus({ preventScroll: true }); }}
         onblur={clearRevealedRow} onkeydown={(event) => {
@@ -1648,7 +1485,6 @@
 
 {#snippet groupedItemRow(kind: GroupedItemKind, item: Character | TitledItem, groupID = '')}
   {@const { id } = item}
-  {@const source = { kind, id, groupID }}
   {@const rowID = groupedItemRowID(kind, id, groupID)}
   {@const title = itemTitle(item)}
   {@const isCharacter = kind === 'character'}
@@ -1660,18 +1496,13 @@
     {#if titleEdit?.rowID === rowID}
       {@render sidebarTitleEditor(Icon, kind === 'character' ? m.character_name() : titledSectionOptions[kind].itemTitle(), current)}
     {:else}
-      <button type="button" class="item-button grouped-item-row" id={rowID} {title}
+      <button type="button" class="item-button" id={rowID} {title}
         disabled={leaving} aria-haspopup="menu" aria-keyshortcuts={renameShortcut}
         aria-current={current ? 'true' : undefined}
         data-grouped-kind={kind} {...{ [`data-${kind}-id`]: id, [`data-${kind}-group-id`]: groupID }}
         class:revealed-row={revealedRowID === rowID}
-        class:dragged-grouped-item={draggingGroupedItem && groupedItemDrag?.source.kind === kind
-          && !groupedItemDrag.source.group && groupedItemDrag.source.id === id && groupedItemDrag.source.groupID === groupID}
-        onpointerdown={(event) => startGroupedItemDrag(event, source)}
-        onpointermove={moveGroupedItemDrag} onpointerup={finishGroupedItemDrag}
-        onpointercancel={cancelGroupedItemDrag} onlostpointercapture={cancelGroupedItemDrag}
+        {...itemDrag.row({ section: kind, id, parentID: groupID, folder: false }, leaving)}
         onclick={(event) => {
-          if (event.detail !== 0 && skipGroupedItemClick) return;
           if (kind === 'character') selectCharacter(id, groupID);
           else selectTitledItem(kind, id, groupID);
           event.currentTarget.focus({ preventScroll: true });
@@ -1687,12 +1518,47 @@
   </li>
 {/snippet}
 
+{#snippet characterGroupRow(group: CharacterGroup)}
+  {@const { id, title } = group}
+  {@const expanded = expandedCharacterGroups.has(id)}
+  {@const rowID = `character-group-row-${id}`}
+  <li>
+    {#if titleEdit?.rowID === rowID}
+      {@render sidebarTitleEditor(Users, m.character_group_title())}
+    {:else}
+      <button type="button" class="item-button" id={rowID} {title} disabled={leaving}
+        aria-expanded={expanded} aria-controls={`character-group-${id}`} aria-haspopup="menu" aria-keyshortcuts={renameShortcut}
+        {...itemDrag.row({ section: 'character', id, parentID: '', folder: true }, leaving)}
+        oncontextmenu={(event) => showCharacterGroupMenu(event, group)}
+        onkeydown={(event) => { showCharacterGroupMenu(event, group); navigateItems(event); }}
+        onclick={(event) => {
+          if (expanded) expandedCharacterGroups.delete(id);
+          else expandedCharacterGroups.add(id);
+          event.currentTarget.focus({ preventScroll: true });
+        }}>
+        <Users size={16} aria-hidden="true" />
+        <span class="item-name">{title}</span>
+        <GripVertical class="item-grip" size={14} aria-hidden="true" />
+        <ChevronRight class="item-caret" size={14} aria-hidden="true" />
+      </button>
+    {/if}
+    <ul class="item-children" id={`character-group-${id}`} hidden={!expanded}>
+      {#if expanded}
+        {#each treeRows('character', id) as row (row.id)}
+          {@render groupedItemRow('character', charactersByID.get(row.id)!, id)}
+        {/each}
+      {/if}
+    </ul>
+  </li>
+{/snippet}
+
 {#snippet charactersSection()}
+  {@const rows = treeRows('character')}
   <section class="sidebar-section" aria-labelledby="characters-heading">
     <div class="texts-header">
       <button class="texts-toggle" id="characters-heading" type="button" data-ripple-parent aria-expanded={charactersExpanded}
-        aria-controls="characters-list" title={m.remove_character_from_group()} data-group-kind="character" data-group-drop=""
-        data-item-drop={groupedItemDrag?.source.kind === 'character' && groupedItemDropTarget === '' ? 'inside' : undefined}
+        aria-controls="characters-list" title={m.remove_character_from_group()}
+        {...itemDrag.target({ section: 'character', containerID: '' }, leaving)}
         onclick={() => { charactersExpanded = !charactersExpanded; }}>
         <Users size={16} aria-hidden="true" />
         <span>{m.characters()}</span>
@@ -1716,55 +1582,27 @@
     </div>
     <nav id="characters-list" aria-labelledby="characters-heading" hidden={!charactersExpanded}>
       <ul class="item-list">
-        {#each visibleCharacters as character (character.id)}
-          {@render groupedItemRow('character', character)}
-        {/each}
-        {#each visibleCharacterGroups as group (group.id)}
-          {@const expanded = expandedCharacterGroups.has(group.id)}
-          {@const rowID = `character-group-row-${group.id}`}
-          <li data-group-kind="character" data-group-drop={group.id}>
-            {#if titleEdit?.rowID === rowID}
-              {@render sidebarTitleEditor(Users, m.character_group_title())}
-            {:else}
-              <button type="button" class="item-button" id={rowID} title={group.title} disabled={leaving}
-                aria-expanded={expanded} aria-controls={`character-group-${group.id}`} aria-haspopup="menu" aria-keyshortcuts={renameShortcut}
-                data-item-drop={groupedItemDrag?.source.kind === 'character' && groupedItemDropTarget === group.id ? 'inside' : undefined}
-                oncontextmenu={(event) => showCharacterGroupMenu(event, group)}
-                onkeydown={(event) => { showCharacterGroupMenu(event, group); navigateItems(event); }}
-                onclick={(event) => {
-                  if (expanded) expandedCharacterGroups.delete(group.id);
-                  else expandedCharacterGroups.add(group.id);
-                  event.currentTarget.focus({ preventScroll: true });
-                }}>
-                <Users size={16} aria-hidden="true" />
-                <span class="item-name">{group.title}</span>
-                <ChevronRight class="item-caret" size={14} aria-hidden="true" />
-              </button>
-            {/if}
-            <ul class="item-children" id={`character-group-${group.id}`} hidden={!expanded}>
-              {#if expanded}
-                {#each group.characterIds ?? [] as id (id)}
-                  {@const character = charactersByID.get(id)}
-                  {#if character && !character.trashed}{@render groupedItemRow('character', character, group.id)}{/if}
-                {/each}
-              {/if}
-            </ul>
-          </li>
+        {#each rows as row (rowKey(row))}
+          {#if row.folder}
+            {@render characterGroupRow(characterTree.foldersByID.get(row.id)!)}
+          {:else}
+            {@render groupedItemRow('character', charactersByID.get(row.id)!)}
+          {/if}
         {/each}
       </ul>
-      {#if !visibleCharacters.length && !visibleCharacterGroups.length}
+      {#if !rows.length}
         <p class="empty-sidebar-section">{m.no_characters()}</p>
       {/if}
     </nav>
   </section>
 {/snippet}
 
-{#snippet titledGroupRow(kind: TitledKind, group: TitledGroup)}
+{#snippet titledGroupRow(kind: TitledKind, group: TitledGroup, parentID: string)}
   {@const GroupIcon = titledSectionOptions[kind].groupIcon}
   {@const expanded = expandedTitledGroups[kind].has(group.id)}
   {@const rowID = `${kind}-group-row-${group.id}`}
   {@const current = !trashPreview && titledSelection?.kind === kind && !activeTitledItem && activeTitledGroup?.id === group.id}
-  <li data-group-kind={kind} data-group-drop={group.id}>
+  <li>
     {#if titleEdit?.rowID === rowID}
       {@render sidebarTitleEditor(GroupIcon, titledSectionOptions[kind].groupTitle(), current)}
     {:else}
@@ -1772,22 +1610,11 @@
         aria-expanded={expanded} aria-controls={`${kind}-group-${group.id}`} aria-haspopup="menu" aria-keyshortcuts={renameShortcut}
         aria-current={current ? 'true' : undefined}
         data-grouped-kind={kind} {...{ [`data-${kind}-group-id`]: group.id }} class:revealed-row={revealedRowID === rowID}
-        data-item-drop={groupedItemDrag?.source.kind === kind && groupedItemDropTarget === group.id ? 'inside' : undefined}
-        class:grouped-item-row={kind === 'location'}
-        class:dragged-grouped-item={draggingGroupedItem && kind === 'location' && groupedItemDrag?.source.group
-          && groupedItemDrag.source.id === group.id}
-        onpointerdown={(event) => {
-          if (kind === 'location') startGroupedItemDrag(event, {
-            kind, id: group.id, groupID: group.parentId ?? '', group: true,
-          });
-        }}
-        onpointermove={moveGroupedItemDrag} onpointerup={finishGroupedItemDrag}
-        onpointercancel={cancelGroupedItemDrag} onlostpointercapture={cancelGroupedItemDrag}
+        {...itemDrag.row({ section: kind, id: group.id, parentID, folder: true }, leaving)}
         onblur={clearRevealedRow}
-        oncontextmenu={(event) => showTitledGroupMenu(event, kind, group)}
-        onkeydown={(event) => { showTitledGroupMenu(event, kind, group); navigateItems(event); }}
+        oncontextmenu={(event) => showTitledGroupMenu(event, kind, group, parentID)}
+        onkeydown={(event) => { showTitledGroupMenu(event, kind, group, parentID); navigateItems(event); }}
         onclick={(event) => {
-          if (kind === 'location' && event.detail !== 0 && skipGroupedItemClick) return;
           selectTitledItem(kind, '', group.id);
           if (expanded) expandedTitledGroups[kind].delete(group.id);
           else expandedTitledGroups[kind].add(group.id);
@@ -1795,37 +1622,38 @@
         }}>
         <GroupIcon size={16} aria-hidden="true" />
         <span class="item-name">{group.title}</span>
-        {#if kind === 'location'}<GripVertical class="item-grip" size={14} aria-hidden="true" />{/if}
+        <GripVertical class="item-grip" size={14} aria-hidden="true" />
         <ChevronRight class="item-caret" size={14} aria-hidden="true" />
       </button>
     {/if}
     <ul class="item-children" id={`${kind}-group-${group.id}`} hidden={!expanded}>
       {#if expanded}
-        {#each group.memberIds as id (id)}
-          {@const item = titledItemsByID[kind].get(id)}
-          {#if item && !item.trashed}{@render groupedItemRow(kind, item, group.id)}{/if}
-        {/each}
-        {#if kind === 'location'}
-          {#each visibleLocationGroupsByParent.get(group.id) ?? [] as child (child.id)}
-            {@render titledGroupRow(kind, child)}
-          {/each}
-        {/if}
+        {@render titledRows(kind, treeRows(kind, group.id), group.id)}
       {/if}
     </ul>
   </li>
+{/snippet}
+
+{#snippet titledRows(kind: TitledKind, rows: TreeRow[], parentID = '')}
+  {#each rows as row (rowKey(row))}
+    {#if row.folder}
+      {@render titledGroupRow(kind, trees[kind].foldersByID.get(row.id)!, parentID)}
+    {:else}
+      {@render groupedItemRow(kind, trees[kind].itemsByID.get(row.id)!, parentID)}
+    {/if}
+  {/each}
 {/snippet}
 
 {#snippet titledSidebarSection(kind: TitledKind)}
   {@const section = titledSections[kind]}
   {@const options = titledSectionOptions[kind]}
   {@const { id, icon: Icon, itemIcon: ItemIcon, addIcon: AddIcon } = options}
-  {@const visibleItems = section.items.filter((item) => !item.trashed)}
-  {@const visibleGroups = kind === 'location' ? visibleLocationGroupsByParent.get('') ?? [] : section.groups.filter((group) => !group.trashed)}
+  {@const rows = treeRows(kind)}
   <section class="sidebar-section" aria-labelledby={`${id}-heading`}>
     <div class="texts-header">
       <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={section.expanded}
-        aria-controls={`${id}-list`} title={options.unlinkHint()} data-group-kind={kind} data-group-drop=""
-        data-item-drop={groupedItemDrag?.source.kind === kind && groupedItemDropTarget === '' ? 'inside' : undefined}
+        aria-controls={`${id}-list`} title={options.rootDropHint()}
+        {...itemDrag.target({ section: kind, containerID: '' }, leaving)}
         onclick={() => { section.expanded = !section.expanded; }}>
         <Icon size={16} aria-hidden="true" />
         <span>{options.label()}</span>
@@ -1843,14 +1671,9 @@
     </div>
     <nav id={`${id}-list`} aria-labelledby={`${id}-heading`} hidden={!section.expanded}>
       <ul class="item-list">
-        {#each visibleItems as item (item.id)}
-          {@render groupedItemRow(kind, item)}
-        {/each}
-        {#each visibleGroups as group (group.id)}
-          {@render titledGroupRow(kind, group)}
-        {/each}
+        {@render titledRows(kind, rows)}
       </ul>
-      {#if !visibleItems.length && !visibleGroups.length}
+      {#if !rows.length}
         <p class="empty-sidebar-section">{options.emptyMessage()}</p>
       {/if}
     </nav>
@@ -1882,12 +1705,12 @@
       </button>
     {/if}
 
-    <div class="sidebar-texts" id="project-texts" hidden={sidebarCollapsed}>
+    <div class="sidebar-texts" id="project-texts" data-item-scroll hidden={sidebarCollapsed}>
       <section aria-labelledby="texts-heading">
         <div class="texts-header">
           <button class="texts-toggle" id="texts-heading" type="button" data-ripple-parent aria-expanded={textsExpanded}
             aria-controls="texts-list" title={m.move_work_to_root()}
-            {...itemDrag.target({ kind: 'root' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
+            {...itemDrag.target({ section: 'text', containerID: '' }, leaving)} onclick={() => { textsExpanded = !textsExpanded; }}>
             <BookOpen size={16} aria-hidden="true" />
             <span>{m.works()}</span>
           </button>
@@ -1904,8 +1727,8 @@
         </div>
         <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
           <ul class="item-list">
-            {#each visibleRootOrder as item (`${item.collection ? 'collection' : 'text'}-${item.id}`)}
-              {#if item.collection}
+            {#each visibleRootOrder as item (rowKey(item))}
+              {#if item.folder}
                 {@const collection = collectionsByID.get(item.id)}
                 {#if collection}{@render collectionRow(collection)}{/if}
               {:else}
@@ -1939,7 +1762,6 @@
 {/snippet}
 
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
-  class:dragging-grouped-item={draggingGroupedItem}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
   <ProjectTrash sources={trashSources} activeItem={trashSelection} {sidebarCollapsed} disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange}
     onFocusSidebar={() => (sidebarCollapsed ? sidebarToggle : document.getElementById('texts-heading'))?.focus({ preventScroll: true })}
@@ -2041,10 +1863,8 @@
       {:else if activeCollection}
         {@const collection = activeCollection}
         {#key collection.id}
-          <CollectionView collectionID={collection.id} {itemDrag} texts={collectionMembers(collection)} available={availableTexts} disabled={leaving}
-            onCreate={() => showAddText(collection)} onLink={(id) => linkText(collection, id)}
-            onOpen={(id) => selectText(id, collection.id)} onMove={(id, offset) => moveText(collection, id, offset)}
-            onRemove={(id) => removeTextLink(collection, id)} onTextMenu={(event, id) => showTextMenu(event, id, collection.id)} />
+          <CollectionView collectionID={collection.id} {itemDrag} texts={collectionMembers(collection)} disabled={leaving}
+            onCreate={() => showAddText(collection)} onOpen={(id) => selectText(id, collection.id)} onTextMenu={(event, id) => showTextMenu(event, id, collection.id)} />
         {/key}
       {:else if activeCharacter}
         {#key activeCharacter.id}
@@ -2275,11 +2095,9 @@
     background: var(--surface-hover);
   }
   .item-button.revealed-row { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .item-button[draggable='true'] { cursor: grab; user-select: none; }
-  .grouped-item-row { cursor: grab; user-select: none; }
-  .dragged-grouped-item { opacity: .6; }
-  .dragging-grouped-item .sidebar :global(*) { cursor: grabbing; }
-  .item-button :global(.item-grip) { color: var(--muted); }
+  .item-button[data-item-draggable] { cursor: grab; user-select: none; }
+  .item-button[data-item-dragging] { opacity: .6; cursor: grabbing; }
+  .item-button :global(.item-grip) { color: var(--muted); touch-action: none; }
   .item-button[data-item-drop='before'] { box-shadow: inset 0 2px var(--accent); }
   .item-button[data-item-drop='after'] { box-shadow: inset 0 -2px var(--accent); }
   :is(.item-button, .texts-toggle)[data-item-drop='inside'] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface-hover); }

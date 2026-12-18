@@ -60,6 +60,7 @@ func openEditableProjectArchive(path string) (_ *editableProjectArchive, err err
 func Save(path, revision string, texts []Text, collections []Collection, rootOrder []RootItem,
 	characters []Character, characterGroups []CharacterGroup, locations []Location, locationGroups []LocationGroup,
 	artifacts []Artifact, artifactGroups []ArtifactGroup, historyEvents []HistoryEvent, historyEventGroups []HistoryEventGroup,
+	workspaceOrder ...map[string][]string,
 ) (string, error) {
 	source, err := openEditableProjectArchive(path)
 	if err != nil {
@@ -74,6 +75,10 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 		artifacts, artifactGroups, historyEvents, historyEventGroups)
 	if err != nil {
 		return "", err
+	}
+	metadata.WorkspaceOrder = previous.WorkspaceOrder
+	if len(workspaceOrder) > 0 {
+		metadata.WorkspaceOrder = workspaceOrder[0]
 	}
 	delete(source.entries, manifestName)
 	for _, text := range previous.Texts {

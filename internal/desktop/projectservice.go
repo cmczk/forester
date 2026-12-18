@@ -39,6 +39,7 @@ type OpenedProject struct {
 	Texts              []project.Text              `json:"texts"`
 	Collections        []project.Collection        `json:"collections"`
 	RootOrder          []project.RootItem          `json:"rootOrder"`
+	WorkspaceOrder     map[string][]string         `json:"workspaceOrder,omitempty"`
 	Characters         []project.Character         `json:"characters"`
 	CharacterGroups    []project.CharacterGroup    `json:"characterGroups"`
 	Locations          []project.Location          `json:"locations"`
@@ -268,12 +269,12 @@ func (s *ProjectService) Save(path, revision string, texts []project.Text, colle
 	characters []project.Character, characterGroups []project.CharacterGroup,
 	locations []project.Location, locationGroups []project.LocationGroup,
 	artifacts []project.Artifact, artifactGroups []project.ArtifactGroup,
-	historyEvents []project.HistoryEvent, historyEventGroups []project.HistoryEventGroup,
+	historyEvents []project.HistoryEvent, historyEventGroups []project.HistoryEventGroup, workspaceOrder map[string][]string,
 ) (string, error) {
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
 	updated, err := project.Save(path, revision, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups,
-		artifacts, artifactGroups, historyEvents, historyEventGroups)
+		artifacts, artifactGroups, historyEvents, historyEventGroups, workspaceOrder)
 	if err != nil {
 		return "", i18n.Errorf("native_project_save_failed", err)
 	}
@@ -430,7 +431,8 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 	s.projectOpen.Store(true)
 	opened := OpenedProject{
 		Project: document.Project, Texts: document.Texts, Collections: document.Collections, RootOrder: document.RootOrder,
-		Characters: document.Characters, CharacterGroups: document.CharacterGroups,
+		WorkspaceOrder: document.WorkspaceOrder,
+		Characters:     document.Characters, CharacterGroups: document.CharacterGroups,
 		Locations: document.Locations, LocationGroups: document.LocationGroups,
 		Artifacts: document.Artifacts, ArtifactGroups: document.ArtifactGroups,
 		HistoryEvents: document.HistoryEvents, HistoryEventGroups: document.HistoryEventGroups,

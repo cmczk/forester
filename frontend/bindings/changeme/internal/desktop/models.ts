@@ -19,6 +19,7 @@ export interface OpenedProject {
     "texts": project$0.Text[] | null;
     "collections": project$0.Collection[] | null;
     "rootOrder": project$0.RootItem[] | null;
+    "workspaceOrder"?: { [_ in string]?: string[] | null } | null;
     "characters": project$0.Character[] | null;
     "characterGroups": project$0.CharacterGroup[] | null;
     "locations": project$0.Location[] | null;

@@ -71,6 +71,7 @@ type Document struct {
 	Texts              []Text
 	Collections        []Collection
 	RootOrder          []RootItem
+	WorkspaceOrder     map[string][]string
 	Characters         []Character
 	CharacterGroups    []CharacterGroup
 	Locations          []Location
@@ -100,6 +101,7 @@ type projectManifest struct {
 	Texts              []textEntry         `json:"texts"`
 	Collections        []Collection        `json:"collections"`
 	RootOrder          []RootItem          `json:"rootOrder"`
+	WorkspaceOrder     map[string][]string `json:"workspaceOrder,omitempty"`
 	Characters         []Character         `json:"characters,omitempty"`
 	CharacterGroups    []CharacterGroup    `json:"characterGroups,omitempty"`
 	Locations          []Location          `json:"locations,omitempty"`
@@ -467,6 +469,7 @@ func Open(path string) (Document, error) {
 		Texts:              texts,
 		Collections:        metadata.Collections,
 		RootOrder:          metadata.RootOrder,
+		WorkspaceOrder:     metadata.WorkspaceOrder,
 		Characters:         metadata.Characters,
 		CharacterGroups:    metadata.CharacterGroups,
 		Locations:          metadata.Locations,
