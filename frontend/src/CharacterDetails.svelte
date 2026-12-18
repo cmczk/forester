@@ -12,16 +12,16 @@
 <div class="character-details">
   <section class="character-section" aria-labelledby="character-general-information">
     <h2 id="character-general-information">{m.character_general_information()}</h2>
-    <div class="field">
-      <label for="character-short-description">{m.character_short_description()}</label>
-      <input id="character-short-description" type="text" value={character.shortDescription ?? ''}
+    <div class="floating-field">
+      <input class="floating-control" id="character-short-description" type="text" value={character.shortDescription ?? ''}
         placeholder={m.character_short_description_hint()} autocomplete="off" {disabled}
         oninput={(event) => onEdit('shortDescription', event.currentTarget.value)} />
+      <label class="floating-label" for="character-short-description">{m.character_short_description()}</label>
     </div>
-    <div class="field">
-      <label for="character-description">{m.character_detailed_description()}</label>
-      <textarea id="character-description" rows="8" value={character.description ?? ''} {disabled}
+    <div class="floating-field">
+      <textarea class="floating-control" id="character-description" rows="8" value={character.description ?? ''} placeholder=" " {disabled}
         oninput={(event) => onEdit('description', event.currentTarget.value)}></textarea>
+      <label class="floating-label" for="character-description">{m.character_detailed_description()}</label>
     </div>
   </section>
 </div>
@@ -44,20 +44,4 @@
     background: var(--surface);
   }
   h2 { margin: 0; font-size: 1.125rem; text-transform: uppercase; }
-  .field { display: grid; gap: 6px; min-width: 0; }
-  label { margin: 0; font-size: .875rem; font-weight: 600; }
-  input, textarea {
-    width: 100%;
-    min-height: var(--control-height);
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 0;
-    color: inherit;
-    background: var(--inset);
-    font: inherit;
-    line-height: 1.5;
-  }
-  input::placeholder { color: var(--muted); }
-  input:focus, textarea:focus { border-color: var(--accent); outline: none; }
-  textarea { resize: vertical; }
 </style>

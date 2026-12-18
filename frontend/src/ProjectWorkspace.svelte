@@ -1780,8 +1780,11 @@
             <span class="item-title-field">
               <span class="item-title-measure" aria-hidden="true">{titleEdit?.draft ?? title}</span>
               {#if titleEdit}
-                <input class="item-title-input" type="text" aria-label={activeTitleField} autocomplete="off"
-                  enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
+                <span class="floating-field">
+                  <input class="floating-control item-title-input" id="workspace-item-title" type="text" placeholder=" " autocomplete="off"
+                    enterkeyhint="done" bind:this={titleInput} bind:value={titleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
+                  <label class="floating-label" for="workspace-item-title">{activeTitleField}</label>
+                </span>
               {:else}
                 <button class="item-title-button" type="button" bind:this={titleButton} {title}
                   aria-label={editTitleLabel(title)}
@@ -1858,11 +1861,14 @@
 <dialog bind:this={addTextDialog} aria-labelledby="text-dialog-title">
   <form onsubmit={addText}>
     <h2 id="text-dialog-title">{newTextCollection ? m.create_work() : m.add_work()}</h2>
-    <label for="text-title">{m.work_title()}</label>
-    <input id="text-title" type="text" bind:value={newTextTitle} autocomplete="off" required />
-    <label for="new-text-kind">{m.work_kind()}</label>
-    <ChoiceMenu id="new-text-kind" label={m.work_kind()} placeholder={m.choose_kind()} items={textKinds}
-      value={newTextKind} fullWidth onChoose={(kind) => { newTextKind = kind; }} />
+    <div class="form-fields">
+      <div class="floating-field">
+        <input class="floating-control" id="text-title" type="text" placeholder=" " bind:value={newTextTitle} autocomplete="off" required />
+        <label class="floating-label" for="text-title">{m.work_title()}</label>
+      </div>
+      <ChoiceMenu id="new-text-kind" label={m.work_kind()} placeholder={m.choose_kind()} items={textKinds}
+        value={newTextKind} fullWidth onChoose={(kind) => { newTextKind = kind; }} />
+    </div>
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => addTextDialog.close()}>{m.cancel()}</button>
       <button class="primary" type="submit" disabled={!newTextTitle.trim() || !newTextKind}>{m.add()}</button>
@@ -1873,11 +1879,14 @@
 <dialog bind:this={addCollectionDialog} aria-labelledby="collection-dialog-title">
   <form onsubmit={addCollection}>
     <h2 id="collection-dialog-title">{m.create_collection()}</h2>
-    <label for="collection-title">{m.collection_title()}</label>
-    <input id="collection-title" type="text" bind:value={newCollectionTitle} autocomplete="off" required />
-    <label for="new-collection-kind">{m.collection_kind()}</label>
-    <ChoiceMenu id="new-collection-kind" label={m.collection_kind()} placeholder={m.choose_kind()} items={collectionKinds}
-      value={newCollectionKind} fullWidth onChoose={(kind) => { newCollectionKind = kind; }} />
+    <div class="form-fields">
+      <div class="floating-field">
+        <input class="floating-control" id="collection-title" type="text" placeholder=" " bind:value={newCollectionTitle} autocomplete="off" required />
+        <label class="floating-label" for="collection-title">{m.collection_title()}</label>
+      </div>
+      <ChoiceMenu id="new-collection-kind" label={m.collection_kind()} placeholder={m.choose_kind()} items={collectionKinds}
+        value={newCollectionKind} fullWidth onChoose={(kind) => { newCollectionKind = kind; }} />
+    </div>
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => addCollectionDialog.close()}>{m.cancel()}</button>
       <button class="primary" type="submit" disabled={!newCollectionTitle.trim() || !newCollectionKind}>{m.create()}</button>
@@ -1888,8 +1897,10 @@
 <dialog bind:this={addNamedItemDialog} aria-labelledby="named-item-dialog-title">
   <form onsubmit={addNamedItem}>
     <h2 id="named-item-dialog-title">{newItemHeading}</h2>
-    <label for="new-item-title">{newItemField}</label>
-    <input id="new-item-title" type="text" bind:value={newItemTitle} autocomplete="off" required />
+    <div class="floating-field">
+      <input class="floating-control" id="new-item-title" type="text" placeholder=" " bind:value={newItemTitle} autocomplete="off" required />
+      <label class="floating-label" for="new-item-title">{newItemField}</label>
+    </div>
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => addNamedItemDialog.close()}>{m.cancel()}</button>
       <button class="primary" type="submit" disabled={!newItemTitle.trim() || leaving}>{m.create()}</button>
@@ -2116,15 +2127,16 @@
   .parent-collection:hover:enabled { color: var(--accent); background: var(--surface-hover); }
   .parent-collection :global(svg) { flex-shrink: 0; }
   .item-title-field { position: relative; display: block; width: fit-content; min-width: min(4ch, 100%); max-width: 100%; }
-  .item-title-button, .item-title-measure, .item-title-input {
+  .item-title-button, .item-title-measure {
     min-height: 36px;
     padding: 4px 8px;
     border: 1px solid transparent;
     letter-spacing: inherit;
   }
   .item-title-measure { display: block; padding-inline-end: 10px; overflow: hidden; white-space: pre; visibility: hidden; }
-  .item-title-button, .item-title-input { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .item-title-button, .item-title-field > .floating-field { position: absolute; inset: 0; }
   .item-title-button {
+    width: 100%;
     color: inherit;
     background: transparent;
     text-align: left;
@@ -2133,8 +2145,13 @@
     white-space: pre;
   }
   .item-title-button:enabled { cursor: text; }
-  .item-title-button:hover:enabled, .item-title-input { border-color: var(--border-hover); }
-  .item-title-input:focus { border-color: var(--accent); outline: none; }
+  .item-title-button:hover:enabled { border-color: var(--border-hover); }
+  .item-title-field:has(> .floating-field) { min-width: min(12rem, 100%); }
+  .item-title-field:has(> .floating-field) .item-title-measure {
+    min-height: calc(1.25em + var(--floating-control-padding-start) + var(--floating-input-padding-end) + 2px);
+    padding-inline: 13px;
+  }
+  .item-title-input { height: 100%; letter-spacing: inherit; }
   .save-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .item-header .error { width: 100%; margin: 0; }
   .writing-panel { overflow: auto; }

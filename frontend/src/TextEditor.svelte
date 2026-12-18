@@ -43,6 +43,7 @@
   let restoreZoomViewport: (() => void) | undefined;
   let pageCount = $state(1);
   let editor = $state.raw<Editor | null>(null);
+  let hasEditorContent = $state(false);
   let unicodeEntry = $state<{ hex: string; invalid: boolean; acceptOnRelease: boolean }>();
   const modifier = /Mac|iP(hone|[oa]d)/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
   const headingLevels = [1, 2, 3] as const;
@@ -261,12 +262,14 @@
         updateToolbar(editor);
       }),
       onUpdate: ({ editor }) => {
+        hasEditorContent = !editor.isEmpty;
         schedulePagination(true);
         onChange(editor.getHTML());
         reportHeadings(editor);
       },
     });
     editor = instance;
+    hasEditorContent = !instance.isEmpty;
 
     function moveAcrossPageBreak(view: Editor['view'], event: KeyboardEvent): boolean {
       const { key, shiftKey, altKey, ctrlKey, metaKey, isComposing } = event;
@@ -790,49 +793,55 @@
     </button>
   </div>
   <div class="tool-group">
-    <button type="button" class="style-trigger zoom-trigger" bind:this={zoomTrigger} aria-haspopup="menu"
+    <button type="button" class="floating-field floating-control has-value style-trigger zoom-trigger" bind:this={zoomTrigger} aria-haspopup="menu"
       aria-expanded={openMenu?.type === 'zoom'} aria-controls={openMenu?.type === 'zoom' ? 'zoom-menu' : undefined}
       aria-label={m.page_zoom_value({ zoom })} title={m.page_zoom_shortcuts()} disabled={disabled || !editor}
       onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('zoom', event.currentTarget)}
       onkeydown={(event) => openWithArrow(event, 'zoom', event.currentTarget)}>
+      <span class="floating-label" aria-hidden="true">{m.page_zoom()}</span>
       {zoom}%<ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
   </div>
   <div class="tool-group">
-    <button type="button" class="style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
+    <button type="button" class="floating-field floating-control has-value style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
       aria-expanded={openMenu?.type === 'paragraph'} aria-controls={openMenu?.type === 'paragraph' ? 'paragraph-style-menu' : undefined}
       aria-label={m.paragraph_style_value({ style: styleLabel })} disabled={disabled || !editor}
       onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('paragraph', event.currentTarget)}
       onkeydown={(event) => openWithArrow(event, 'paragraph', event.currentTarget)}>
+      <span class="floating-label" aria-hidden="true">{m.paragraph_style()}</span>
       {styleLabel}<ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
   </div>
   <div class="tool-group select-tools" role="group" aria-label={m.font_and_size()}>
-    <button type="button" class="style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
+    <button type="button" class="floating-field floating-control has-value style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
       aria-expanded={openMenu?.type === 'font'} aria-controls={openMenu?.type === 'font' ? 'font-menu' : undefined}
       aria-label={m.font_value({ font: fontLabel })} title={fontLabel} disabled={disabled || !editor}
       onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('font', event.currentTarget)}
       onkeydown={(event) => openWithArrow(event, 'font', event.currentTarget)}>
+      <span class="floating-label" aria-hidden="true">{m.font()}</span>
       <span class="font-label">{fontLabel}</span><ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
     <div class="numeric-control" bind:this={sizeControl}>
-      <input type="text" aria-label={m.font_size()} title={m.font_size()}
-        inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="—" bind:this={sizeInput}
-        value={sizeDraft ?? sizeLabel} disabled={disabled || !editor}
-        onfocus={(event) => {
-          if (openMenu?.type === 'size') dismissMenu(false);
-          event.currentTarget.select();
-        }}
-        oninput={(event) => {
-          event.currentTarget.setCustomValidity('');
-          sizeDraft = event.currentTarget.value;
-        }}
-        onblur={(event) => {
-          event.currentTarget.setCustomValidity('');
-          if (openMenu?.type === 'size') sizeDraft = undefined;
-          else commitSize(event.currentTarget, false);
-        }}
-        onkeydown={(event) => handleSizeKey(event, event.currentTarget)} />
+      <div class="floating-field">
+        <input class="floating-control" id="editor-font-size" type="text" title={m.font_size()}
+          inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="—" bind:this={sizeInput}
+          value={sizeDraft ?? sizeLabel} disabled={disabled || !editor}
+          onfocus={(event) => {
+            if (openMenu?.type === 'size') dismissMenu(false);
+            event.currentTarget.select();
+          }}
+          oninput={(event) => {
+            event.currentTarget.setCustomValidity('');
+            sizeDraft = event.currentTarget.value;
+          }}
+          onblur={(event) => {
+            event.currentTarget.setCustomValidity('');
+            if (openMenu?.type === 'size') sizeDraft = undefined;
+            else commitSize(event.currentTarget, false);
+          }}
+          onkeydown={(event) => handleSizeKey(event, event.currentTarget)} />
+        <label class="floating-label" for="editor-font-size">{m.font_size()}</label>
+      </div>
       <button type="button" class="numeric-toggle icon-button" aria-label={m.font_size_suggestions()} title={m.font_size_suggestions()}
         aria-haspopup="menu" aria-expanded={openMenu?.type === 'size'} aria-controls={openMenu?.type === 'size' ? 'font-size-menu' : undefined}
         disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()}
@@ -890,12 +899,16 @@
   onclose={() => { if (!disabled) focusText(); }}>
   <form onsubmit={saveSpacing}>
     <h2 id="spacing-title">{m.custom_spacing()}</h2>
-    {#each spacingFields as { attribute, label } (attribute)}
-      <label for={`spacing-${attribute}`}>{label}</label>
-      <input id={`spacing-${attribute}`} name={attribute} type="text" inputmode="decimal" autocomplete="off"
-        placeholder={spacing?.[attribute] === undefined ? m.mixed_values() : m.default_value()}
-        bind:value={spacingDraft[attribute]} oninput={(event) => event.currentTarget.setCustomValidity('')} />
-    {/each}
+    <div class="form-fields">
+      {#each spacingFields as { attribute, label } (attribute)}
+        <div class="floating-field">
+          <input class="floating-control" id={`spacing-${attribute}`} name={attribute} type="text" inputmode="decimal" autocomplete="off"
+            placeholder={spacing?.[attribute] === undefined ? m.mixed_values() : m.default_value()}
+            bind:value={spacingDraft[attribute]} oninput={(event) => event.currentTarget.setCustomValidity('')} />
+          <label class="floating-label" for={`spacing-${attribute}`}>{label}</label>
+        </div>
+      {/each}
+    </div>
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => spacingDialog.close()}>{m.cancel()}</button>
       <button class="primary" type="submit">{m.apply()}</button>
@@ -905,7 +918,7 @@
 
 <div class="pages-area" style:--page-scale={zoom / 100} style:--page-count={pageCount}>
   <div class="page-stack" bind:this={pageStack}>
-    <div class="writing-pages"
+    <div class="writing-pages floating-field" class:has-value={hasEditorContent}
       style:--editor-placeholder={JSON.stringify(m.editor_placeholder())}
       style:--paragraph-line-height={paragraphLineHeight} style:--heading-line-height={headingLineHeight}>
       <div class="page-flow" aria-hidden="true" bind:this={pageFlow}>
@@ -914,6 +927,7 @@
           <div class="page-separator"></div>
         {/each}
       </div>
+      <span class="floating-label" aria-hidden="true">{m.editor_content()}</span>
       <div bind:this={surface}></div>
       <div class="editor-caret" bind:this={editorCaret} aria-hidden="true" hidden></div>
     </div>
@@ -952,7 +966,7 @@
     pointer-events: none;
   }
   .tool-group { display: flex; align-items: center; gap: 2px; }
-  .select-tools { gap: 8px; }
+  .select-tools { flex-wrap: wrap; gap: 8px; }
   .editor-tools > .tool-group + .tool-group { position: relative; }
   .editor-tools > .tool-group + .tool-group::before {
     content: '';
@@ -980,17 +994,19 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    width: auto;
     min-width: 154px;
-    padding: 0 10px;
+    height: var(--floating-control-height);
     border-color: var(--border);
     background: var(--surface);
     font-size: .875rem;
   }
+  .style-trigger :global(.style-caret) { translate: 0 var(--floating-control-content-offset); }
   .editor-tools .style-trigger:hover:enabled, .editor-tools .style-trigger[aria-expanded='true'] {
     border-color: var(--border-hover);
     background: var(--surface-hover);
   }
-  .editor-tools .zoom-trigger { min-width: 82px; gap: 8px; font-variant-numeric: tabular-nums; }
+  .editor-tools .zoom-trigger { min-width: 9rem; gap: 8px; font-variant-numeric: tabular-nums; }
   .editor-tools .font-trigger { min-width: 104px; max-width: 184px; }
   .font-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .editor-tools :global(.style-caret) {
@@ -1002,15 +1018,16 @@
     display: flex;
     background: var(--surface);
   }
+  .numeric-control .floating-field {
+    --field-padding-inline: 8px;
+    width: 9.5rem;
+  }
   .numeric-control input {
-    width: 58px;
-    min-height: 0;
-    padding: 0 6px;
     border-inline-end: 0;
     background: transparent;
     font-size: .875rem;
   }
-  .editor-tools .numeric-toggle { border-color: var(--border); }
+  .editor-tools .numeric-toggle { height: auto; border-color: var(--border); }
   .numeric-control:focus-within :is(input, .numeric-toggle) { border-color: var(--border-hover); }
   .editor-tools .numeric-toggle[aria-expanded='true'] { background: var(--surface-hover); }
   .spacing-dialog { width: min(360px, calc(100% - 32px)); }
@@ -1044,6 +1061,12 @@
     zoom: var(--page-scale);
     overflow: clip;
     isolation: isolate;
+  }
+  .writing-pages > .floating-label {
+    --label-offset: 0px;
+    --floating-label-offset: -30px;
+    inset-inline: var(--page-margin);
+    inset-block-start: var(--page-margin);
   }
   .page-flow { display: contents; }
   .page-body, .page-separator { float: left; clear: left; pointer-events: none; }
@@ -1140,7 +1163,7 @@
   .writing-pages :global(.tiptap > :first-child) { margin-top: 0; }
   .writing-pages :global(.tiptap > :last-child) { margin-bottom: 0; }
   .writing-pages :global(.tiptap > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)) { position: relative; }
-  .writing-pages :global(.tiptap > p:only-child:has(> br.ProseMirror-trailingBreak:only-child))::before {
+  .writing-pages:focus-within :global(.tiptap > p:only-child:has(> br.ProseMirror-trailingBreak:only-child))::before {
     content: var(--editor-placeholder);
     position: absolute;
     inset: 0 auto auto 0;

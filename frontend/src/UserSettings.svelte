@@ -53,7 +53,7 @@
     <label for="interface-language">{m.language()}</label>
     <div class="language-choice">
       <ChoiceMenu bind:this={languageMenu} id="interface-language" label={m.language()} placeholder={m.language()}
-        items={languages} value={getLocale()} disabled={saving} fullWidth alignRight onChoose={changeLanguage} />
+        items={languages} value={getLocale()} disabled={saving} floatingLabel={false} fullWidth alignRight onChoose={changeLanguage} />
     </div>
   </div>
   {#if saveFailed}<p class="error" role="alert">{m.language_save_failed()}</p>{/if}
@@ -79,7 +79,8 @@
   }
 
   .setting > label {
-    margin: 0;
+    font-size: .875rem;
+    font-weight: 650;
   }
 
   .language-choice {

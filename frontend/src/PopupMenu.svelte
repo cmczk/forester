@@ -25,6 +25,7 @@
   let menu: HTMLDivElement;
   let searchInput = $state<HTMLInputElement>();
   let query = $state('');
+  const searchID = $derived(`${id}-search`);
   let searchText = $derived(query.trim().toLocaleLowerCase());
   let filteredItems = $derived(searchText ? items.filter((item) => item.label.toLocaleLowerCase().includes(searchText)) : items);
   let position = $state({ left: 8, top: 8 });
@@ -109,7 +110,10 @@
   style:width={width === undefined ? undefined : `min(${width}px, calc(100vw - 16px))`}
   style:left={`${position.left}px`} style:top={`${position.top}px`} style:visibility={positioned ? 'visible' : 'hidden'}>
   {#if searchLabel}
-    <input type="search" aria-label={searchLabel} placeholder={searchLabel} bind:this={searchInput} bind:value={query} />
+    <div class="floating-field">
+      <input class="floating-control" id={searchID} type="search" placeholder=" " bind:this={searchInput} bind:value={query} />
+      <label class="floating-label" for={searchID}>{searchLabel}</label>
+    </div>
   {/if}
   <div class="popup-items" role={searchLabel ? 'menu' : undefined} aria-label={searchLabel ? label : undefined}>
     {#each filteredItems as item, index (item.value)}
@@ -157,18 +161,12 @@
     overflow: auto;
     overscroll-behavior: contain;
   }
-  input {
+  .floating-field {
+    --field-padding-inline: 8px;
     flex-shrink: 0;
-    min-width: 0;
-    height: 36px;
     margin-bottom: 4px;
-    padding: 0 8px;
-    border: 1px solid var(--border);
-    color: inherit;
-    background: var(--inset);
-    font: inherit;
-    font-size: .875rem;
   }
+  input { font-size: .875rem; }
   p {
     margin: 0;
     padding: 7px 10px;

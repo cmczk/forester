@@ -66,8 +66,10 @@
 
 <style>
   .collection-view { min-height: 0; overflow: auto; padding: 18px clamp(16px, 3vw, 36px); }
-  .collection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; }
-  .collection-actions > button { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); }
+  .collection-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .collection-actions > button { display: inline-flex; align-items: center; gap: 6px; min-height: var(--floating-control-height); }
+  /* The plus glyph has extra space inside its SVG viewBox. */
+  .collection-actions > button > :global(svg) { flex-shrink: 0; margin-inline-start: -3px; }
   ol { max-width: 56rem; margin: 0; padding: 0; list-style: none; }
   li { display: flex; gap: 8px; align-items: center; min-height: 44px; border-block-end: 1px solid var(--border); }
   li[data-item-drop='before'] { box-shadow: inset 0 2px var(--accent); }

@@ -496,22 +496,28 @@
 <dialog bind:this={dialog} aria-labelledby="project-form-title" oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <form onsubmit={submitProject}>
     <h2 id="project-form-title">{renameTarget ? m.rename_project() : m.create_project()}</h2>
-    <label for="project-title">{m.project_title()}</label>
-    <input id="project-title" type="text" bind:this={titleInput} bind:value={title} autocomplete="off" required disabled={busy}
-      aria-describedby={renameTarget && formError ? 'project-form-error' : undefined} oninput={() => { formError = ''; }} />
-
-    {#if !renameTarget}
-      <label for="project-directory">{m.project_folder()}</label>
-      <div class="directory-field">
-        <input id="project-directory" type="text" bind:value={directory} title={directory}
-          autocomplete="off" autocapitalize="off" spellcheck="false" required disabled={busy}
-          aria-describedby={formError ? 'project-form-error' : undefined}
-          oninput={() => { useDefaultDirectory = false; formError = ''; }} />
-        <button class="secondary" type="button" onclick={chooseDirectory} disabled={busy} aria-label={m.choose_project_folder()}>
-          {m.choose()}
-        </button>
+    <div class="form-fields">
+      <div class="floating-field">
+        <input class="floating-control" id="project-title" type="text" placeholder=" " bind:this={titleInput} bind:value={title}
+          autocomplete="off" required disabled={busy}
+          aria-describedby={renameTarget && formError ? 'project-form-error' : undefined} oninput={() => { formError = ''; }} />
+        <label class="floating-label" for="project-title">{m.project_title()}</label>
       </div>
-    {/if}
+      {#if !renameTarget}
+        <div class="directory-field">
+          <div class="floating-field">
+            <input class="floating-control" id="project-directory" type="text" placeholder=" " bind:value={directory} title={directory}
+              autocomplete="off" autocapitalize="off" spellcheck="false" required disabled={busy}
+              aria-describedby={formError ? 'project-form-error' : undefined}
+              oninput={() => { useDefaultDirectory = false; formError = ''; }} />
+            <label class="floating-label" for="project-directory">{m.project_folder()}</label>
+          </div>
+          <button class="secondary" type="button" onclick={chooseDirectory} disabled={busy} aria-label={m.choose_project_folder()}>
+            {m.choose()}
+          </button>
+        </div>
+      {/if}
+    </div>
 
     {#if formError}<p id="project-form-error" class="error" role="alert">{formError}</p>{/if}
     <div class="dialog-actions">

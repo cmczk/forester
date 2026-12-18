@@ -125,25 +125,31 @@
         <button class="primary" type="button" bind:this={warningClose} onclick={close}>{m.close()}</button>
       </div>
     {:else}
-      <label for="export-format">{m.export_format()}</label>
-      <ChoiceMenu id="export-format" label={m.export_format()} placeholder={m.choose_export_format()} items={formatItems}
-        value={formatID} disabled={busy || !formats.length} fullWidth onChoose={(id) => { formatID = id; resetFeedback(); }} />
-      <label for="export-directory">{m.export_directory()}</label>
-      <div class="directory-field">
-        <input id="export-directory" type="text" bind:value={directory} oninput={resetFeedback} disabled={busy} autocomplete="off" required />
-        <button class="secondary icon-button" type="button" aria-label={m.choose_folder()} title={m.choose_folder()} disabled={busy} onclick={chooseDirectory}>
-          <FolderOpen size={18} aria-hidden="true" />
-        </button>
+      <div class="form-fields">
+        <ChoiceMenu id="export-format" label={m.export_format()} placeholder={m.choose_export_format()} items={formatItems}
+          value={formatID} disabled={busy || !formats.length} fullWidth onChoose={(id) => { formatID = id; resetFeedback(); }} />
+        <div class="directory-field">
+          <div class="floating-field">
+            <input class="floating-control" id="export-directory" type="text" placeholder=" " bind:value={directory}
+              oninput={resetFeedback} disabled={busy} autocomplete="off" required />
+            <label class="floating-label" for="export-directory">{m.export_directory()}</label>
+          </div>
+          <button class="secondary icon-button" type="button" aria-label={m.choose_folder()} title={m.choose_folder()} disabled={busy} onclick={chooseDirectory}>
+            <FolderOpen size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <div class="floating-field">
+          <input class="floating-control" id="export-filename" type="text" placeholder=" " bind:this={filenameInput} bind:value={filename}
+            oninput={resetFeedback} disabled={busy} autocomplete="off" required />
+          <label class="floating-label" for="export-filename">{m.export_filename()}</label>
+        </div>
       </div>
-      <label for="export-filename">{m.export_filename()}</label>
-      <input id="export-filename" type="text" bind:this={filenameInput} bind:value={filename} oninput={resetFeedback}
-        disabled={busy} autocomplete="off" required />
-      <label class="reveal-option" class:busy>
+      <label class="floating-field floating-control reveal-option" class:has-value={reveal} class:busy>
         <input type="checkbox" bind:checked={reveal} disabled={busy} />
+        <span class="floating-label">{m.reveal_after_export()}</span>
         <span class="reveal-mark" aria-hidden="true">
           <Check size={18} strokeWidth={2.5} />
         </span>
-        {m.reveal_after_export()}
       </label>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       {#if overwriteRequired}<p class="error" role="alert">{m.overwrite_export_confirm({ filename: outputName })}</p>{/if}
@@ -161,24 +167,24 @@
 
 <style>
   h2 { margin-bottom: 8px; }
-  #export-text-title { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+  #export-text-title { margin: 0 0 16px; color: var(--muted); overflow-wrap: anywhere; }
   .reveal-option {
-    position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    margin: 18px 0 0;
-    font-weight: 600;
+    justify-content: flex-end;
+    margin-top: 12px;
+    padding-block: 0;
   }
+  .reveal-option .floating-label { inset-inline-end: calc(var(--field-padding-inline) + 32px); }
   .reveal-option:focus-within .reveal-mark {
     outline: 2px solid var(--accent);
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
   .reveal-option.busy { opacity: .55; }
   .reveal-option input {
     position: absolute;
     inset: 0;
+    width: 100%;
     height: 100%;
     margin: 0;
     opacity: 0;
@@ -195,14 +201,14 @@
     background: var(--surface);
   }
   .reveal-mark :global(svg) { visibility: hidden; }
-  input:checked + .reveal-mark {
+  input:checked ~ .reveal-mark {
     border-color: var(--accent);
     color: #17241a;
     background: var(--accent);
   }
-  input:checked + .reveal-mark :global(svg) { visibility: visible; }
+  input:checked ~ .reveal-mark :global(svg) { visibility: visible; }
   @media (forced-colors: active) {
-    input:checked + .reveal-mark {
+    input:checked ~ .reveal-mark {
       forced-color-adjust: none;
       border-color: Highlight;
       color: HighlightText;
