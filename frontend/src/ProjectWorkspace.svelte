@@ -108,8 +108,9 @@
     trash: { label: m.trash, icon: Trash2 },
   };
 
-  let { opened, onClose, onDirtyChange }: {
+  let { opened, autoPairBrackets, onClose, onDirtyChange }: {
     opened: OpenedProject;
+    autoPairBrackets: boolean;
     onClose: (quit: boolean) => Promise<void>;
     onDirtyChange: (dirty: boolean) => void;
   } = $props();
@@ -2042,7 +2043,7 @@
           {#key activeText.id}
             {@const text = activeText}
             <TextEditor bind:this={textEditor} html={text.html} onChange={(html) => editText(text.id, html)}
-              onHeadingsChange={(headings) => updateTextHeadings(text.id, headings)} disabled={leaving}
+              onHeadingsChange={(headings) => updateTextHeadings(text.id, headings)} disabled={leaving} {autoPairBrackets}
               bind:zoom={() => editorZoom, changeEditorZoom} {focusMode} onFocusMode={toggleFocusMode} />
           {/key}
         </section>

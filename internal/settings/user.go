@@ -7,7 +7,8 @@ import (
 )
 
 type User struct {
-	Language string `json:"language"`
+	Language         string `json:"language"`
+	AutoPairBrackets bool   `json:"autoPairBrackets"`
 }
 
 func ReadUser(path string) (User, error) {

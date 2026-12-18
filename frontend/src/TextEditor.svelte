@@ -1,5 +1,14 @@
 <script module lang="ts">
   export type TextHeading = { text: string; level: number };
+
+  // Unicode paired brackets, plus less-than and greater-than sign forms.
+  const bracketPairs = new Map<string, string>([
+    '() [] {} <> ﹤﹥ ＜＞ ༺༻ ༼༽ ᚛᚜ ⁅⁆ ⁽⁾ ₍₎ ⌈⌉ ⌊⌋ 〈〉',
+    '❨❩ ❪❫ ❬❭ ❮❯ ❰❱ ❲❳ ❴❵ ⟅⟆ ⟦⟧ ⟨⟩ ⟪⟫ ⟬⟭ ⟮⟯',
+    '⦃⦄ ⦅⦆ ⦇⦈ ⦉⦊ ⦋⦌ ⦍⦐ ⦏⦎ ⦑⦒ ⦓⦔ ⦕⦖ ⦗⦘ ⧘⧙ ⧚⧛',
+    '⧼⧽ ⸢⸣ ⸤⸥ ⸦⸧ ⸨⸩ ⹕⹖ ⹗⹘ ⹙⹚ ⹛⹜ 〈〉 《》 「」 『』',
+    '【】 〔〕 〖〗 〘〙 〚〛 ﹙﹚ ﹛﹜ ﹝﹞ （） ［］ ｛｝ ｟｠ ｢｣',
+  ].join(' ').split(' ').map(([opening, closing]) => [opening, closing]));
 </script>
 
 <script lang="ts">
@@ -19,18 +28,21 @@
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import { Editor, Extension, InputRule, isTextSelection } from '@tiptap/core';
   import { FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
+  import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
   import StarterKit from '@tiptap/starter-kit';
   import { FontService } from '../bindings/changeme/internal/desktop';
   import { applyParagraphSpacing, getParagraphSpacing, headingLineHeight, paragraphLineHeight,
     ParagraphSpacingExtension, type ParagraphSpacing } from './paragraphSpacing';
   import PopupMenu from './PopupMenu.svelte';
 
-  let { html, onChange, onHeadingsChange, disabled: locked = false, readOnly = false, focusMode = false, onFocusMode, zoom = $bindable() }: {
+  let { html, onChange, onHeadingsChange, disabled: locked = false, readOnly = false, autoPairBrackets = false,
+    focusMode = false, onFocusMode, zoom = $bindable() }: {
     html: string;
     onChange?: (html: string) => void;
     onHeadingsChange?: (headings: TextHeading[]) => void;
     disabled?: boolean;
     readOnly?: boolean;
+    autoPairBrackets?: boolean;
     focusMode?: boolean;
     onFocusMode?: () => void;
     zoom: number;
@@ -158,6 +170,58 @@
     },
   });
 
+  const bracketPairPositions = new PluginKey<Map<number, number>>('bracketPairPositions');
+  const trackBracketPairs = Extension.create({
+    name: 'trackBracketPairs',
+    addProseMirrorPlugins() {
+      return [new Plugin({
+        key: bracketPairPositions,
+        state: {
+          init: () => new Map<number, number>(),
+          apply(transaction, pairs) {
+            if (!transaction.docChanged) return pairs;
+            const mapped = new Map<number, number>();
+            for (const [closing, opening] of pairs) {
+              const nextOpening = transaction.mapping.mapResult(opening, 1);
+              const nextClosing = transaction.mapping.mapResult(closing, 1);
+              if (!nextOpening.deleted && !nextClosing.deleted) {
+                mapped.set(nextClosing.pos, nextOpening.pos);
+              }
+            }
+            const inserted = transaction.getMeta(bracketPairPositions) as { opening: number; closing: number } | undefined;
+            if (inserted) mapped.set(inserted.closing, inserted.opening);
+            return mapped;
+          },
+        },
+      })];
+    },
+  });
+
+  function pairBracket(view: Editor['view'], from: number, to: number, text: string) {
+    if (!autoPairBrackets || !view.editable || view.composing) return false;
+    const closing = bracketPairs.get(text);
+    if (!closing) return false;
+
+    const caret = from + text.length;
+    const transaction = view.state.tr.insertText(text + closing, from, to)
+      .setMeta(bracketPairPositions, { opening: from, closing: caret });
+    transaction.setSelection(TextSelection.create(transaction.doc, caret));
+    view.dispatch(transaction.scrollIntoView());
+    return true;
+  }
+
+  function deleteEmptyBracketPair(view: Editor['view']) {
+    if (!autoPairBrackets || !view.editable || view.composing) return false;
+    const { selection } = view.state;
+    if (!isTextSelection(selection) || !selection.empty) return false;
+    const caret = selection.head;
+    const opening = bracketPairPositions.getState(view.state)?.get(caret);
+    if (opening !== caret - 1) return false;
+
+    view.dispatch(view.state.tr.delete(opening, caret + 1).scrollIntoView());
+    return true;
+  }
+
   function commitUnicode(view: Editor['view']) {
     if (!unicodeEntry || unicodeEntry.invalid) return;
     const point = Number.parseInt(unicodeEntry.hex, 16);
@@ -167,7 +231,11 @@
     }
 
     unicodeEntry = undefined;
-    view.dispatch(view.state.tr.insertText(String.fromCodePoint(point)).scrollIntoView());
+    const text = String.fromCodePoint(point);
+    const { from, to } = view.state.selection;
+    if (!pairBracket(view, from, to, text)) {
+      view.dispatch(view.state.tr.insertText(text).scrollIntoView());
+    }
   }
 
   function handleUnicodeKey(view: Editor['view'], event: KeyboardEvent) {
@@ -240,14 +308,23 @@
       editable: !disabled,
       extensions: [
         StarterKit.configure({ link: false, heading: { levels: [...headingLevels] } }),
-        paragraphStyleShortcuts, dashInput, TextStyle, FontFamily, FontSize, ParagraphSpacingExtension,
+        paragraphStyleShortcuts, dashInput, trackBracketPairs, TextStyle, FontFamily, FontSize, ParagraphSpacingExtension,
       ],
       content: html,
       editorProps: {
         attributes: { class: 'writing-typography', role: 'textbox', 'aria-multiline': 'true',
           'aria-label': m.editor_content(), 'aria-readonly': String(readOnly), spellcheck: String(!readOnly) },
-        handleKeyDown: (view, event) => view.editable && (handleUnicodeKey(view, event) || moveAcrossPageBreak(view, event)),
+        handleKeyDown: (view, event) => view.editable && (handleUnicodeKey(view, event) ||
+          (event.key === 'Backspace' && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            !event.shiftKey && deleteEmptyBracketPair(view)) || moveAcrossPageBreak(view, event)),
+        handleTextInput: pairBracket,
         handleDOMEvents: {
+          beforeinput: (view, event) => {
+            if (event.inputType !== 'deleteContentBackward' || event.isComposing || !event.cancelable ||
+                !deleteEmptyBracketPair(view)) return false;
+            event.preventDefault();
+            return true;
+          },
           keyup: handleUnicodeKeyUp,
           compositionstart: () => {
             unicodeEntry = undefined;

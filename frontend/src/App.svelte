@@ -49,6 +49,7 @@
     timeStyle: 'short',
   }));
   let settingsOpen = $state(false);
+  let autoPairBrackets = $state(false);
   let settingsButton = $state<HTMLButtonElement>();
   let defaultDirectory = $state('');
   let recent = $state<ProjectCard[]>([]);
@@ -87,10 +88,12 @@
   });
 
   onMount(async () => {
-    try {
-      applyLanguage(await UserSettingsService.Language());
-    } catch (error) {
-      console.error(m.settings_load_failed(), error);
+    const userSettings = await Promise.allSettled([
+      UserSettingsService.Language().then(applyLanguage),
+      UserSettingsService.AutoPairBrackets().then((enabled) => { autoPairBrackets = enabled; }),
+    ]);
+    for (const result of userSettings) {
+      if (result.status === 'rejected') console.error(m.settings_load_failed(), result.reason);
     }
     try {
       defaultDirectory = await ProjectService.DefaultDirectory();
@@ -393,9 +396,10 @@
 </script>
 
 {#if current}
-  <ProjectWorkspace opened={current} onClose={closeProject} onDirtyChange={(dirty) => { projectDirty = dirty; }} />
+  <ProjectWorkspace opened={current} {autoPairBrackets} onClose={closeProject} onDirtyChange={(dirty) => { projectDirty = dirty; }} />
 {:else if settingsOpen}
-  <UserSettings onBack={closeSettings} onLanguageChange={refreshLanguage} />
+  <UserSettings onBack={closeSettings} onLanguageChange={refreshLanguage} {autoPairBrackets}
+    onAutoPairBracketsChange={(enabled) => { autoPairBrackets = enabled; }} />
 {:else}
   <main class="start-screen">
     <div class="page-heading">

@@ -5,8 +5,16 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
+export function AutoPairBrackets(): $CancellablePromise<boolean> {
+    return $Call.ByID(1204023199);
+}
+
 export function Language(): $CancellablePromise<string> {
     return $Call.ByID(194018907);
+}
+
+export function SetAutoPairBrackets(enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(200607769, enabled);
 }
 
 export function SetLanguage(language: string): $CancellablePromise<void> {

@@ -7,7 +7,12 @@
   import { m } from './paraglide/messages.js';
   import { getLocale, type Locale } from './paraglide/runtime.js';
 
-  let { onBack, onLanguageChange }: { onBack: () => void; onLanguageChange: () => void } = $props();
+  let { onBack, onLanguageChange, autoPairBrackets, onAutoPairBracketsChange }: {
+    onBack: () => void;
+    onLanguageChange: () => void;
+    autoPairBrackets: boolean;
+    onAutoPairBracketsChange: (enabled: boolean) => void;
+  } = $props();
   const languages = [
     { value: 'en', label: 'English', lang: 'en' },
     { value: 'ru', label: 'Русский', lang: 'ru' },
@@ -17,7 +22,7 @@
   let heading: HTMLHeadingElement;
   let languageMenu: { focus: () => void };
   let saving = $state(false);
-  let saveFailed = $state(false);
+  let saveFailed = $state<'language' | 'brackets'>();
 
   onMount(() => heading.focus());
 
@@ -25,18 +30,34 @@
     if (saving || language === getLocale()) return;
 
     saving = true;
-    saveFailed = false;
+    saveFailed = undefined;
     try {
       await UserSettingsService.SetLanguage(language);
       applyLanguage(language);
       onLanguageChange();
     } catch (error) {
-      saveFailed = true;
+      saveFailed = 'language';
       console.error(m.language_save_failed(), error);
     } finally {
       saving = false;
       await tick();
       languageMenu.focus();
+    }
+  }
+
+  async function toggleAutoPairBrackets() {
+    if (saving) return;
+    const enabled = !autoPairBrackets;
+    saving = true;
+    saveFailed = undefined;
+    try {
+      await UserSettingsService.SetAutoPairBrackets(enabled);
+      onAutoPairBracketsChange(enabled);
+    } catch (error) {
+      saveFailed = 'brackets';
+      console.error(m.auto_pair_brackets_save_failed(), error);
+    } finally {
+      saving = false;
     }
   }
 </script>
@@ -49,14 +70,27 @@
   <div class="page-heading">
     <h1 bind:this={heading} tabindex="-1">{m.settings()}</h1>
   </div>
-  <div class="setting">
-    <label for="interface-language">{m.language()}</label>
-    <div class="language-choice">
-      <ChoiceMenu bind:this={languageMenu} id="interface-language" label={m.language()} placeholder={m.language()}
-        items={languages} value={getLocale()} disabled={saving} floatingLabel={false} fullWidth alignRight onChoose={changeLanguage} />
+  <section aria-labelledby="general-settings-title">
+    <h2 id="general-settings-title">{m.general_settings()}</h2>
+    <div class="setting">
+      <label for="interface-language">{m.language()}</label>
+      <div class="language-choice">
+        <ChoiceMenu bind:this={languageMenu} id="interface-language" label={m.language()} placeholder={m.language()}
+          items={languages} value={getLocale()} disabled={saving} floatingLabel={false} fullWidth alignRight onChoose={changeLanguage} />
+      </div>
     </div>
-  </div>
-  {#if saveFailed}<p class="error" role="alert">{m.language_save_failed()}</p>{/if}
+    {#if saveFailed === 'language'}<p class="error" role="alert">{m.language_save_failed()}</p>{/if}
+  </section>
+  <section aria-labelledby="editor-settings-title">
+    <h2 id="editor-settings-title">{m.editor_settings()}</h2>
+    <div class="setting">
+      <label id="auto-pair-brackets-label" for="auto-pair-brackets">{m.auto_pair_brackets()}</label>
+      <button id="auto-pair-brackets" class="switch" type="button" role="switch"
+        aria-labelledby="auto-pair-brackets-label" aria-checked={autoPairBrackets} aria-disabled={saving}
+        onclick={toggleAutoPairBrackets}></button>
+    </div>
+    {#if saveFailed === 'brackets'}<p class="error" role="alert">{m.auto_pair_brackets_save_failed()}</p>{/if}
+  </section>
 </main>
 
 <style>
@@ -73,6 +107,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    min-height: calc(var(--control-height) + 34px);
     padding: 16px;
     border: 1px solid var(--border);
     background: var(--surface);
@@ -86,4 +121,43 @@
   .language-choice {
     width: min(100%, 190px);
   }
+
+  section + section {
+    margin-top: 32px;
+  }
+
+  section h2 {
+    margin: 0 0 12px;
+    font-size: 1.125rem;
+  }
+
+  .switch {
+    display: flex;
+    flex: none;
+    align-items: center;
+    width: 46px;
+    height: 26px;
+    margin-inline-start: auto;
+    padding: 3px;
+    border: 1px solid var(--border-hover);
+    border-radius: 999px;
+    background: var(--inset);
+  }
+
+  .switch::before {
+    content: '';
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+
+  .switch[aria-checked='true'] {
+    justify-content: flex-end;
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  .switch[aria-checked='true']::before { background: var(--inset); }
+  .switch[aria-disabled='true'] { opacity: .55; cursor: default; }
 </style>

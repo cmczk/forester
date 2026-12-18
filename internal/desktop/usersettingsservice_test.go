@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -40,5 +41,40 @@ func TestUserSettingsLanguagePersists(t *testing.T) {
 				t.Fatal("unsupported language should leave the saved language unchanged")
 			}
 		})
+	}
+}
+
+func TestAutoPairBracketsPersistsAlongsideLanguage(t *testing.T) {
+	initialLocale := i18n.Locale()
+	t.Cleanup(func() { i18n.SetLocale(initialLocale) })
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"language":"ru"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	service := newUserSettingsService(path)
+	if service.AutoPairBrackets() {
+		t.Fatal("auto pair brackets should default to off for existing settings")
+	}
+	if err := service.SetAutoPairBrackets(true); err != nil {
+		t.Fatal(err)
+	}
+	service = newUserSettingsService(path)
+	if !service.AutoPairBrackets() || service.Language() != "ru" {
+		t.Fatal("enabling auto pair brackets should persist without changing the saved language")
+	}
+	if err := service.SetLanguage("pl"); err != nil {
+		t.Fatal(err)
+	}
+	service = newUserSettingsService(path)
+	if !service.AutoPairBrackets() || service.Language() != "pl" {
+		t.Fatal("changing the saved language should preserve auto pair brackets")
+	}
+	if err := service.SetAutoPairBrackets(false); err != nil {
+		t.Fatal(err)
+	}
+	service = newUserSettingsService(path)
+	if service.AutoPairBrackets() || service.Language() != "pl" {
+		t.Fatal("disabling auto pair brackets should persist without changing the saved language")
 	}
 }

@@ -12,18 +12,20 @@ import (
 type UserSettingsService struct {
 	path string
 	mu   sync.Mutex
+	user settings.User
 }
 
 func newUserSettingsService(path string) *UserSettingsService {
 	user, err := settings.ReadUser(path)
 	if err != nil {
 		log.Printf("Could not read Forester user settings: %v", err)
+		user = settings.User{}
 	}
-	if err != nil || !i18n.Supports(user.Language) {
+	if !i18n.Supports(user.Language) {
 		user.Language = i18n.DefaultLocale
 	}
 	i18n.SetLocale(user.Language)
-	return &UserSettingsService{path: path}
+	return &UserSettingsService{path: path, user: user}
 }
 
 func (s *UserSettingsService) Language() string {
@@ -36,9 +38,33 @@ func (s *UserSettingsService) SetLanguage(language string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := settings.WriteUser(s.path, settings.User{Language: language}); err != nil {
+	user := s.user
+	user.Language = language
+	if err := s.save(user); err != nil {
 		return err
 	}
 	i18n.SetLocale(language)
+	return nil
+}
+
+func (s *UserSettingsService) AutoPairBrackets() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.user.AutoPairBrackets
+}
+
+func (s *UserSettingsService) SetAutoPairBrackets(enabled bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	user := s.user
+	user.AutoPairBrackets = enabled
+	return s.save(user)
+}
+
+func (s *UserSettingsService) save(user settings.User) error {
+	if err := settings.WriteUser(s.path, user); err != nil {
+		return err
+	}
+	s.user = user
 	return nil
 }
