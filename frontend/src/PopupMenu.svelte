@@ -8,7 +8,7 @@
     id: string;
     label: string;
     items: readonly { value: Value; label: string; lang?: string; title?: string; destructive?: boolean; icon?: typeof Check;
-      separatorBefore?: boolean; opensDialog?: boolean; shortcut?: string }[];
+      separatorBefore?: boolean; opensDialog?: boolean; shortcut?: string; checked?: boolean }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
     alignRight?: boolean;
@@ -53,7 +53,7 @@
     const observer = new ResizeObserver(positionMenu);
     observer.observe(menu);
     void tick().then(() => {
-      const first = searchInput ?? menu?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? menu?.querySelector('button');
+      const first = searchInput ?? menu?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]') ?? menu?.querySelector('button');
       first?.focus({ preventScroll: true });
       if (compact) first?.scrollIntoView({ block: 'nearest' });
     });
@@ -117,15 +117,16 @@
   {/if}
   <div class="popup-items" role={searchLabel ? 'menu' : undefined} aria-label={searchLabel ? label : undefined}>
     {#each filteredItems as item, index (item.value)}
+      {@const radio = selected !== undefined && !item.opensDialog}
       {#if index > 0 && item.separatorBefore}<hr />{/if}
-      <button type="button" role={selected === undefined || item.opensDialog ? 'menuitem' : 'menuitemradio'} tabindex="-1"
-        aria-checked={selected === undefined || item.opensDialog ? undefined : selected === item.value}
+      <button type="button" role={item.checked !== undefined ? 'menuitemcheckbox' : radio ? 'menuitemradio' : 'menuitem'} tabindex="-1"
+        aria-checked={item.checked ?? (radio ? selected === item.value : undefined)}
         aria-haspopup={item.opensDialog ? 'dialog' : undefined} aria-keyshortcuts={item.shortcut} title={item.title} class:destructive={item.destructive}
         onclick={() => onChoose(item.value)}>
         {#if item.icon}<item.icon class="item-icon" size={16} aria-hidden="true" />{/if}
         <span class="item-label" lang={item.lang}>{item.label}</span>
         {#if item.shortcut}<kbd aria-hidden="true">{item.shortcut}</kbd>{/if}
-        {#if selected === item.value}<Check size={14} aria-hidden="true" />{/if}
+        {#if item.checked ?? (selected === item.value)}<Check size={14} aria-hidden="true" />{/if}
       </button>
     {/each}
   </div>
@@ -194,8 +195,9 @@
   .item-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   kbd { color: var(--muted); font: inherit; font-size: .75rem; }
   button :global(svg) { flex-shrink: 0; }
+  button[role='menuitemcheckbox'] :global(.item-icon) { color: var(--accent); }
   button:hover, button:focus-visible { background: var(--surface-hover); }
-  button[aria-checked='true'] { color: var(--accent); background: var(--surface-hover); }
+  button[role='menuitemradio'][aria-checked='true'] { color: var(--accent); background: var(--surface-hover); }
   button:focus-visible { outline-offset: -2px; }
   .destructive { color: #f5b8af; }
 </style>

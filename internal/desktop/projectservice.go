@@ -35,24 +35,25 @@ type ProjectService struct {
 }
 
 type OpenedProject struct {
-	Project            project.Project             `json:"project"`
-	Texts              []project.Text              `json:"texts"`
-	Collections        []project.Collection        `json:"collections"`
-	RootOrder          []project.RootItem          `json:"rootOrder"`
-	WorkspaceOrder     map[string][]string         `json:"workspaceOrder,omitempty"`
-	Characters         []project.Character         `json:"characters"`
-	CharacterGroups    []project.CharacterGroup    `json:"characterGroups"`
-	Locations          []project.Location          `json:"locations"`
-	LocationGroups     []project.LocationGroup     `json:"locationGroups"`
-	Artifacts          []project.Artifact          `json:"artifacts"`
-	ArtifactGroups     []project.ArtifactGroup     `json:"artifactGroups"`
-	HistoryEvents      []project.HistoryEvent      `json:"historyEvents"`
-	HistoryEventGroups []project.HistoryEventGroup `json:"historyEventGroups"`
-	Revision           string                      `json:"revision"`
-	EditorZoom         int                         `json:"editorZoom"`
-	SidebarWidth       int                         `json:"sidebarWidth"`
-	LastSelection      *settings.ProjectSelection  `json:"lastSelection,omitempty"`
-	Warning            string                      `json:"warning"`
+	Project               project.Project             `json:"project"`
+	Texts                 []project.Text              `json:"texts"`
+	Collections           []project.Collection        `json:"collections"`
+	RootOrder             []project.RootItem          `json:"rootOrder"`
+	WorkspaceOrder        map[string][]string         `json:"workspaceOrder,omitempty"`
+	Characters            []project.Character         `json:"characters"`
+	CharacterGroups       []project.CharacterGroup    `json:"characterGroups"`
+	Locations             []project.Location          `json:"locations"`
+	LocationGroups        []project.LocationGroup     `json:"locationGroups"`
+	Artifacts             []project.Artifact          `json:"artifacts"`
+	ArtifactGroups        []project.ArtifactGroup     `json:"artifactGroups"`
+	HistoryEvents         []project.HistoryEvent      `json:"historyEvents"`
+	HistoryEventGroups    []project.HistoryEventGroup `json:"historyEventGroups"`
+	Revision              string                      `json:"revision"`
+	EditorZoom            int                         `json:"editorZoom"`
+	SidebarWidth          int                         `json:"sidebarWidth"`
+	HiddenSidebarSections []string                    `json:"hiddenSidebarSections,omitempty"`
+	LastSelection         *settings.ProjectSelection  `json:"lastSelection,omitempty"`
+	Warning               string                      `json:"warning"`
 }
 
 type RecentProject struct {
@@ -243,6 +244,12 @@ func (s *ProjectService) SetSidebarWidth(path string, width int) error {
 
 func validSidebarWidth(width int) bool {
 	return width >= minSidebarWidth && width <= maxSidebarWidth
+}
+
+func (s *ProjectService) SetHiddenSidebarSections(path string, sections []string) error {
+	return s.updateProjectSettings(path, func(preferences *settings.Project) {
+		preferences.HiddenSidebarSections = sections
+	})
 }
 
 func (s *ProjectService) SetLastSelection(path string, selection *settings.ProjectSelection) error {
@@ -454,6 +461,7 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 			if validSidebarWidth(preferences.SidebarWidth) {
 				opened.SidebarWidth = preferences.SidebarWidth
 			}
+			opened.HiddenSidebarSections = preferences.HiddenSidebarSections
 			opened.LastSelection = preferences.LastSelection
 		}
 	}

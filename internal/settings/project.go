@@ -10,9 +10,10 @@ import (
 )
 
 type Project struct {
-	EditorZoom    int               `json:"editorZoom"`
-	SidebarWidth  int               `json:"sidebarWidth,omitempty"`
-	LastSelection *ProjectSelection `json:"lastSelection,omitempty"`
+	EditorZoom            int               `json:"editorZoom"`
+	SidebarWidth          int               `json:"sidebarWidth,omitempty"`
+	HiddenSidebarSections []string          `json:"hiddenSidebarSections,omitempty"`
+	LastSelection         *ProjectSelection `json:"lastSelection,omitempty"`
 }
 
 type ProjectSelection struct {

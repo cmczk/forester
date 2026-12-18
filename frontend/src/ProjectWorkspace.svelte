@@ -11,6 +11,7 @@
   import Crosshair from '@lucide/svelte/icons/crosshair';
   import Diamond from '@lucide/svelte/icons/diamond';
   import DiamondPlus from '@lucide/svelte/icons/diamond-plus';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileText from '@lucide/svelte/icons/file-text';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
@@ -25,6 +26,7 @@
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import Plus from '@lucide/svelte/icons/plus';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import User from '@lucide/svelte/icons/user';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import Users from '@lucide/svelte/icons/users';
@@ -50,7 +52,9 @@
   type WorkspaceItem = Text | Collection | Character | TitledItem;
   type TrashPreview = { title: string; text?: Text; character?: Character; list?: { items: string[]; emptyLabel: string } };
   const titledKinds = ['location', 'artifact', 'history-event'] as const;
+  const sidebarSections = ['text', 'character', ...titledKinds, 'trash'] as const;
   type TitledKind = typeof titledKinds[number];
+  type SidebarSection = typeof sidebarSections[number];
   type GroupedItemKind = 'character' | TitledKind;
   type SectionAction = {
     value: 'item' | 'group';
@@ -58,6 +62,7 @@
     icon: typeof FileText;
     run: () => void;
   };
+  type SidebarMenuAction = SectionAction['value'] | SidebarSection | 'hide';
   type WorkspaceSelection = ProjectSelection & { kind: 'text' | 'collection' | GroupedItemKind };
   const titledSectionOptions = {
     location: {
@@ -93,6 +98,12 @@
       deleteItem: m.delete_history_event_confirm, deleteGroup: m.delete_history_event_group_confirm,
       deleteItemDescription: m.delete_history_event_description, deleteGroupDescription: m.delete_history_event_group_description,
     },
+  };
+  const sidebarSectionOptions = {
+    text: { label: m.works, icon: BookOpen },
+    character: { label: m.characters, icon: Users },
+    ...titledSectionOptions,
+    trash: { label: m.trash, icon: Trash2 },
   };
 
   let { opened, onClose, onDirtyChange }: {
@@ -201,6 +212,7 @@
     ? (activeTitledItem ? activeTitledOptions.revealItem() : activeTitledOptions.revealGroup())
     : activeText ? m.reveal_work() : m.reveal_collection());
   let revealList = $derived(activeCharacter ? 'characters-list' : activeTitledOptions ? `${activeTitledOptions.id}-list` : 'texts-list');
+  let activeSidebarSection: SidebarSection = $derived(activeCharacter ? 'character' : titledSelection?.kind ?? 'text');
   let trashSources: TrashSource[] = $derived([
     {
       kind: 'text', items: texts, icon: FileText, menuLabel: m.work_actions(), deleteTitle: (title) => m.delete_work_confirm({ title }),
@@ -270,18 +282,25 @@
   let workspaceWidth = $state(window.innerWidth);
   let sidebarWidth = $state(initialSidebarWidth);
   let savedSidebarWidth = initialSidebarWidth;
+  const initialHiddenSidebarSections = project.hiddenSidebarSections ?? [];
+  let hiddenSidebarSections = $state.raw(initialHiddenSidebarSections);
+  let savedHiddenSidebarSections = initialHiddenSidebarSections;
   let sidebarCollapsed = $state(false);
   let sidebarToggle: HTMLButtonElement;
   let textsExpanded = $state(false);
   let revealedRowID = $state('');
   let charactersExpanded = $state(false);
-  let sectionMenu = $state.raw<{
-    label: string;
+  let sidebarMenu = $state.raw<{
+    section?: SidebarSection;
     actions: SectionAction[];
     trigger: HTMLButtonElement;
     x: number;
     y: number;
   }>();
+  let sidebarVisibilityActions = $derived(sidebarSections.map((section) => {
+    const { label, icon } = sidebarSectionOptions[section];
+    return { value: section, label: label(), icon, checked: !hiddenSidebarSections.includes(section) };
+  }));
   let sidebarToggleLabel = $derived(sidebarCollapsed ? m.expand_sidebar() : m.collapse_sidebar());
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
@@ -383,7 +402,7 @@
 
   function toggleFocusMode() {
     if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
-        discardDialog.open || sectionMenu || projectTrash?.isOpen() || textExport?.isOpen()) return;
+        discardDialog.open || sidebarMenu || projectTrash?.isOpen() || textExport?.isOpen()) return;
     commitTitleEdit();
     endSidebarDrag();
     itemDrag.finish();
@@ -396,7 +415,7 @@
 
   function useWorkspaceShortcut(event: KeyboardEvent) {
     if (itemDrag.escape(event)) return;
-    if (sectionMenu || projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
+    if (sidebarMenu || projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
         discardDialog.open || textExport?.isOpen()) return;
     const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing;
     if (event.key === sidebarShortcut && unmodified && !focusMode && !leaving) {
@@ -445,6 +464,7 @@
 
   function saveProjectSettings() {
     if (editorZoom === savedEditorZoom && (sidebarDrag || sidebarWidth === savedSidebarWidth) &&
+        hiddenSidebarSections === savedHiddenSidebarSections &&
         sameSelection(lastSelection, savedSelection)) return settingsSave;
     settingsSave ??= writeProjectSettings().finally(() => { settingsSave = undefined; });
     return settingsSave;
@@ -462,6 +482,10 @@
           const width = sidebarWidth;
           await ProjectService.SetSidebarWidth(project.project.path, width);
           savedSidebarWidth = width;
+        } else if (hiddenSidebarSections !== savedHiddenSidebarSections) {
+          const sections = hiddenSidebarSections;
+          await ProjectService.SetHiddenSidebarSections(project.project.path, sections);
+          savedHiddenSidebarSections = sections;
         } else if (!sameSelection(lastSelection, savedSelection)) {
           const selection = lastSelection;
           await ProjectService.SetLastSelection(project.project.path, selection);
@@ -652,7 +676,9 @@
     return activeText ? `text-row-${textRowID(activeTextID, activeCollectionID)}` : `collection-row-${activeCollectionID}`;
   }
 
-  async function revealActiveItem() {
+  async function revealActiveItem(showSection = false) {
+    if (showSection) setSidebarSectionVisible(activeSidebarSection, true);
+    if (hiddenSidebarSections.includes(activeSidebarSection)) return;
     sidebarCollapsed = false;
     const rowID = expandActiveItemPath();
     await tick();
@@ -1095,29 +1121,46 @@
     ];
   }
 
-  function showSectionMenu(event: (MouseEvent | KeyboardEvent) & { currentTarget: HTMLButtonElement },
-    label: string, actions: SectionAction[]) {
+  function setSidebarSectionVisible(section: SidebarSection, visible: boolean) {
+    if (visible === !hiddenSidebarSections.includes(section)) return;
+    hiddenSidebarSections = visible
+      ? hiddenSidebarSections.filter((hidden) => hidden !== section)
+      : [...hiddenSidebarSections, section];
+    void saveProjectSettings();
+  }
+
+  function showSidebarMenu(event: (MouseEvent | KeyboardEvent) & { currentTarget: HTMLElement },
+    section?: SidebarSection, actions: SectionAction[] = []) {
+    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]'))) return;
     if (event instanceof KeyboardEvent && (event.isComposing ||
         (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')))) return;
     event.preventDefault();
     if (leaving) return;
-    const trigger = event.currentTarget;
+    const trigger = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : sidebarToggle;
     const rect = trigger.getBoundingClientRect();
     const atPointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0);
-    sectionMenu = { label, actions, trigger, x: atPointer ? event.clientX : rect.left, y: atPointer ? event.clientY : rect.bottom };
+    sidebarMenu = { section, actions, trigger, x: atPointer ? event.clientX : rect.left, y: atPointer ? event.clientY : rect.bottom };
   }
 
-  function dismissSectionMenu(restoreFocus: boolean) {
-    const trigger = sectionMenu?.trigger;
-    sectionMenu = undefined;
+  function dismissSidebarMenu(restoreFocus: boolean) {
+    const trigger = sidebarMenu?.trigger;
+    sidebarMenu = undefined;
     if (restoreFocus) trigger?.focus({ preventScroll: true });
   }
 
-  function chooseSectionAction(value: SectionAction['value']) {
-    if (!sectionMenu || leaving) return;
-    const action = sectionMenu.actions.find((action) => action.value === value);
-    dismissSectionMenu(true);
-    action?.run();
+  function chooseSidebarAction(value: SidebarMenuAction) {
+    if (!sidebarMenu || leaving) return;
+    const { section, actions } = sidebarMenu;
+    const hidingFromHeading = value === 'hide' && section !== undefined;
+    dismissSidebarMenu(!hidingFromHeading);
+    if (hidingFromHeading) {
+      setSidebarSectionVisible(section, false);
+      sidebarToggle.focus({ preventScroll: true });
+    } else if (value === 'item' || value === 'group') {
+      actions.find((action) => action.value === value)?.run();
+    } else if (value !== 'hide') {
+      setSidebarSectionVisible(value, hiddenSidebarSections.includes(value));
+    }
   }
 
   function showAddText(collection?: Collection) {
@@ -1212,6 +1255,7 @@
       onRename: () => {
         const text = textsByID.get(id);
         if (!text) return;
+        setSidebarSectionVisible('text', true);
         sidebarCollapsed = false;
         textsExpanded = true;
         expandFolderPath('text', collectionID);
@@ -1229,6 +1273,7 @@
   function showCollectionMenu(event: TrashMenuEvent, collection: Collection) {
     projectTrash.showMenu(event, { kind: 'collection', id: collection.id }, {
       onRename: () => {
+        setSidebarSectionVisible('text', true);
         sidebarCollapsed = false;
         textsExpanded = true;
         expandFolderPath('text', textTree.parentByFolder.get(collection.id) ?? '');
@@ -1451,7 +1496,7 @@
 
   async function leave(quit: boolean) {
     if (leaving || discardDialog.open || (textExport?.isOpen() && !textExport.close())) return;
-    dismissSectionMenu(false);
+    dismissSidebarMenu(false);
     commitTitleEdit();
     endSidebarDrag();
     itemDrag.finish();
@@ -1672,17 +1717,18 @@
   </li>
 {/snippet}
 
-{#snippet sectionHeader(kind: SectionKind, id: string, label: string, Icon: typeof FileText, expanded: boolean,
+{#snippet sectionHeader(kind: SectionKind, id: string, expanded: boolean,
   dropHint: string, toggle: () => void, groupButtonIcon?: Snippet)}
+  {@const { label, icon: Icon } = sidebarSectionOptions[kind]}
   {@const actions = sectionCreationActions(kind)}
   <div class="texts-header">
     <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={expanded}
       aria-controls={`${id}-list`} title={dropHint} aria-haspopup="menu"
       {...itemDrag.target({ section: kind, containerID: '' }, leaving)}
-      oncontextmenu={(event) => showSectionMenu(event, label, actions)}
-      onkeydown={(event) => showSectionMenu(event, label, actions)} onclick={toggle}>
+      oncontextmenu={(event) => showSidebarMenu(event, kind, actions)}
+      onkeydown={(event) => showSidebarMenu(event, kind, actions)} onclick={toggle}>
       <Icon size={16} aria-hidden="true" />
-      <span>{label}</span>
+      <span>{label()}</span>
     </button>
     <div class="texts-actions">
       {#each actions as action (action.value)}
@@ -1710,8 +1756,8 @@
       <path d="M20 10v6m-3-3h6" />
     </svg>
   {/snippet}
-  <section class="sidebar-section" aria-labelledby="characters-heading">
-    {@render sectionHeader('character', 'characters', m.characters(), Users, charactersExpanded,
+  <section class="sidebar-section" aria-labelledby="characters-heading" hidden={hiddenSidebarSections.includes('character')}>
+    {@render sectionHeader('character', 'characters', charactersExpanded,
       m.remove_character_from_group(), () => { charactersExpanded = !charactersExpanded; }, groupButtonIcon)}
     <nav id="characters-list" aria-labelledby="characters-heading" hidden={!charactersExpanded}>
       <ul class="item-list">
@@ -1780,13 +1826,13 @@
 {#snippet titledSidebarSection(kind: TitledKind)}
   {@const section = titledSections[kind]}
   {@const options = titledSectionOptions[kind]}
-  {@const { id, icon: Icon, itemIcon: ItemIcon } = options}
+  {@const { id, itemIcon: ItemIcon } = options}
   {@const rows = treeRows(kind)}
   {#snippet groupButtonIcon()}
     {@render addGroupIcon(ItemIcon, `${id}-group-icon-mask`)}
   {/snippet}
-  <section class="sidebar-section" aria-labelledby={`${id}-heading`}>
-    {@render sectionHeader(kind, id, options.label(), Icon, section.expanded,
+  <section class="sidebar-section" aria-labelledby={`${id}-heading`} hidden={hiddenSidebarSections.includes(kind)}>
+    {@render sectionHeader(kind, id, section.expanded,
       options.rootDropHint(), () => { section.expanded = !section.expanded; }, groupButtonIcon)}
     <nav id={`${id}-list`} aria-labelledby={`${id}-heading`} hidden={!section.expanded}>
       <ul class="item-list">
@@ -1815,7 +1861,7 @@
 {/snippet}
 
 {#snippet sidebar(trashSection: Snippet)}
-  <aside class="sidebar" id="project-sidebar" aria-label={m.project()} hidden={focusMode}>
+  <aside class="sidebar" id="project-sidebar" aria-label={m.project()} hidden={focusMode} oncontextmenu={showSidebarMenu}>
     {#if !sidebarCollapsed}
       <button class="back" type="button" aria-label={m.back_from_project({ title: project.project.title })} title={project.project.path}
         onclick={() => leave(false)} disabled={leaving}>
@@ -1825,8 +1871,8 @@
     {/if}
 
     <div class="sidebar-texts" id="project-texts" data-item-scroll hidden={sidebarCollapsed}>
-      <section aria-labelledby="texts-heading">
-        {@render sectionHeader('text', 'texts', m.works(), BookOpen, textsExpanded,
+      <section aria-labelledby="texts-heading" hidden={hiddenSidebarSections.includes('text')}>
+        {@render sectionHeader('text', 'texts', textsExpanded,
           m.move_work_to_root(), () => { textsExpanded = !textsExpanded; })}
         <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
           <ul class="item-list">
@@ -1846,7 +1892,7 @@
 
     <button class="sidebar-toggle icon-button" type="button" bind:this={sidebarToggle} aria-label={sidebarToggleLabel}
       title={`${sidebarToggleLabel} (${sidebarShortcut})`} aria-keyshortcuts={sidebarShortcut} aria-controls="project-texts"
-      aria-expanded={!sidebarCollapsed} onclick={toggleSidebar}>
+      aria-expanded={!sidebarCollapsed} aria-haspopup="menu" onkeydown={showSidebarMenu} onclick={toggleSidebar}>
       {#if sidebarCollapsed}
         <PanelLeftOpen size={18} aria-hidden="true" />
       {:else}
@@ -1858,8 +1904,13 @@
 
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
-  <ProjectTrash sources={trashSources} activeItem={trashSelection} {sidebarCollapsed} disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange}
-    onFocusSidebar={() => (sidebarCollapsed ? sidebarToggle : document.getElementById('texts-heading'))?.focus({ preventScroll: true })}
+  <ProjectTrash sources={trashSources} activeItem={trashSelection} sectionIcon={sidebarSectionOptions.trash.icon}
+    {sidebarCollapsed} hidden={hiddenSidebarSections.includes('trash')}
+    disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange} onSectionMenu={(event) => showSidebarMenu(event, 'trash')}
+    onFocusSidebar={() => {
+      const worksHeading = !sidebarCollapsed && !hiddenSidebarSections.includes('text') ? document.getElementById('texts-heading') : null;
+      (worksHeading ?? sidebarToggle).focus({ preventScroll: true });
+    }}
     children={sidebar} bind:this={projectTrash} />
 
   {#if !sidebarCollapsed && !focusMode}
@@ -1926,7 +1977,7 @@
             </span>
           </h1>
           <button type="button" class="icon-button reveal-item" aria-label={revealLabel}
-            title={revealLabel} aria-controls={revealList} onclick={revealActiveItem} disabled={leaving}>
+            title={revealLabel} aria-controls={revealList} onclick={() => revealActiveItem(true)} disabled={leaving}>
             <Crosshair size={18} aria-hidden="true" />
           </button>
         </div>
@@ -1988,11 +2039,15 @@
   {/if}
 </div>
 
-{#if sectionMenu}
-  {#key sectionMenu}
-    <PopupMenu id="section-context-menu" label={sectionMenu.label}
-      items={sectionMenu.actions.map((action) => ({ ...action, opensDialog: true }))}
-      origin={sectionMenu} onChoose={chooseSectionAction} onDismiss={dismissSectionMenu} />
+{#if sidebarMenu}
+  {#key sidebarMenu}
+    <PopupMenu id={sidebarMenu.section ? 'section-context-menu' : 'sidebar-context-menu'}
+      label={sidebarMenu.section ? sidebarSectionOptions[sidebarMenu.section].label() : m.sidebar_sections()}
+      items={sidebarMenu.section ? [
+        ...sidebarMenu.actions.map((action) => ({ ...action, opensDialog: true })),
+        { value: 'hide', label: m.hide_sidebar_section(), icon: EyeOff, separatorBefore: true },
+      ] : sidebarVisibilityActions}
+      origin={sidebarMenu} onChoose={chooseSidebarAction} onDismiss={dismissSidebarMenu} />
   {/key}
 {/if}
 

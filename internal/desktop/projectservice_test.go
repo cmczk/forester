@@ -340,6 +340,10 @@ func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 	if err := service.SetSidebarWidth(first.Project.Path, 420); err != nil {
 		t.Fatal(err)
 	}
+	hiddenSections := []string{"character", "trash"}
+	if err := service.SetHiddenSidebarSections(first.Project.Path, hiddenSections); err != nil {
+		t.Fatal(err)
+	}
 	for _, zoom := range []int{125, 150, 200} {
 		if err := service.SetEditorZoom(first.Project.Path, zoom); err != nil {
 			t.Fatal(err)
@@ -361,11 +365,12 @@ func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 
 	restarted := newProjectService(directory, recentPath)
 	for _, item := range []struct {
-		project   OpenedProject
-		zoom      int
-		width     int
-		selection *settings.ProjectSelection
-	}{{first, 200, 420, selection}, {second, 75, defaultSidebarWidth, nil}} {
+		project        OpenedProject
+		zoom           int
+		width          int
+		selection      *settings.ProjectSelection
+		hiddenSections []string
+	}{{first, 200, 420, selection, hiddenSections}, {second, 75, defaultSidebarWidth, nil, nil}} {
 		reopened, err := restarted.Open(item.project.Project.Path)
 		if err != nil || reopened.Revision != item.project.Revision || reopened.EditorZoom != item.zoom || reopened.SidebarWidth != item.width {
 			t.Fatalf("reopened project: %+v, %v, want zoom %d, sidebar width %d and the original revision", reopened, err, item.zoom, item.width)
@@ -373,12 +378,21 @@ func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 		if !reflect.DeepEqual(reopened.LastSelection, item.selection) {
 			t.Fatalf("reopened %q with selection %+v, want %+v", reopened.Project.Title, reopened.LastSelection, item.selection)
 		}
+		if !reflect.DeepEqual(reopened.HiddenSidebarSections, item.hiddenSections) {
+			t.Fatalf("reopened %q with hidden sections %v, want %v", reopened.Project.Title, reopened.HiddenSidebarSections, item.hiddenSections)
+		}
 	}
 	if err := restarted.SetLastSelection(first.Project.Path, nil); err != nil {
 		t.Fatal(err)
 	}
 	if reopened, err := restarted.Open(first.Project.Path); err != nil || reopened.LastSelection != nil {
 		t.Fatalf("reopened project with cleared selection: %+v, %v", reopened.LastSelection, err)
+	}
+	if err := restarted.SetHiddenSidebarSections(first.Project.Path, []string{}); err != nil {
+		t.Fatal(err)
+	}
+	if reopened, err := restarted.Open(first.Project.Path); err != nil || len(reopened.HiddenSidebarSections) != 0 {
+		t.Fatalf("reopened project with all sections visible: hidden sections %v, %v", reopened.HiddenSidebarSections, err)
 	}
 	if after := recentProjectFromDisk(t, first.Project); after != before {
 		t.Fatalf("changing settings changed the project modification time: %+v", after)

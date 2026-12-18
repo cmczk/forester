@@ -40,18 +40,20 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Trash from '@lucide/svelte/icons/trash';
-  import Trash2 from '@lucide/svelte/icons/trash-2';
   import PopupMenu from './PopupMenu.svelte';
   import { nextSidebarRow } from './sidebarNavigation';
 
-  let { sources, activeItem, sidebarCollapsed, disabled, onOpen, onChange, onFocusSidebar, children }: {
+  let { sources, activeItem, sectionIcon: SectionIcon, sidebarCollapsed, hidden, disabled, onOpen, onChange, onFocusSidebar, onSectionMenu, children }: {
     sources: readonly TrashSource[];
     activeItem?: TrashItemRef;
+    sectionIcon: typeof FileText;
     sidebarCollapsed: boolean;
+    hidden: boolean;
     disabled: boolean;
     onOpen: (target: TrashItemRef) => void;
     onChange: () => void;
     onFocusSidebar: () => void;
+    onSectionMenu: (event: TrashMenuEvent) => void;
     children: Snippet<[Snippet]>;
   } = $props();
 
@@ -150,7 +152,7 @@
       expanded = true;
       onChange();
       await tick();
-      if (sidebarCollapsed) onFocusSidebar();
+      if (sidebarCollapsed || hidden) onFocusSidebar();
       else trashRows().find((row) => row.dataset.trashKind === target.kind && row.dataset.trashId === target.id)?.focus();
       return;
     }
@@ -206,11 +208,12 @@
 </script>
 
 {#snippet section()}
-  <section class="sidebar-trash" aria-labelledby="trash-heading">
+  <section class="sidebar-trash" aria-labelledby="trash-heading" {hidden}>
     <div class="texts-header">
       <button class="texts-toggle" id="trash-heading" type="button" data-ripple-parent aria-expanded={expanded} bind:this={heading}
-        aria-controls="trash-list" onclick={() => { expanded = !expanded; }}>
-        <Trash2 size={16} aria-hidden="true" />
+        aria-controls="trash-list" aria-haspopup="menu" oncontextmenu={onSectionMenu} onkeydown={onSectionMenu}
+        onclick={() => { expanded = !expanded; }}>
+        <SectionIcon size={16} aria-hidden="true" />
         <span>{m.trash()}</span>
       </button>
       <div class="texts-actions">

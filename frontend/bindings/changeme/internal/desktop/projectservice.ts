@@ -95,6 +95,10 @@ export function SetEditorZoom(path: string, zoom: number): $CancellablePromise<v
     return $Call.ByID(1601485044, path, zoom);
 }
 
+export function SetHiddenSidebarSections(path: string, sections: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2149894022, path, sections);
+}
+
 export function SetLastSelection(path: string, selection: settings$0.ProjectSelection | null): $CancellablePromise<void> {
     return $Call.ByID(909617192, path, selection);
 }
