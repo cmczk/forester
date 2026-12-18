@@ -312,7 +312,7 @@
   let newCollectionParentID = '';
   let newItemKind = $state<GroupedItemKind>('character');
   let creatingGroup = $state(false);
-  let newLocationParentID = '';
+  let newItemParentID = '';
   let newItemTitle = $state('');
   let newItemHeading = $derived(newItemKind === 'character'
     ? (creatingGroup ? m.create_character_group() : m.add_character())
@@ -1284,6 +1284,10 @@
     projectTrash.showMenu(event, { kind: 'character-group', id: group.id }, {
       onRename: () => startTitleEdit(group, `character-group-row-${group.id}`),
       onDuplicate: () => duplicateCharacterGroup(group.id),
+      extraActions: [
+        { value: 'add-character', label: m.add_character(), icon: UserPlus, opensDialog: true,
+          run: () => showAddNamedItem('character', false, group.id) },
+      ],
     });
   }
 
@@ -1345,15 +1349,18 @@
 
   function showTitledGroupMenu(event: TrashMenuEvent, kind: TitledKind, group: TitledGroup, parentID: string) {
     const { id } = group;
+    const options = titledSectionOptions[kind];
     projectTrash.showMenu(event, { kind: `${kind}-group`, id }, {
       onRename: () => startTitleEdit(group, `${kind}-group-row-${id}`),
       onDuplicate: () => duplicateTitledGroup(kind, id, parentID),
-      extraActions: kind === 'location' ? [
-        { value: 'add-location', label: m.add_location(), icon: MapPinPlus, opensDialog: true,
-          run: () => showAddNamedItem('location', false, id) },
-        { value: 'add-location-group', label: m.create_location_group(), icon: MapPinned, opensDialog: true,
-          run: () => showAddNamedItem('location', true, id) },
-      ] : undefined,
+      extraActions: [
+        { value: 'add-item', label: options.addItem(), icon: options.addIcon, opensDialog: true,
+          run: () => showAddNamedItem(kind, false, id) },
+        ...(kind === 'location' ? [
+          { value: 'add-location-group', label: options.addGroup(), icon: options.groupIcon, opensDialog: true,
+            run: () => showAddNamedItem('location', true, id) },
+        ] : []),
+      ],
     });
   }
 
@@ -1398,10 +1405,10 @@
     if (parent) await revealActiveItem();
   }
 
-  function showAddNamedItem(kind: GroupedItemKind, group: boolean, locationParentID = '') {
+  function showAddNamedItem(kind: GroupedItemKind, group: boolean, parentID = '') {
     newItemKind = kind;
     creatingGroup = group;
-    newLocationParentID = locationParentID;
+    newItemParentID = parentID;
     newItemTitle = '';
     addNamedItemDialog.showModal();
   }
@@ -1410,8 +1417,11 @@
     event.preventDefault();
     const label = newItemTitle.trim();
     if (!label || leaving) return;
+    const kind = newItemKind;
+    const parent = trees[kind].foldersByID.get(newItemParentID);
+    if (newItemParentID && (!parent || parent.trashed)) return;
     const id = newItemID();
-    if (newItemKind === 'character') {
+    if (kind === 'character') {
       if (creatingGroup) {
         characterGroups.push({ id, title: label, characterIds: [] });
         expandedCharacterGroups.add(id);
@@ -1420,25 +1430,23 @@
       }
       charactersExpanded = true;
     } else {
-      const section = titledSections[newItemKind];
-      const parent = locationGroupsByID.get(newLocationParentID);
-      if (newLocationParentID && (!parent || parent.trashed)) return;
+      const section = titledSections[kind];
       if (creatingGroup) {
         section.groups.push({ id, title: label, memberIds: [], parentId: parent?.id });
-        expandedTitledGroups[newItemKind].add(id);
+        expandedTitledGroups[kind].add(id);
       } else {
         section.items.push({ id, title: label });
-        parent?.memberIds.push(id);
       }
       section.expanded = true;
-      if (parent) {
-        expandFolderPath('location', parent.id);
-        selectTitledItem('location', creatingGroup ? '' : id, creatingGroup ? id : parent.id);
-      }
+    }
+    if (parent) {
+      if (!creatingGroup) writeMembers(kind, parent.id, [...readMembers(kind, parent.id), id]);
+      if (kind === 'character') selectCharacter(id, parent.id);
+      else selectTitledItem(kind, creatingGroup ? '' : id, creatingGroup ? id : parent.id);
     }
     recordEdit();
     addNamedItemDialog.close();
-    if (newLocationParentID) await revealActiveItem();
+    if (parent) await revealActiveItem();
   }
 
   async function leave(quit: boolean) {
