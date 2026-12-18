@@ -114,7 +114,6 @@
   ];
   const initialOrder = project.rootOrder!;
   let texts = $state<Text[]>(project.texts ?? []);
-  let hasTexts = $derived(texts.some((text) => !text.trashed));
   let collections = $state<Collection[]>(project.collections ?? []);
   let characters = $state<Character[]>(project.characters ?? []);
   let characterGroups = $state<CharacterGroup[]>(project.characterGroups ?? []);
@@ -1787,7 +1786,7 @@
               {/if}
             {/each}
           </ul>
-          {#if !hasTexts}
+          {#if !visibleRootOrder.length}
             <p class="empty-sidebar-section">{m.no_works()}</p>
           {/if}
         </nav>
