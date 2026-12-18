@@ -793,55 +793,49 @@
     </button>
   </div>
   <div class="tool-group">
-    <button type="button" class="floating-field floating-control has-value style-trigger zoom-trigger" bind:this={zoomTrigger} aria-haspopup="menu"
+    <button type="button" class="style-trigger zoom-trigger" bind:this={zoomTrigger} aria-haspopup="menu"
       aria-expanded={openMenu?.type === 'zoom'} aria-controls={openMenu?.type === 'zoom' ? 'zoom-menu' : undefined}
       aria-label={m.page_zoom_value({ zoom })} title={m.page_zoom_shortcuts()} disabled={disabled || !editor}
       onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('zoom', event.currentTarget)}
       onkeydown={(event) => openWithArrow(event, 'zoom', event.currentTarget)}>
-      <span class="floating-label" aria-hidden="true">{m.page_zoom()}</span>
       {zoom}%<ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
   </div>
   <div class="tool-group">
-    <button type="button" class="floating-field floating-control has-value style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
+    <button type="button" class="style-trigger" bind:this={styleTrigger} aria-haspopup="menu"
       aria-expanded={openMenu?.type === 'paragraph'} aria-controls={openMenu?.type === 'paragraph' ? 'paragraph-style-menu' : undefined}
       aria-label={m.paragraph_style_value({ style: styleLabel })} disabled={disabled || !editor}
       onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('paragraph', event.currentTarget)}
       onkeydown={(event) => openWithArrow(event, 'paragraph', event.currentTarget)}>
-      <span class="floating-label" aria-hidden="true">{m.paragraph_style()}</span>
       {styleLabel}<ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
   </div>
   <div class="tool-group select-tools" role="group" aria-label={m.font_and_size()}>
-    <button type="button" class="floating-field floating-control has-value style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
+    <button type="button" class="style-trigger font-trigger" bind:this={fontTrigger} aria-haspopup="dialog"
       aria-expanded={openMenu?.type === 'font'} aria-controls={openMenu?.type === 'font' ? 'font-menu' : undefined}
       aria-label={m.font_value({ font: fontLabel })} title={fontLabel} disabled={disabled || !editor}
       onmousedown={(event) => event.preventDefault()} onclick={(event) => toggleMenu('font', event.currentTarget)}
       onkeydown={(event) => openWithArrow(event, 'font', event.currentTarget)}>
-      <span class="floating-label" aria-hidden="true">{m.font()}</span>
       <span class="font-label">{fontLabel}</span><ChevronDown class="style-caret" size={14} aria-hidden="true" />
     </button>
     <div class="numeric-control" bind:this={sizeControl}>
-      <div class="floating-field">
-        <input class="floating-control" id="editor-font-size" type="text" title={m.font_size()}
-          inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="—" bind:this={sizeInput}
-          value={sizeDraft ?? sizeLabel} disabled={disabled || !editor}
-          onfocus={(event) => {
-            if (openMenu?.type === 'size') dismissMenu(false);
-            event.currentTarget.select();
-          }}
-          oninput={(event) => {
-            event.currentTarget.setCustomValidity('');
-            sizeDraft = event.currentTarget.value;
-          }}
-          onblur={(event) => {
-            event.currentTarget.setCustomValidity('');
-            if (openMenu?.type === 'size') sizeDraft = undefined;
-            else commitSize(event.currentTarget, false);
-          }}
-          onkeydown={(event) => handleSizeKey(event, event.currentTarget)} />
-        <label class="floating-label" for="editor-font-size">{m.font_size()}</label>
-      </div>
+      <input type="text" aria-label={m.font_size()} title={m.font_size()}
+        inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="—" bind:this={sizeInput}
+        value={sizeDraft ?? sizeLabel} disabled={disabled || !editor}
+        onfocus={(event) => {
+          if (openMenu?.type === 'size') dismissMenu(false);
+          event.currentTarget.select();
+        }}
+        oninput={(event) => {
+          event.currentTarget.setCustomValidity('');
+          sizeDraft = event.currentTarget.value;
+        }}
+        onblur={(event) => {
+          event.currentTarget.setCustomValidity('');
+          if (openMenu?.type === 'size') sizeDraft = undefined;
+          else commitSize(event.currentTarget, false);
+        }}
+        onkeydown={(event) => handleSizeKey(event, event.currentTarget)} />
       <button type="button" class="numeric-toggle icon-button" aria-label={m.font_size_suggestions()} title={m.font_size_suggestions()}
         aria-haspopup="menu" aria-expanded={openMenu?.type === 'size'} aria-controls={openMenu?.type === 'size' ? 'font-size-menu' : undefined}
         disabled={disabled || !editor} onmousedown={(event) => event.preventDefault()}
@@ -966,7 +960,7 @@
     pointer-events: none;
   }
   .tool-group { display: flex; align-items: center; gap: 2px; }
-  .select-tools { flex-wrap: wrap; gap: 8px; }
+  .select-tools { gap: 8px; }
   .editor-tools > .tool-group + .tool-group { position: relative; }
   .editor-tools > .tool-group + .tool-group::before {
     content: '';
@@ -994,19 +988,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    width: auto;
     min-width: 154px;
-    height: var(--floating-control-height);
+    padding: 0 10px;
     border-color: var(--border);
     background: var(--surface);
     font-size: .875rem;
   }
-  .style-trigger :global(.style-caret) { translate: 0 var(--floating-control-content-offset); }
   .editor-tools .style-trigger:hover:enabled, .editor-tools .style-trigger[aria-expanded='true'] {
     border-color: var(--border-hover);
     background: var(--surface-hover);
   }
-  .editor-tools .zoom-trigger { min-width: 9rem; gap: 8px; font-variant-numeric: tabular-nums; }
+  .editor-tools .zoom-trigger { min-width: 82px; gap: 8px; font-variant-numeric: tabular-nums; }
   .editor-tools .font-trigger { min-width: 104px; max-width: 184px; }
   .font-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .editor-tools :global(.style-caret) {
@@ -1018,16 +1010,18 @@
     display: flex;
     background: var(--surface);
   }
-  .numeric-control .floating-field {
-    --field-padding-inline: 8px;
-    width: 9.5rem;
-  }
   .numeric-control input {
+    width: 58px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0 6px;
+    border: 1px solid var(--border);
     border-inline-end: 0;
+    color: inherit;
     background: transparent;
     font-size: .875rem;
   }
-  .editor-tools .numeric-toggle { height: auto; border-color: var(--border); }
+  .editor-tools .numeric-toggle { border-color: var(--border); }
   .numeric-control:focus-within :is(input, .numeric-toggle) { border-color: var(--border-hover); }
   .editor-tools .numeric-toggle[aria-expanded='true'] { background: var(--surface-hover); }
   .spacing-dialog { width: min(360px, calc(100% - 32px)); }
