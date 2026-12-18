@@ -36,7 +36,7 @@
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import TextExport from './TextExport.svelte';
-  import ProjectTrash, { renameShortcut, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
+  import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
   import { createItemDrag, moveRelative, type DropPosition, type DropTarget, type ItemLocation, type TextLocation } from './itemDrag';
   import { nextSidebarRow } from './sidebarNavigation';
@@ -45,6 +45,7 @@
   type TitledGroup = TitledItem & { memberIds: string[]; parentId?: string };
   type TitledSection = { items: TitledItem[]; groups: TitledGroup[]; expanded: boolean };
   type WorkspaceItem = Text | Collection | Character | TitledItem;
+  type TrashPreview = { title: string; text?: Text; character?: Character; list?: { items: string[]; emptyLabel: string } };
   const titledKinds = ['location', 'artifact', 'history-event'] as const;
   type TitledKind = typeof titledKinds[number];
   type GroupedItemKind = 'character' | TitledKind;
@@ -185,6 +186,8 @@
   let activeTitledGroup = $derived(titledSelection && titledSections[titledSelection.kind].groups.find((group) =>
     !group.trashed && group.id === titledSelection?.groupID && (!titledSelection.id || group.memberIds.includes(titledSelection.id))));
   let activeItem = $derived(activeText ?? activeCollection ?? activeCharacter ?? activeTitledItem ?? activeTitledGroup);
+  let trashSelection = $state.raw<TrashItemRef>();
+  let trashPreview = $derived(trashSelection && getTrashPreview(trashSelection));
   let lastSelection = $derived.by((): WorkspaceSelection | null => {
     if (activeText) return { kind: 'text', id: activeText.id, parentId: activeCollection?.id };
     if (activeCollection) return { kind: 'collection', id: activeCollection.id };
@@ -323,6 +326,7 @@
   let titleButton = $state<HTMLButtonElement>();
 
   $effect(() => { onDirtyChange(dirty); });
+  $effect(() => { if (trashSelection && !trashPreview) trashSelection = undefined; });
   $effect(() => {
     if (!sameSelection(lastSelection, savedSelection)) untrack(() => void saveProjectSettings());
   });
@@ -401,7 +405,7 @@
       return;
     }
 
-    if (!activeText) return;
+    if (!activeText || trashPreview) return;
     if (textEditor?.useZoomShortcut(event)) return;
 
     const exitWithEscape = event.key === 'Escape' && focusMode && !textEditor?.isEnteringUnicode();
@@ -530,6 +534,7 @@
   }
 
   function selectText(id: string, collectionID = '') {
+    trashSelection = undefined;
     if (!characterSelection && !titledSelection && activeTextID === id && activeCollectionID === collectionID) return;
     commitTitleEdit();
     if (activeTextID !== id && panel) panel.scrollTop = 0;
@@ -541,6 +546,7 @@
   }
 
   function selectCollection(id: string) {
+    trashSelection = undefined;
     commitTitleEdit();
     characterSelection = undefined;
     titledSelection = undefined;
@@ -549,6 +555,7 @@
   }
 
   function selectCharacter(id: string, groupID = '') {
+    trashSelection = undefined;
     if (characterSelection?.id === id && characterSelection.groupID === groupID) return;
     commitTitleEdit();
     activeTextID = '';
@@ -559,6 +566,7 @@
   }
 
   function selectTitledItem(kind: TitledKind, id: string, groupID = '') {
+    trashSelection = undefined;
     if (titledSelection?.kind === kind && titledSelection.id === id && titledSelection.groupID === groupID) return;
     commitTitleEdit();
     activeTextID = '';
@@ -1131,6 +1139,52 @@
     return 'name' in item ? item.name : item.title;
   }
 
+  function openTrashItem(target: TrashItemRef) {
+    commitTitleEdit();
+    trashSelection = target;
+  }
+
+  function memberTitles(ids: string[] | null | undefined, items: ReadonlyMap<string, WorkspaceItem>) {
+    return (ids ?? []).flatMap((id) => {
+      const item = items.get(id);
+      return item ? [itemTitle(item)] : [];
+    });
+  }
+
+  function getTrashPreview({ kind, id }: TrashItemRef): TrashPreview | undefined {
+    if (kind === 'text') {
+      const text = textsByID.get(id);
+      return text?.trashed ? { title: text.title, text } : undefined;
+    }
+    if (kind === 'collection') {
+      const collection = collectionsByID.get(id);
+      if (!collection?.trashed) return;
+      return { title: collection.title, list: { items: memberTitles(collection.textIds, textsByID), emptyLabel: m.empty_collection() } };
+    }
+    if (kind === 'character') {
+      const character = charactersByID.get(id);
+      return character?.trashed ? { title: character.name, character } : undefined;
+    }
+    if (kind === 'character-group') {
+      const group = characterGroups.find((group) => group.id === id);
+      if (!group?.trashed) return;
+      return { title: group.title, list: { items: memberTitles(group.characterIds, charactersByID), emptyLabel: m.empty_group() } };
+    }
+    const titledKind = titledKinds.find((candidate) => kind === candidate || kind === `${candidate}-group`);
+    if (!titledKind) return;
+    if (kind === titledKind) {
+      const item = titledItemsByID[titledKind].get(id);
+      return item?.trashed ? { title: item.title } : undefined;
+    }
+    const group = titledSections[titledKind].groups.find((group) => group.id === id);
+    if (!group?.trashed) return;
+    const items = memberTitles(group.memberIds, titledItemsByID[titledKind]);
+    if (titledKind === 'location') {
+      items.push(...titledSections.location.groups.filter((child) => child.parentId === id).map((child) => child.title));
+    }
+    return { title: group.title, list: { items, emptyLabel: m.empty_group() } };
+  }
+
   function editTitleLabel(title: string) {
     if (activeCharacter) return m.edit_character_name({ name: title });
     if (activeTitledOptions) return activeTitledItem ? activeTitledOptions.editItem({ title }) : activeTitledOptions.editGroup({ title });
@@ -1494,6 +1548,12 @@
   onpointermovecapture={moveSidebarDrag} onpointerupcapture={endSidebarDrag} onpointercancelcapture={endSidebarDrag}
   onblur={() => { endSidebarDrag(); cancelGroupedItemDrag(); }} onresize={() => endSidebarDrag()} />
 
+{#snippet projectMessages()}
+  {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
+  {#if settingsSaveError}<p class="error" role="alert">{settingsSaveError}</p>{/if}
+  {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
+{/snippet}
+
 {#snippet sidebarTitleEditor(Icon: typeof FileText, label: string, current = false)}
   {#if titleEdit}
     <div class="item-button sidebar-title-editor" aria-current={current ? 'true' : undefined}>
@@ -1508,7 +1568,7 @@
   {@const rowID = textRowID(text.id, collectionID)}
   {@const buttonID = `text-row-${rowID}`}
   {@const expanded = expandedTexts.has(rowID)}
-  {@const current = text.id === activeTextID && collectionID === activeCollectionID}
+  {@const current = !trashPreview && text.id === activeTextID && collectionID === activeCollectionID}
   {@const location = { kind: 'text' as const, id: text.id, collectionID }}
   <li>
     {#if titleEdit?.rowID === buttonID}
@@ -1552,7 +1612,7 @@
 {#snippet collectionRow(collection: Collection)}
   {@const buttonID = `collection-row-${collection.id}`}
   {@const expanded = expandedCollections.has(collection.id)}
-  {@const current = !activeText && collection.id === activeCollectionID}
+  {@const current = !trashPreview && !activeText && collection.id === activeCollectionID}
   {@const location = { kind: 'collection' as const, id: collection.id }}
   <li>
     {#if titleEdit?.rowID === buttonID}
@@ -1594,7 +1654,7 @@
   {@const isCharacter = kind === 'character'}
   {@const active = isCharacter ? activeCharacter : titledSelection?.kind === kind ? activeTitledItem : undefined}
   {@const activeGroup = isCharacter ? activeCharacterGroup : activeTitledGroup}
-  {@const current = active?.id === id && (activeGroup?.id ?? '') === groupID}
+  {@const current = !trashPreview && active?.id === id && (activeGroup?.id ?? '') === groupID}
   {@const Icon = kind === 'character' ? User : titledSectionOptions[kind].itemIcon}
   <li>
     {#if titleEdit?.rowID === rowID}
@@ -1703,7 +1763,7 @@
   {@const GroupIcon = titledSectionOptions[kind].groupIcon}
   {@const expanded = expandedTitledGroups[kind].has(group.id)}
   {@const rowID = `${kind}-group-row-${group.id}`}
-  {@const current = titledSelection?.kind === kind && !activeTitledItem && activeTitledGroup?.id === group.id}
+  {@const current = !trashPreview && titledSelection?.kind === kind && !activeTitledItem && activeTitledGroup?.id === group.id}
   <li data-group-kind={kind} data-group-drop={group.id}>
     {#if titleEdit?.rowID === rowID}
       {@render sidebarTitleEditor(GroupIcon, titledSectionOptions[kind].groupTitle(), current)}
@@ -1881,7 +1941,7 @@
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
   class:dragging-grouped-item={draggingGroupedItem}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
-  <ProjectTrash sources={trashSources} {sidebarCollapsed} disabled={leaving} onChange={saveItemChange}
+  <ProjectTrash sources={trashSources} activeItem={trashSelection} {sidebarCollapsed} disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange}
     onFocusSidebar={() => (sidebarCollapsed ? sidebarToggle : document.getElementById('texts-heading'))?.focus({ preventScroll: true })}
     children={sidebar} bind:this={projectTrash} />
 
@@ -1893,10 +1953,38 @@
       onlostpointercapture={endSidebarDrag} onkeydown={resizeSidebarWithKey}></div>
   {/if}
 
+  {#if trashPreview}
+    <main class="writing-area" aria-labelledby="trash-preview-title">
+      <header class="item-header">
+        <div class="item-heading"><h1 id="trash-preview-title">{trashPreview.title}</h1></div>
+        {@render projectMessages()}
+      </header>
+      {#if trashPreview.text}
+        <section class="writing-panel" aria-labelledby="trash-preview-title">
+          {#key trashPreview.text.id}
+            <TextEditor html={trashPreview.text.html} zoom={editorZoom} readOnly />
+          {/key}
+        </section>
+      {:else if trashPreview.character}
+        <CharacterDetails character={trashPreview.character} readOnly />
+      {:else if trashPreview.list}
+        <div class="trash-preview-list">
+          {#if trashPreview.list.items.length}
+            <ul>
+              {#each trashPreview.list.items as item}<li>{item}</li>{/each}
+            </ul>
+          {:else}
+            <p>{trashPreview.list.emptyLabel}</p>
+          {/if}
+        </div>
+      {/if}
+    </main>
+  {/if}
+
   {#if activeItem}
     {@const title = itemTitle(activeItem)}
     {@const detailTitleEdit = titleEdit?.rowID ? undefined : titleEdit}
-    <main class="writing-area">
+    <main class="writing-area" class:preview-hidden={!!trashPreview} inert={!!trashPreview}>
       <header class="item-header" hidden={focusMode}>
         {#if activeText && activeCollection}
           {@const collection = activeCollection}
@@ -1936,9 +2024,7 @@
             items={collectionKinds} value={activeCollection.kind} disabled={leaving} wide alignRight onChoose={changeCollectionKind} />
         {/if}
         <span class="save-status" role="status">{saving ? m.saving() : dirty ? m.unsaved() : m.saved()}</span>
-        {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
-        {#if settingsSaveError}<p class="error" role="alert">{settingsSaveError}</p>{/if}
-        {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
+        {@render projectMessages()}
       </header>
       {#if activeText}
         <section class="writing-panel" id="text-editor" aria-label={activeText.title} bind:this={panel}>
@@ -1968,7 +2054,7 @@
       {/if}
     </main>
   {:else}
-    <main class="empty-workspace">
+    <main class="empty-workspace" class:preview-hidden={!!trashPreview} inert={!!trashPreview}>
       <h1>{m.project_no_works()}</h1>
       <div class="empty-actions">
         <button class="primary" type="button" onclick={() => showAddText()} disabled={leaving}>
@@ -1978,9 +2064,7 @@
           <LibraryBig size={16} aria-hidden="true" /> {m.create_collection()}
         </button>
       </div>
-      {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
-      {#if settingsSaveError}<p class="error" role="alert">{settingsSaveError}</p>{/if}
-      {#if project.warning}<p class="error" role="alert">{project.warning}</p>{/if}
+      {@render projectMessages()}
     </main>
   {/if}
 </div>
@@ -2055,6 +2139,8 @@
     grid-template-rows: minmax(0, 1fr);
     height: 100dvh;
   }
+  .workspace > main { grid-area: -2 / -2 / -1 / -1; }
+  .preview-hidden { visibility: hidden; }
   .sidebar-collapsed, .focus-mode { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     display: flex;
@@ -2297,6 +2383,11 @@
   .save-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .item-header .error { width: 100%; margin: 0; }
   .writing-panel { overflow: auto; }
+  #trash-preview-title { overflow-wrap: anywhere; }
+  .trash-preview-list { overflow: auto; padding: 18px clamp(16px, 3vw, 36px); }
+  .trash-preview-list ul { max-width: 56rem; margin: 0; padding: 0; list-style: none; }
+  .trash-preview-list li { padding: 11px 8px; border-block-end: 1px solid var(--border); overflow-wrap: anywhere; }
+  .trash-preview-list p { color: var(--muted); font-size: .875rem; }
   .focus-hint {
     position: absolute;
     z-index: 3;

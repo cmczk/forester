@@ -44,10 +44,12 @@
   import PopupMenu from './PopupMenu.svelte';
   import { nextSidebarRow } from './sidebarNavigation';
 
-  let { sources, sidebarCollapsed, disabled, onChange, onFocusSidebar, children }: {
+  let { sources, activeItem, sidebarCollapsed, disabled, onOpen, onChange, onFocusSidebar, children }: {
     sources: readonly TrashSource[];
+    activeItem?: TrashItemRef;
     sidebarCollapsed: boolean;
     disabled: boolean;
+    onOpen: (target: TrashItemRef) => void;
     onChange: () => void;
     onFocusSidebar: () => void;
     children: Snippet<[Snippet]>;
@@ -229,7 +231,12 @@
             {@const target = { kind: source.kind, id: item.id }}
             <li class="trash-row">
               <button type="button" class="item-button" data-trash-kind={source.kind} data-trash-id={item.id} title={item.title} {disabled}
-                aria-haspopup="menu" onclick={(event) => showMenu(event, target)} oncontextmenu={(event) => showMenu(event, target)}
+                aria-current={activeItem?.kind === target.kind && activeItem.id === target.id ? 'true' : undefined}
+                aria-haspopup="menu" onclick={(event) => {
+                  dismissMenu(false);
+                  onOpen(target);
+                  event.currentTarget.focus({ preventScroll: true });
+                }} oncontextmenu={(event) => showMenu(event, target)}
                 onkeydown={(event) => { showMenu(event, target); nextSidebarRow(event)?.focus(); }}>
                 <source.icon size={16} aria-hidden="true" />
                 <span class="item-name">{item.title}</span>
@@ -281,6 +288,11 @@
   .sidebar-trash { margin-top: 12px; }
   .trash-row { display: flex; align-items: center; gap: 2px; }
   .trash-row .item-button { flex: 1; padding-inline-end: 4px; }
+  .trash-row .item-button[aria-current='true'] {
+    box-shadow: inset 2px 0 var(--accent);
+    color: var(--accent);
+    background: var(--surface-hover);
+  }
   .trash-row .icon-button {
     flex: none;
     width: 30px;

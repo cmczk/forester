@@ -25,15 +25,17 @@
     ParagraphSpacingExtension, type ParagraphSpacing } from './paragraphSpacing';
   import PopupMenu from './PopupMenu.svelte';
 
-  let { html, onChange, onHeadingsChange, disabled, focusMode, onFocusMode, zoom = $bindable() }: {
+  let { html, onChange, onHeadingsChange, disabled: locked = false, readOnly = false, focusMode = false, onFocusMode, zoom = $bindable() }: {
     html: string;
-    onChange: (html: string) => void;
-    onHeadingsChange: (headings: TextHeading[]) => void;
-    disabled: boolean;
-    focusMode: boolean;
-    onFocusMode: () => void;
+    onChange?: (html: string) => void;
+    onHeadingsChange?: (headings: TextHeading[]) => void;
+    disabled?: boolean;
+    readOnly?: boolean;
+    focusMode?: boolean;
+    onFocusMode?: () => void;
     zoom: number;
   } = $props();
+  let disabled = $derived(locked || readOnly);
 
   let surface: HTMLDivElement;
   let toolbar: HTMLDivElement;
@@ -87,7 +89,7 @@
   let sizeControl = $state<HTMLDivElement>();
   let sizeInput = $state<HTMLInputElement>();
   let spacingTrigger = $state<HTMLButtonElement>();
-  let spacingDialog: HTMLDialogElement;
+  let spacingDialog = $state<HTMLDialogElement>();
   let spacing = $state.raw<ReturnType<typeof getParagraphSpacing>>();
   let selectedSpacing = $derived(spacing?.defaultLineHeight ? 'default' : spacingItems.find(({ value }) => value === spacing?.lineHeight)?.value);
   let spacingDraft = $state({ lineHeight: '', marginTop: '', marginBottom: '' });
@@ -236,6 +238,7 @@
     let pageCountChanged = false;
     const instance = new Editor({
       element: surface,
+      editable: !disabled,
       extensions: [
         StarterKit.configure({ link: false, heading: { levels: [...headingLevels] } }),
         paragraphStyleShortcuts, dashInput, TextStyle, FontFamily, FontSize, ParagraphSpacingExtension,
@@ -243,8 +246,8 @@
       content: html,
       editorProps: {
         attributes: { class: 'writing-typography', role: 'textbox', 'aria-multiline': 'true',
-          'aria-label': m.editor_content(), spellcheck: 'true' },
-        handleKeyDown: (view, event) => handleUnicodeKey(view, event) || moveAcrossPageBreak(view, event),
+          'aria-label': m.editor_content(), 'aria-readonly': String(readOnly), spellcheck: String(!readOnly) },
+        handleKeyDown: (view, event) => view.editable && (handleUnicodeKey(view, event) || moveAcrossPageBreak(view, event)),
         handleDOMEvents: {
           keyup: handleUnicodeKeyUp,
           compositionstart: () => {
@@ -264,7 +267,7 @@
       onUpdate: ({ editor }) => {
         hasEditorContent = !editor.isEmpty;
         schedulePagination(true);
-        onChange(editor.getHTML());
+        onChange?.(editor.getHTML());
         reportHeadings(editor);
       },
     });
@@ -437,6 +440,7 @@
   });
 
   function reportHeadings(editor: Editor) {
+    if (!onHeadingsChange) return;
     const headings: TextHeading[] = [];
     editor.state.doc.descendants((node) => {
       if (node.type.name === 'heading') {
@@ -742,8 +746,8 @@
       for (const { attribute } of spacingFields) {
         spacingDraft[attribute] = formatDecimal(spacing?.[attribute]);
       }
-      spacingDialog.querySelectorAll('input').forEach((input) => input.setCustomValidity(''));
-      spacingDialog.showModal();
+      spacingDialog?.querySelectorAll('input').forEach((input) => input.setCustomValidity(''));
+      spacingDialog?.showModal();
     } else {
       applyParagraphSpacing(editor, { lineHeight: value === 'default' ? null : value }, true);
     }
@@ -767,7 +771,7 @@
       attrs[attribute] = amount;
     }
     applyParagraphSpacing(editor, attrs, false);
-    spacingDialog.close();
+    spacingDialog?.close();
   }
 </script>
 
@@ -781,7 +785,7 @@
   {/each}
 {/snippet}
 
-<div class="editor-tools" bind:this={toolbar} hidden={focusMode}>
+<div class="editor-tools" bind:this={toolbar} hidden={focusMode || readOnly}>
   <div class="tool-group" role="group" aria-label={m.edit_history()}>
     <button class="icon-button" type="button" title={m.undo_shortcut({ modifier })} aria-label={m.undo()} disabled={disabled || !canUndo}
       onmousedown={(event) => event.preventDefault()} onclick={() => editor?.chain().focus().undo().run()}>
@@ -889,26 +893,28 @@
     anchor={spacingTrigger} selected={selectedSpacing} onChoose={chooseSpacing} onDismiss={dismissMenu} />
 {/if}
 
-<dialog class="spacing-dialog" bind:this={spacingDialog} aria-labelledby="spacing-title"
-  onclose={() => { if (!disabled) focusText(); }}>
-  <form onsubmit={saveSpacing}>
-    <h2 id="spacing-title">{m.custom_spacing()}</h2>
-    <div class="form-fields">
-      {#each spacingFields as { attribute, label } (attribute)}
-        <div class="floating-field">
-          <input class="floating-control" id={`spacing-${attribute}`} name={attribute} type="text" inputmode="decimal" autocomplete="off"
-            placeholder={spacing?.[attribute] === undefined ? m.mixed_values() : m.default_value()}
-            bind:value={spacingDraft[attribute]} oninput={(event) => event.currentTarget.setCustomValidity('')} />
-          <label class="floating-label" for={`spacing-${attribute}`}>{label}</label>
-        </div>
-      {/each}
-    </div>
-    <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => spacingDialog.close()}>{m.cancel()}</button>
-      <button class="primary" type="submit">{m.apply()}</button>
-    </div>
-  </form>
-</dialog>
+{#if !readOnly}
+  <dialog class="spacing-dialog" bind:this={spacingDialog} aria-labelledby="spacing-title"
+    onclose={() => { if (!disabled) focusText(); }}>
+    <form onsubmit={saveSpacing}>
+      <h2 id="spacing-title">{m.custom_spacing()}</h2>
+      <div class="form-fields">
+        {#each spacingFields as { attribute, label } (attribute)}
+          <div class="floating-field">
+            <input class="floating-control" id={`spacing-${attribute}`} name={attribute} type="text" inputmode="decimal" autocomplete="off"
+              placeholder={spacing?.[attribute] === undefined ? m.mixed_values() : m.default_value()}
+              bind:value={spacingDraft[attribute]} oninput={(event) => event.currentTarget.setCustomValidity('')} />
+            <label class="floating-label" for={`spacing-${attribute}`}>{label}</label>
+          </div>
+        {/each}
+      </div>
+      <div class="dialog-actions">
+        <button class="secondary" type="button" onclick={() => spacingDialog?.close()}>{m.cancel()}</button>
+        <button class="primary" type="submit">{m.apply()}</button>
+      </div>
+    </form>
+  </dialog>
+{/if}
 
 <div class="pages-area" style:--page-scale={zoom / 100} style:--page-count={pageCount}>
   <div class="page-stack" bind:this={pageStack}>
