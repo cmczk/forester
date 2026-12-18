@@ -45,7 +45,6 @@
   let restoreZoomViewport: (() => void) | undefined;
   let pageCount = $state(1);
   let editor = $state.raw<Editor | null>(null);
-  let hasEditorContent = $state(false);
   let unicodeEntry = $state<{ hex: string; invalid: boolean; acceptOnRelease: boolean }>();
   const modifier = /Mac|iP(hone|[oa]d)/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
   const headingLevels = [1, 2, 3] as const;
@@ -265,14 +264,12 @@
         updateToolbar(editor);
       }),
       onUpdate: ({ editor }) => {
-        hasEditorContent = !editor.isEmpty;
         schedulePagination(true);
         onChange?.(editor.getHTML());
         reportHeadings(editor);
       },
     });
     editor = instance;
-    hasEditorContent = !instance.isEmpty;
 
     function moveAcrossPageBreak(view: Editor['view'], event: KeyboardEvent): boolean {
       const { key, shiftKey, altKey, ctrlKey, metaKey, isComposing } = event;
@@ -918,7 +915,7 @@
 
 <div class="pages-area" style:--page-scale={zoom / 100} style:--page-count={pageCount}>
   <div class="page-stack" bind:this={pageStack}>
-    <div class="writing-pages floating-field" class:has-value={hasEditorContent}
+    <div class="writing-pages"
       style:--editor-placeholder={JSON.stringify(m.editor_placeholder())}
       style:--paragraph-line-height={paragraphLineHeight} style:--heading-line-height={headingLineHeight}>
       <div class="page-flow" aria-hidden="true" bind:this={pageFlow}>
@@ -927,7 +924,6 @@
           <div class="page-separator"></div>
         {/each}
       </div>
-      <span class="floating-label" aria-hidden="true">{m.editor_content()}</span>
       <div bind:this={surface}></div>
       <div class="editor-caret" bind:this={editorCaret} aria-hidden="true" hidden></div>
     </div>
@@ -1061,12 +1057,6 @@
     zoom: var(--page-scale);
     overflow: clip;
     isolation: isolate;
-  }
-  .writing-pages > .floating-label {
-    --label-offset: 0px;
-    --floating-label-offset: -30px;
-    inset-inline: var(--page-margin);
-    inset-block-start: var(--page-margin);
   }
   .page-flow { display: contents; }
   .page-body, .page-separator { float: left; clear: left; pointer-events: none; }

@@ -1819,11 +1819,8 @@
             <span class="item-title-field">
               <span class="item-title-measure" aria-hidden="true">{detailTitleEdit?.draft ?? title}</span>
               {#if detailTitleEdit}
-                <span class="floating-field">
-                  <input class="floating-control item-title-input" id="workspace-item-title" type="text" placeholder=" " autocomplete="off"
-                    enterkeyhint="done" bind:this={titleInput} bind:value={detailTitleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
-                  <label class="floating-label" for="workspace-item-title">{activeTitleField}</label>
-                </span>
+                <input class="item-title-input" id="workspace-item-title" type="text" aria-label={activeTitleField} autocomplete="off"
+                  enterkeyhint="done" bind:this={titleInput} bind:value={detailTitleEdit.draft} onblur={commitTitleEdit} onkeydown={handleTitleKey} />
               {:else}
                 <button class="item-title-button" type="button" bind:this={titleButton} {title}
                   aria-label={editTitleLabel(title)}
@@ -2173,17 +2170,15 @@
   .parent-collection:hover:enabled { color: var(--accent); background: var(--surface-hover); }
   .parent-collection :global(svg) { flex-shrink: 0; }
   .item-title-field { position: relative; display: block; width: fit-content; min-width: min(4ch, 100%); max-width: 100%; }
-  .item-title-button, .item-title-measure {
+  .item-title-button, .item-title-measure, .item-title-input {
     min-height: 36px;
     padding: 4px 8px;
     border: 1px solid transparent;
     letter-spacing: inherit;
   }
   .item-title-measure { display: block; padding-inline-end: 10px; overflow: hidden; white-space: pre; visibility: hidden; }
-  .item-title-button, .item-title-field > .floating-field { position: absolute; inset: 0; }
+  .item-title-button, .item-title-input { position: absolute; inset: 0; width: 100%; color: inherit; }
   .item-title-button {
-    width: 100%;
-    color: inherit;
     background: transparent;
     text-align: left;
     overflow: hidden;
@@ -2192,12 +2187,14 @@
   }
   .item-title-button:enabled { cursor: text; }
   .item-title-button:hover:enabled { border-color: var(--border-hover); }
-  .item-title-field:has(> .floating-field) { min-width: min(12rem, 100%); }
-  .item-title-field:has(> .floating-field) .item-title-measure {
-    min-height: calc(1.25em + var(--floating-control-padding-start) + var(--floating-input-padding-end) + 2px);
-    padding-inline: 13px;
+  .item-title-field:has(> .item-title-input) { min-width: min(12rem, 100%); }
+  .item-title-input {
+    height: 100%;
+    border-color: var(--border);
+    background: var(--inset);
   }
-  .item-title-input { height: 100%; letter-spacing: inherit; }
+  .item-title-input:focus { border-color: var(--accent); }
+  .item-title-input:focus-visible { outline-offset: -2px; }
   .save-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .item-header .error { width: 100%; margin: 0; }
   .writing-panel { overflow: auto; }
