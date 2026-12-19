@@ -85,6 +85,7 @@ type Document struct {
 	ArtifactGroups     []ArtifactGroup
 	HistoryEvents      []HistoryEvent
 	HistoryEventGroups []HistoryEventGroup
+	IdeaNotes          []IdeaNote
 	Revision           string
 }
 
@@ -115,6 +116,7 @@ type projectManifest struct {
 	ArtifactGroups     []ArtifactGroup     `json:"artifactGroups,omitempty"`
 	HistoryEvents      []HistoryEvent      `json:"historyEvents,omitempty"`
 	HistoryEventGroups []HistoryEventGroup `json:"historyEventGroups,omitempty"`
+	IdeaNotes          []IdeaNote          `json:"ideaNotes,omitempty"`
 }
 
 func Create(title, directory string, createDirectory bool) (Document, error) {
@@ -134,7 +136,7 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 
 	texts := []Text{}
 	collections := []Collection{}
-	metadata, err := makeManifest(title, texts, collections, []RootItem{}, nil, nil, nil, nil, nil, nil, nil, nil)
+	metadata, err := makeManifest(title, texts, collections, []RootItem{}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		return Document{}, err
 	}
@@ -216,6 +218,7 @@ func Filename(title, extension, fallback string) string {
 func makeManifest(title string, texts []Text, collections []Collection, rootOrder []RootItem,
 	characters []Character, characterGroups []CharacterGroup, locations []Location, locationGroups []LocationGroup,
 	artifacts []Artifact, artifactGroups []ArtifactGroup, historyEvents []HistoryEvent, historyEventGroups []HistoryEventGroup,
+	ideaNotes []IdeaNote,
 ) (projectManifest, error) {
 	metadata := projectManifest{
 		Title:              title,
@@ -231,6 +234,7 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 		ArtifactGroups:     make([]ArtifactGroup, 0, len(artifactGroups)),
 		HistoryEvents:      make([]HistoryEvent, 0, len(historyEvents)),
 		HistoryEventGroups: make([]HistoryEventGroup, 0, len(historyEventGroups)),
+		IdeaNotes:          ideaNotes,
 	}
 	for _, text := range texts {
 		if len(text.HTML) > maxTextSize {
@@ -392,6 +396,9 @@ func (metadata projectManifest) validateContents() error {
 	if err := validateArtifacts(metadata.Artifacts, metadata.ArtifactGroups); err != nil {
 		return err
 	}
+	if err := validateIdeaNotes(metadata.IdeaNotes); err != nil {
+		return err
+	}
 	return validateHistory(metadata.HistoryEvents, metadata.HistoryEventGroups)
 }
 
@@ -522,6 +529,7 @@ func Open(path string) (Document, error) {
 		ArtifactGroups:     metadata.ArtifactGroups,
 		HistoryEvents:      metadata.HistoryEvents,
 		HistoryEventGroups: metadata.HistoryEventGroups,
+		IdeaNotes:          metadata.IdeaNotes,
 		Revision:           metadata.Revision,
 	}, nil
 }

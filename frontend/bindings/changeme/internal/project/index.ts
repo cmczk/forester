@@ -14,6 +14,7 @@ export type {
     Collection,
     HistoryEvent,
     HistoryEventGroup,
+    IdeaNote,
     Location,
     LocationGroup,
     Project,

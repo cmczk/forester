@@ -50,6 +50,7 @@ type OpenedProject struct {
 	ArtifactGroups        []project.ArtifactGroup     `json:"artifactGroups"`
 	HistoryEvents         []project.HistoryEvent      `json:"historyEvents"`
 	HistoryEventGroups    []project.HistoryEventGroup `json:"historyEventGroups"`
+	IdeaNotes             []project.IdeaNote          `json:"ideaNotes"`
 	Revision              string                      `json:"revision"`
 	EditorZoom            int                         `json:"editorZoom"`
 	SidebarWidth          int                         `json:"sidebarWidth"`
@@ -368,7 +369,7 @@ func (s *ProjectService) Save(path, revision string, texts []project.Text, colle
 	locations []project.Location, locationGroups []project.LocationGroup,
 	artifacts []project.Artifact, artifactGroups []project.ArtifactGroup,
 	historyEvents []project.HistoryEvent, historyEventGroups []project.HistoryEventGroup, workspaceOrder map[string][]string,
-	imageIDs []string,
+	imageIDs []string, ideaNotes []project.IdeaNote,
 ) (string, error) {
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
@@ -382,6 +383,7 @@ func (s *ProjectService) Save(path, revision string, texts []project.Text, colle
 		artifacts, artifactGroups, historyEvents, historyEventGroups, project.SaveOptions{
 			WorkspaceOrder: workspaceOrder,
 			EntityImages:   entityImages,
+			IdeaNotes:      &ideaNotes,
 		})
 	if err != nil {
 		return "", i18n.Errorf("native_project_save_failed", err)
@@ -548,7 +550,8 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 		Locations: document.Locations, LocationGroups: document.LocationGroups,
 		Artifacts: document.Artifacts, ArtifactGroups: document.ArtifactGroups,
 		HistoryEvents: document.HistoryEvents, HistoryEventGroups: document.HistoryEventGroups,
-		Revision: document.Revision, EditorZoom: defaultEditorZoom, SidebarWidth: defaultSidebarWidth,
+		IdeaNotes: document.IdeaNotes,
+		Revision:  document.Revision, EditorZoom: defaultEditorZoom, SidebarWidth: defaultSidebarWidth,
 	}
 	var warnings []string
 	if isNew {

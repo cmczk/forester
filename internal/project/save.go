@@ -60,6 +60,7 @@ func openEditableProjectArchive(path string) (_ *editableProjectArchive, err err
 type SaveOptions struct {
 	WorkspaceOrder map[string][]string
 	EntityImages   map[string]PreparedEntityImage
+	IdeaNotes      *[]IdeaNote // nil preserves the existing notes
 }
 
 func Save(path, revision string, texts []Text, collections []Collection, rootOrder []RootItem,
@@ -76,17 +77,22 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 	if previous.Revision != revision {
 		return "", ErrChanged
 	}
+	workspaceOrder := previous.WorkspaceOrder
+	ideaNotes := previous.IdeaNotes
+	var images map[string]PreparedEntityImage
+	if len(options) > 0 {
+		workspaceOrder = options[0].WorkspaceOrder
+		images = options[0].EntityImages
+		if options[0].IdeaNotes != nil {
+			ideaNotes = *options[0].IdeaNotes
+		}
+	}
 	metadata, err := makeManifest(previous.Title, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups,
-		artifacts, artifactGroups, historyEvents, historyEventGroups)
+		artifacts, artifactGroups, historyEvents, historyEventGroups, ideaNotes)
 	if err != nil {
 		return "", err
 	}
-	metadata.WorkspaceOrder = previous.WorkspaceOrder
-	var images map[string]PreparedEntityImage
-	if len(options) > 0 {
-		metadata.WorkspaceOrder = options[0].WorkspaceOrder
-		images = options[0].EntityImages
-	}
+	metadata.WorkspaceOrder = workspaceOrder
 	added, err := source.prepareEntityImages(metadata, images)
 	if err != nil {
 		return "", err

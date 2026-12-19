@@ -20,6 +20,7 @@
   import Globe from '@lucide/svelte/icons/globe';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LibraryBig from '@lucide/svelte/icons/library-big';
+  import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import MapPin from '@lucide/svelte/icons/map-pin';
   import MapPinPlus from '@lucide/svelte/icons/map-pin-plus';
   import MapPinned from '@lucide/svelte/icons/map-pinned';
@@ -34,13 +35,14 @@
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import { CollectionKind, TextKind, type Artifact, type Character, type CharacterGroup, type Collection,
-    type HistoryEvent, type Location, type LocationGroup, type Text } from '../bindings/changeme/internal/project';
+    type HistoryEvent, type IdeaNote, type Location, type LocationGroup, type Text } from '../bindings/changeme/internal/project';
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import EntityDetails, { type EntityField, type EntityTextareaField, type FormVisibilityScope } from './EntityDetails.svelte';
   import EntityImage, { imageFormSection, type EntityImageUpload, type ImageTarget } from './EntityImage.svelte';
   import PopupMenu from './PopupMenu.svelte';
+  import ProjectIdeas from './ProjectIdeas.svelte';
   import TextExport from './TextExport.svelte';
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
@@ -59,11 +61,12 @@
   type TrashPreview = {
     title: string;
     text?: Text;
+    ideaNote?: IdeaNote;
     entity?: { kind: GroupedItemKind; item: Character | TitledItem };
     list?: { item: Collection | CharacterGroup | TitledGroup; icon: typeof FileText; items: string[]; emptyLabel: string };
   };
   const titledKinds = ['location', 'artifact', 'history-event'] as const;
-  const sidebarSections = ['text', 'character', ...titledKinds, 'trash'] as const;
+  const sidebarSections = ['text', 'character', ...titledKinds, 'ideas', 'trash'] as const;
   type TitledKind = typeof titledKinds[number];
   type SidebarSection = typeof sidebarSections[number];
   type GroupedItemKind = 'character' | TitledKind;
@@ -75,7 +78,7 @@
     run: () => void;
   };
   type SidebarMenuAction = SectionAction['value'] | SidebarSection | 'sort' | 'hide';
-  type WorkspaceSelection = ProjectSelection & { kind: 'text' | 'collection' | GroupedItemKind };
+  type WorkspaceSelection = ProjectSelection & { kind: 'text' | 'collection' | GroupedItemKind | 'ideas' };
   const titledSectionOptions = {
     location: {
       id: 'world', label: m.world, icon: Globe, itemIcon: MapPin, groupIcon: MapPinned, addIcon: MapPinPlus,
@@ -115,6 +118,7 @@
     text: { label: m.works, icon: BookOpen },
     character: { label: m.characters, icon: Users },
     ...titledSectionOptions,
+    ideas: { label: m.ideas, icon: Lightbulb },
     trash: { label: m.trash, icon: Trash2 },
   };
   const entityItemIcon = (kind: GroupedItemKind) => kind === 'character' ? User : titledSectionOptions[kind].itemIcon;
@@ -181,19 +185,22 @@
   let charactersByID = $derived(characterTree.itemsByID);
   let locationGroupsByID = $derived(locationTree.foldersByID);
   let visibleRootOrder = $derived(treeRows('text'));
+  let ideaNotes = $state<IdeaNote[]>(project.ideaNotes ?? []);
+  let activeIdeaNotes = $derived(ideaNotes.filter((note) => !note.trashed));
   const restoredSelection = untrack(() => restoreSelection(project.lastSelection));
   const initialSelection = restoredSelection ?? untrack((): WorkspaceSelection | undefined => {
     const item = visibleRootOrder[0];
     return item && { kind: item.folder ? 'collection' : 'text', id: item.id };
   });
   const initialParentID = initialSelection?.parentId ?? '';
+  let ideasOpen = $state(initialSelection?.kind === 'ideas');
   let activeTextID = $state(initialSelection?.kind === 'text' ? initialSelection.id : '');
   let selectedCollectionID = $state(initialSelection?.kind === 'collection' ? initialSelection.id : '');
   let activeCollectionID = $derived(activeTextID ? textTree.parentByItem.get(activeTextID) ?? '' : selectedCollectionID);
   let activeCharacterID = $state(initialSelection?.kind === 'character' ? initialSelection.id : '');
   let selectedCharacterGroupID = $state(initialSelection?.kind === 'character' && !initialSelection.id ? initialParentID : '');
   let titledSelection = $state.raw<{ kind: TitledKind; id: string; groupID: string } | undefined>(
-    initialSelection && initialSelection.kind !== 'text' && initialSelection.kind !== 'collection' && initialSelection.kind !== 'character'
+    initialSelection && initialSelection.kind !== 'text' && initialSelection.kind !== 'collection' && initialSelection.kind !== 'character' && initialSelection.kind !== 'ideas'
       ? { kind: initialSelection.kind, id: initialSelection.id, groupID: initialSelection.id ? '' : initialParentID } : undefined);
   let activeText = $derived(textsByID.get(activeTextID));
   let activeCollection = $derived(collectionsByID.get(activeCollectionID));
@@ -216,6 +223,7 @@
   let trashSelection = $state.raw<TrashItemRef>();
   let trashPreview = $derived(trashSelection && getTrashPreview(trashSelection));
   let lastSelection = $derived.by((): WorkspaceSelection | null => {
+    if (ideasOpen) return { kind: 'ideas', id: '' };
     if (activeText) return { kind: 'text', id: activeText.id, parentId: activeCollection?.id };
     if (activeCollection) return { kind: 'collection', id: activeCollection.id, parentId: parentCollection?.id };
     if (activeCharacter) return { kind: 'character', id: activeCharacter.id, parentId: activeCharacterGroup?.id };
@@ -234,6 +242,13 @@
   let activeSidebarSection: SidebarSection = $derived(activeCharacter || selectedCharacterGroup ? 'character' : titledSelection?.kind ?? 'text');
   let revealList = $derived(activeSidebarSection === 'character' ? 'characters-list' : activeTitledOptions ? `${activeTitledOptions.id}-list` : 'texts-list');
   let trashSources: TrashSource[] = $derived([
+    {
+      kind: 'idea-note', items: ideaNotes.map((note) => ({ id: note.id, title: ideaNoteTitle(note), trashed: note.trashed })),
+      icon: Lightbulb, menuLabel: m.idea_note_actions(),
+      deleteTitle: (title) => m.delete_idea_note_confirm({ title }), deleteDescription: m.delete_idea_note_description(),
+      moveToTrash: (id) => setIdeaNoteTrashed(id, true), restore: (id) => setIdeaNoteTrashed(id, false),
+      deletePermanently: (id) => { ideaNotes = ideaNotes.filter((note) => note.id !== id); },
+    },
     {
       kind: 'text', items: texts, icon: FileText, menuLabel: m.work_actions(), deleteTitle: (title) => m.delete_work_confirm({ title }),
       deleteDescription: m.delete_work_description(),
@@ -349,6 +364,7 @@
   let addCollectionDialog: HTMLDialogElement;
   let addNamedItemDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
+  let projectIdeas = $state<ReturnType<typeof ProjectIdeas>>();
   let projectTrash: ReturnType<typeof ProjectTrash>;
   let textExport: ReturnType<typeof TextExport>;
   let newTextTitle = $state('');
@@ -458,7 +474,12 @@
       return;
     }
 
-    if (!activeText || trashPreview) return;
+    if (trashPreview) return;
+    if (ideasOpen) {
+      projectIdeas?.useFitShortcut(event);
+      return;
+    }
+    if (!activeText) return;
     if (textEditor?.useZoomShortcut(event)) return;
 
     const exitWithEscape = event.key === 'Escape' && focusMode && !textEditor?.isEnteringUnicode();
@@ -678,7 +699,7 @@
           $state.snapshot(titledSections.artifact.groups).map(({ memberIds, ...group }) => ({ ...group, artifactIds: memberIds })),
           $state.snapshot(titledSections['history-event'].items),
           $state.snapshot(titledSections['history-event'].groups).map(({ memberIds, ...group }) => ({ ...group, eventIds: memberIds })),
-          $state.snapshot(workspaceOrder), uploads);
+          $state.snapshot(workspaceOrder), uploads, $state.snapshot(ideaNotes));
         for (const id of uploads) pendingEntityImages.delete(id);
         savedEdits = savingEdits;
       }
@@ -693,6 +714,7 @@
 
   function selectText(id: string, collectionID = '') {
     trashSelection = undefined;
+    ideasOpen = false;
     if (!activeCharacterID && !selectedCharacterGroupID && !titledSelection && activeTextID === id && activeCollectionID === collectionID) return;
     commitTitleEdit();
     if (activeTextID !== id && panel) panel.scrollTop = 0;
@@ -706,6 +728,7 @@
 
   function selectCollection(id: string) {
     trashSelection = undefined;
+    ideasOpen = false;
     commitTitleEdit();
     activeCharacterID = '';
     selectedCharacterGroupID = '';
@@ -717,6 +740,7 @@
 
   function selectCharacter(id: string, groupID = '') {
     trashSelection = undefined;
+    ideasOpen = false;
     const selectedGroupID = id ? '' : groupID;
     if (activeCharacterID === id && selectedCharacterGroupID === selectedGroupID) return;
     commitTitleEdit();
@@ -730,6 +754,7 @@
 
   function selectTitledItem(kind: TitledKind, id: string, groupID = '') {
     trashSelection = undefined;
+    ideasOpen = false;
     if (titledSelection?.kind === kind && titledSelection.id === id && titledSelection.groupID === (id ? '' : groupID)) return;
     commitTitleEdit();
     activeTextID = '';
@@ -747,6 +772,7 @@
   function restoreSelection(saved: ProjectSelection | null | undefined): WorkspaceSelection | undefined {
     if (!saved) return;
     const { kind, id, parentId } = saved;
+    if (kind === 'ideas') return { kind, id: '' };
     if (kind === 'text') {
       const text = textsByID.get(id);
       if (text && !text.trashed) return { kind, id, parentId: textTree.parentByItem.get(id) };
@@ -1146,6 +1172,55 @@
     void save();
   }
 
+  function openIdeas() {
+    commitTitleEdit();
+    trashSelection = undefined;
+    activeTextID = '';
+    selectedCollectionID = '';
+    activeCharacterID = '';
+    selectedCharacterGroupID = '';
+    titledSelection = undefined;
+    ideasOpen = true;
+  }
+
+  function ideaNoteTitle(note: IdeaNote) {
+    return note.text.trim().split('\n', 1)[0].trim().slice(0, 72) || m.untitled_idea_note();
+  }
+
+  function createIdeaNote(geometry: Pick<IdeaNote, 'x' | 'y' | 'width' | 'height'>) {
+    const id = newItemID();
+    ideaNotes.push({ id, text: '', ...geometry });
+    recordEdit();
+    return id;
+  }
+
+  function editIdeaNote(note: IdeaNote, changes: Partial<Omit<IdeaNote, 'id' | 'trashed'>>) {
+    const fields = Object.keys(changes) as (keyof typeof changes)[];
+    if (fields.every((field) => changes[field] === note[field])) return;
+    Object.assign(note, changes);
+    recordEdit();
+  }
+
+  function setIdeaNoteTrashed(id: string, trashed: boolean) {
+    const note = ideaNotes.find((note) => note.id === id);
+    if (note) note.trashed = trashed;
+  }
+
+  function showIdeaNoteMenu(event: TrashMenuEvent<HTMLElement>, note: IdeaNote) {
+    projectTrash.showMenu(event, { kind: 'idea-note', id: note.id }, {
+      onDuplicate: async () => {
+        const id = newItemID();
+        let { x, y } = note;
+        const positions = new Set(activeIdeaNotes.map((other) => `${other.x},${other.y}`));
+        do { x += 24; y += 24; } while (positions.has(`${x},${y}`));
+        ideaNotes.push({ ...note, id, x, y });
+        saveItemChange();
+        await tick();
+        document.getElementById(`idea-note-${id}`)?.focus({ preventScroll: true });
+      },
+    });
+  }
+
   function updateTextHeadings(id: string, headings: TextHeading[]) {
     const previous = textHeadings.get(id);
     if (previous?.length !== headings.length || headings.some(({ text, level }, index) => {
@@ -1188,6 +1263,10 @@
   }
 
   function getTrashPreview({ kind, id }: TrashItemRef): TrashPreview | undefined {
+    if (kind === 'idea-note') {
+      const note = ideaNotes.find((note) => note.id === id);
+      return note?.trashed ? { title: ideaNoteTitle(note), ideaNote: note } : undefined;
+    }
     if (kind === 'text') {
       const text = textsByID.get(id);
       return text?.trashed ? { title: text.title, text } : undefined;
@@ -1319,7 +1398,7 @@
       setSidebarSectionVisible(section, false);
       sidebarToggle.focus({ preventScroll: true });
     } else if (value === 'sort') {
-      if (section && section !== 'trash') sortContainer(section);
+      if (section && section !== 'trash' && section !== 'ideas') sortContainer(section);
     } else if (value === 'item' || value === 'group') {
       actions.find((action) => action.value === value)?.run();
     } else if (value !== 'hide') {
@@ -2087,6 +2166,15 @@
       {#each titledKinds as kind (kind)}
         {@render titledSidebarSection(kind)}
       {/each}
+      <section class="sidebar-section" aria-labelledby="ideas-heading" hidden={hiddenSidebarSections.includes('ideas')}>
+        <div class="texts-header">
+          <button type="button" id="ideas-heading" class="texts-toggle ideas-link" data-ripple-parent
+            aria-current={ideasOpen && !trashPreview ? 'page' : undefined} disabled={leaving} onclick={openIdeas}
+            oncontextmenu={(event) => showSidebarMenu(event, 'ideas')} onkeydown={(event) => showSidebarMenu(event, 'ideas')}>
+            <Lightbulb size={16} aria-hidden="true" /><span>{m.ideas()}</span>
+          </button>
+        </div>
+      </section>
       {@render trashSection()}
     </div>
 
@@ -2133,6 +2221,8 @@
             <TextEditor html={trashPreview.text.html} zoom={editorZoom} readOnly />
           {/key}
         </section>
+      {:else if trashPreview.ideaNote}
+        <div class="idea-preview">{trashPreview.ideaNote.text}</div>
       {:else if trashPreview.entity}
         {@const { kind, item } = trashPreview.entity}
         {#key `${kind}:${item.id}`}
@@ -2162,7 +2252,12 @@
     </main>
   {/if}
 
-  {#if activeItem}
+  {#if ideasOpen}
+    <main class="writing-area" class:preview-hidden={!!trashPreview} inert={!!trashPreview} aria-labelledby="ideas-title">
+      <ProjectIdeas bind:this={projectIdeas} notes={activeIdeaNotes} disabled={leaving} onCreate={createIdeaNote} onEdit={editIdeaNote}
+        onMenu={showIdeaNoteMenu} messages={projectMessages} />
+    </main>
+  {:else if activeItem}
     {@const title = itemTitle(activeItem)}
     {@const detailTitleEdit = titleEdit?.rowID ? undefined : titleEdit}
     <main class="writing-area" class:preview-hidden={!!trashPreview} inert={!!trashPreview}>
@@ -2269,7 +2364,7 @@
       label={sidebarMenu.section ? sidebarSectionOptions[sidebarMenu.section].label() : m.sidebar_sections()}
       items={sidebarMenu.section ? [
         ...sidebarMenu.actions.map((action) => ({ ...action, opensDialog: true })),
-        ...(sidebarMenu.section === 'trash' ? [] : [
+        ...(sidebarMenu.section === 'trash' || sidebarMenu.section === 'ideas' ? [] : [
           { value: 'sort' as const, label: m.sort_alphabetically(), icon: ArrowDownAZ, separatorBefore: true },
         ]),
         { value: 'hide', label: m.hide_section(), icon: EyeOff, separatorBefore: true },
@@ -2459,12 +2554,15 @@
     padding-inline: 28px 16px;
   }
   .sidebar :global(.texts-header) {
+    --heading-inset: 8px;
+    --heading-border-width: 2px;
     position: relative;
     isolation: isolate;
     display: flex;
     align-items: center;
     gap: 4px;
-    margin: 0 -8px 8px;
+    margin-block: 0 8px;
+    margin-inline: calc(-8px - var(--heading-inset)) -8px;
   }
   .sidebar :global(.texts-header > .button-ripple) { z-index: -1; }
   .sidebar :global(.texts-toggle) {
@@ -2475,7 +2573,9 @@
     min-width: 0;
     min-height: var(--control-height);
     padding: 0;
+    padding-inline-start: calc(var(--heading-inset) - var(--heading-border-width));
     border: 0;
+    border-inline-start: var(--heading-border-width) solid transparent;
     color: inherit;
     background: transparent;
     text-align: left;
@@ -2486,6 +2586,8 @@
   .sidebar :global(.texts-toggle svg) { flex-shrink: 0; color: var(--accent); }
   .sidebar :global(.texts-toggle span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sidebar-section { margin-top: 12px; }
+  .ideas-link:hover:enabled, .ideas-link[aria-current='page'] { color: var(--accent); background: var(--surface-hover); }
+  .ideas-link[aria-current='page'] { border-inline-start-color: var(--accent); }
   .empty-sidebar-section { margin: 0 0 0 8px; padding: 6px 10px; color: var(--muted); font-size: .8rem; }
   .sidebar :global(.texts-actions) { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
   .sidebar :global(.texts-actions button) {
@@ -2624,6 +2726,7 @@
   .item-header .error { width: 100%; margin: 0; }
   .writing-panel { overflow: auto; }
   #trash-preview-title { overflow-wrap: anywhere; }
+  .idea-preview { overflow: auto; padding: 18px clamp(16px, 3vw, 36px); white-space: pre-wrap; overflow-wrap: anywhere; }
   .trash-preview-list { overflow: auto; padding: 18px clamp(16px, 3vw, 36px); }
   .trash-preview-body:not(.item-with-image) { max-width: 56rem; }
   .trash-preview-list ul { max-width: 56rem; margin: 0; padding: 0; list-style: none; }

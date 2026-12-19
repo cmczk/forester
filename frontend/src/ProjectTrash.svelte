@@ -2,7 +2,7 @@
   import type FileText from '@lucide/svelte/icons/file-text';
 
   export type TrashItemRef = { kind: string; id: string };
-  export type TrashMenuEvent = (MouseEvent | KeyboardEvent) & { currentTarget: HTMLButtonElement };
+  export type TrashMenuEvent<T extends HTMLElement = HTMLButtonElement> = (MouseEvent | KeyboardEvent) & { currentTarget: T };
   export const renameShortcut = 'F2';
   type ItemMenuAction = {
     value: string;
@@ -13,7 +13,7 @@
   };
   type ItemMenuActions = {
     onRename?: () => void;
-    onDuplicate?: () => Promise<void>;
+    onDuplicate?: () => void | Promise<void>;
     onExport?: () => Promise<void>;
     extraActions?: readonly ItemMenuAction[];
   };
@@ -73,7 +73,7 @@
   let deleteDialog: HTMLDialogElement;
   let contextMenu = $state.raw<ItemMenuActions & {
     target: TrashItemRef;
-    trigger: HTMLButtonElement;
+    trigger: HTMLElement;
     x: number;
     y: number;
   }>();
@@ -101,7 +101,7 @@
     return !!menuEntry || !!deleteDialog?.open;
   }
 
-  export function showMenu(event: TrashMenuEvent, target: TrashItemRef, actions?: ItemMenuActions) {
+  export function showMenu(event: TrashMenuEvent<HTMLElement>, target: TrashItemRef, actions?: ItemMenuActions) {
     if (event instanceof KeyboardEvent && event.key === renameShortcut && actions?.onRename &&
         !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing) {
       event.preventDefault();

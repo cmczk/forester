@@ -108,6 +108,16 @@ export interface HistoryEventGroup {
     "trashed"?: boolean;
 }
 
+export interface IdeaNote {
+    "id": string;
+    "text": string;
+    "x": number;
+    "y": number;
+    "width": number;
+    "height": number;
+    "trashed"?: boolean;
+}
+
 export interface Location {
     "id": string;
     "title": string;

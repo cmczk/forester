@@ -1,0 +1,28 @@
+package project
+
+import (
+	"errors"
+
+	"changeme/internal/i18n"
+)
+
+type IdeaNote struct {
+	ID      string `json:"id"`
+	Text    string `json:"text"`
+	X       int    `json:"x"`
+	Y       int    `json:"y"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
+	Trashed bool   `json:"trashed,omitempty"`
+}
+
+func validateIdeaNotes(notes []IdeaNote) error {
+	ids := make(map[string]bool, len(notes))
+	for _, note := range notes {
+		if !validItemID(note.ID) || ids[note.ID] || note.Width <= 0 || note.Height <= 0 {
+			return errors.New(i18n.Text("native_archive_idea_note_invalid"))
+		}
+		ids[note.ID] = true
+	}
+	return nil
+}
