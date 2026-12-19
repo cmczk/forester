@@ -3,16 +3,18 @@
   import { onMount, tick } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import FileInput from '@lucide/svelte/icons/file-input';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import ImageUp from '@lucide/svelte/icons/image-up';
+  import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import ListMinus from '@lucide/svelte/icons/list-minus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Settings from '@lucide/svelte/icons/settings';
   import Trash from '@lucide/svelte/icons/trash';
   import { Window } from '@wailsio/runtime';
-  import { ProjectService, UserSettingsService, type OpenedProject, type RecentProject } from '../bindings/changeme/internal/desktop';
+  import { ProjectService, UserSettingsService, type OpenedProject, type RecentIdea, type RecentProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
   import ImageViewer from './ImageViewer.svelte';
   import PopupMenu from './PopupMenu.svelte';
@@ -54,6 +56,9 @@
   let settingsButton = $state<HTMLButtonElement>();
   let defaultDirectory = $state('');
   let recent = $state<ProjectCard[]>([]);
+  let randomIdeaHidden = $state(false);
+  let randomIdea = $state<RecentIdea | null>(null);
+  let ideaProject = $derived(randomIdea && recent.find((project) => project.path === randomIdea?.projectPath && !project.missing));
   let current = $state<OpenedProject | null>(null);
   let projectDirty = $state(false);
   let windowTitle = $derived(current
@@ -72,8 +77,10 @@
   let renameTarget = $state<Project | null>(null);
   let dialog: HTMLDialogElement;
   let titleInput: HTMLInputElement;
+  let startScreen = $state<HTMLElement>();
   let heading = $state<HTMLHeadingElement>();
   let contextMenu = $state.raw<{ project: ProjectCard; trigger: HTMLButtonElement; x: number; y: number; dropdown: boolean } | null>(null);
+  let startMenu = $state.raw<{ note: boolean; trigger: HTMLElement; x: number; y: number }>();
   let deleteTarget = $state<Project | null>(null);
   let deleteDialog: HTMLDialogElement;
   let deleteError = $state('');
@@ -91,6 +98,7 @@
     const userSettings = await Promise.allSettled([
       UserSettingsService.Language().then(applyLanguage),
       UserSettingsService.AutoPairBrackets().then((enabled) => { autoPairBrackets = enabled; }),
+      UserSettingsService.RandomIdeaHidden().then((hidden) => { randomIdeaHidden = hidden; }),
     ]);
     for (const result of userSettings) {
       if (result.status === 'rejected') console.error(m.settings_load_failed(), result.reason);
@@ -109,6 +117,21 @@
     if (current || settingsOpen) return;
     const timer = window.setInterval(refreshRecent, 2000);
     return () => window.clearInterval(timer);
+  });
+
+  $effect(() => {
+    if (loading || current) return;
+    randomIdea = null;
+    if (randomIdeaHidden) return;
+    const available = recent.filter((project) => !project.missing);
+    if (!available.length) return;
+    let active = true;
+    void ProjectService.RandomRecentIdea().then((idea) => {
+      if (active) randomIdea = idea;
+    }).catch(() => {
+      if (active) randomIdea = null;
+    });
+    return () => { active = false; };
   });
 
   async function loadRecent() {
@@ -149,6 +172,7 @@
 
   function showSettings() {
     dismissContextMenu(false);
+    dismissStartMenu(false);
     settingsOpen = true;
   }
 
@@ -263,8 +287,49 @@
     void coverViewer.show(project.title, m.cover_alt({ title: project.title }), () => ProjectService.CoverOriginal(project.path));
   }
 
+  function showStartMenu(event: MouseEvent | KeyboardEvent) {
+    const target = event.target;
+    if (event.defaultPrevented || !startScreen || !(target instanceof Element) ||
+        (!startScreen.contains(target) && !target.contains(startScreen)) ||
+        target.closest('.recent-card, button, a, input, textarea, select, [contenteditable="true"]')) return;
+    if (event instanceof KeyboardEvent && (event.isComposing ||
+        (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')))) return;
+    event.preventDefault();
+    if (loading || busy) return;
+    dismissContextMenu(false);
+    const noteText = target.closest('.start-idea')?.querySelector<HTMLElement>('.start-idea-text');
+    const trigger = noteText ?? startScreen;
+    const bounds = (noteText ?? heading ?? startScreen).getBoundingClientRect();
+    const atPointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0);
+    startMenu = { note: !!noteText, trigger, x: atPointer ? event.clientX : bounds.left, y: atPointer ? event.clientY : bounds.bottom };
+  }
+
+  function dismissStartMenu(restoreFocus: boolean) {
+    const trigger = startMenu?.trigger;
+    startMenu = undefined;
+    if (restoreFocus) trigger?.focus({ preventScroll: true });
+  }
+
+  async function chooseStartMenuAction(action: 'hide' | 'random-idea') {
+    if (!startMenu || busy) return;
+    dismissStartMenu(action !== 'hide');
+    if (action === 'hide') startScreen?.focus({ preventScroll: true });
+    const hidden = action === 'hide' || !randomIdeaHidden;
+    busy = true;
+    projectError = '';
+    try {
+      await UserSettingsService.SetRandomIdeaHidden(hidden);
+      randomIdeaHidden = hidden;
+    } catch (error) {
+      projectError = errorMessage(error);
+    } finally {
+      busy = false;
+    }
+  }
+
   function showContextMenu(project: ProjectCard, trigger: HTMLButtonElement, point?: MouseEvent, dropdown = false) {
     if (busy) return;
+    dismissStartMenu(false);
     const rect = trigger.getBoundingClientRect();
     const atPointer = point && (point.clientX !== 0 || point.clientY !== 0);
     contextMenu = { project, trigger, dropdown, x: atPointer ? point.clientX : rect.left, y: atPointer ? point.clientY : rect.bottom };
@@ -373,6 +438,7 @@
   }
 
   function showProject(opened: OpenedProject) {
+    dismissStartMenu(false);
     projectDirty = false;
     current = opened;
   }
@@ -395,9 +461,10 @@
   <UserSettings onBack={closeSettings} onLanguageChange={refreshLanguage} {autoPairBrackets}
     onAutoPairBracketsChange={(enabled) => { autoPairBrackets = enabled; }} />
 {:else}
-  <main class="start-screen">
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can open the start screen menu.) -->
+  <main class="start-screen" bind:this={startScreen} tabindex="0" aria-labelledby="start-screen-title">
     <div class="page-heading">
-      <h1 bind:this={heading} tabindex="-1">{m.projects()}</h1>
+      <h1 id="start-screen-title" bind:this={heading} tabindex="-1">{m.projects()}</h1>
       <div class="page-heading-actions">
         <button class="icon-button" type="button" title={m.create_project()} aria-label={m.create_project()}
           onclick={showCreate} disabled={loading || busy}>
@@ -409,6 +476,17 @@
         </button>
       </div>
     </div>
+
+    {#if !randomIdeaHidden && randomIdea && ideaProject}
+      <section class="start-idea" aria-labelledby="start-idea-title">
+        <header class="start-idea-header">
+          <h2 id="start-idea-title"><Lightbulb size={17} aria-hidden="true" /> {m.random_idea_note()}</h2>
+          <p>{ideaProject.title}</p>
+        </header>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can scroll longer notes.) -->
+        <div class="start-idea-text" role="region" aria-label={m.idea_note()} tabindex="0">{randomIdea.text}</div>
+      </section>
+    {/if}
 
     <section aria-label={m.recent_projects()}>
       {#if projectError}<p class="error" role="alert">{projectError}</p>{/if}
@@ -487,9 +565,19 @@
         onChoose={chooseProjectAction} onDismiss={dismissContextMenu} />
     {/key}
   {/if}
+  {#if startMenu}
+    {#key startMenu}
+      <PopupMenu id={startMenu.note ? 'start-idea-menu' : 'start-screen-menu'}
+        label={startMenu.note ? m.random_idea_note() : m.start_screen_sections()}
+        items={startMenu.note ? [{ value: 'hide', label: m.hide(), icon: EyeOff }]
+          : [{ value: 'random-idea', label: m.random_idea_note(), icon: Lightbulb, checked: !randomIdeaHidden }]}
+        origin={startMenu} onChoose={chooseStartMenuAction} onDismiss={dismissStartMenu} />
+    {/key}
+  {/if}
 {/if}
 
-<svelte:window onfocus={refreshRecent} />
+<svelte:body oncontextmenu={showStartMenu} />
+<svelte:window onfocus={refreshRecent} onkeydown={showStartMenu} />
 
 <dialog bind:this={dialog} aria-labelledby="project-form-title" oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <form onsubmit={submitProject}>
@@ -551,6 +639,22 @@
     min-height: calc(100dvh - var(--window-titlebar-height));
     padding-bottom: max(var(--page-top-padding), env(safe-area-inset-bottom));
   }
+  .start-screen:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+
+  .start-idea {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding: 14px 18px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .start-idea-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+  .start-idea-header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .9rem; }
+  .start-idea-header h2 :global(svg) { flex-shrink: 0; color: var(--accent); }
+  .start-idea-header p { margin: 0; color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+  .start-idea-text { max-block-size: 9em; overflow: auto; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .start-idea-text:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
 
   .start-footer {
     display: flex;

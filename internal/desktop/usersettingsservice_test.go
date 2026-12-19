@@ -78,3 +78,25 @@ func TestAutoPairBracketsPersistsAlongsideLanguage(t *testing.T) {
 		t.Fatal("disabling auto pair brackets should persist without changing the saved language")
 	}
 }
+
+func TestRandomIdeaVisibilityPersistsAlongsideUserSettings(t *testing.T) {
+	initialLocale := i18n.Locale()
+	t.Cleanup(func() { i18n.SetLocale(initialLocale) })
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"language":"ru","autoPairBrackets":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	service := newUserSettingsService(path)
+	if service.RandomIdeaHidden() {
+		t.Fatal("random notes should be visible with older settings")
+	}
+	for _, hidden := range []bool{true, false} {
+		if err := service.SetRandomIdeaHidden(hidden); err != nil {
+			t.Fatal(err)
+		}
+		service = newUserSettingsService(path)
+		if service.RandomIdeaHidden() != hidden || service.Language() != "ru" || !service.AutoPairBrackets() {
+			t.Fatalf("random note visibility did not persist alongside user settings: %+v", service.user)
+		}
+	}
+}

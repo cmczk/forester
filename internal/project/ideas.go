@@ -16,6 +16,16 @@ type IdeaNote struct {
 	Trashed bool   `json:"trashed,omitempty"`
 }
 
+// ReadIdeaNotes reads the project manifest without loading works or assets.
+func ReadIdeaNotes(path string) ([]IdeaNote, error) {
+	archive, err := openEditableProjectArchive(path)
+	if err != nil {
+		return nil, err
+	}
+	defer archive.file.Close()
+	return archive.manifest.IdeaNotes, nil
+}
+
 func validateIdeaNotes(notes []IdeaNote) error {
 	ids := make(map[string]bool, len(notes))
 	for _, note := range notes {

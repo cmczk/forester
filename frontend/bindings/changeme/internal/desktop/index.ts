@@ -13,6 +13,7 @@ export {
 export type {
     ExportFormat,
     OpenedProject,
+    RecentIdea,
     RecentProject,
     RenamedProject,
     TextExportOptions,

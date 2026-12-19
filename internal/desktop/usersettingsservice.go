@@ -61,6 +61,20 @@ func (s *UserSettingsService) SetAutoPairBrackets(enabled bool) error {
 	return s.save(user)
 }
 
+func (s *UserSettingsService) RandomIdeaHidden() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.user.RandomIdeaHidden
+}
+
+func (s *UserSettingsService) SetRandomIdeaHidden(hidden bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	user := s.user
+	user.RandomIdeaHidden = hidden
+	return s.save(user)
+}
+
 func (s *UserSettingsService) save(user settings.User) error {
 	if err := settings.WriteUser(s.path, user); err != nil {
 		return err

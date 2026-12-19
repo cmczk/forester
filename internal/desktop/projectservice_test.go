@@ -240,6 +240,56 @@ func TestRecentProjectsTrackMissingArchives(t *testing.T) {
 	}
 }
 
+func TestRandomRecentIdeaSkipsUnavailableProjectsAndHiddenNotes(t *testing.T) {
+	directory := t.TempDir()
+	recentPath := filepath.Join(directory, "recent.json")
+	service := newProjectService(directory, recentPath)
+	create := func(title string, notes []project.IdeaNote) OpenedProject {
+		t.Helper()
+		opened, err := service.Create(title, directory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened.Revision, err = service.Save(opened.Project.Path, opened.Revision, opened.Texts, opened.Collections,
+			opened.RootOrder, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, notes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return opened
+	}
+
+	empty := project.IdeaNote{ID: "empty", Text: " \n\t", Width: 280, Height: 184}
+	trashed := project.IdeaNote{ID: "trashed", Text: "In the trash", Width: 280, Height: 184, Trashed: true}
+	note := project.IdeaNote{ID: "visible", Text: "\nFirst line\nДругая строка\n", Width: 280, Height: 184}
+	visible := create("Available", []project.IdeaNote{empty, note, trashed})
+	create("No visible notes", []project.IdeaNote{empty, trashed})
+	missing := create("Missing", []project.IdeaNote{note})
+	if err := os.Remove(missing.Project.Path); err != nil {
+		t.Fatal(err)
+	}
+	invalid := create("Invalid", []project.IdeaNote{note})
+	if err := os.WriteFile(invalid.Project.Path, []byte("not a project archive"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	service = newProjectService(directory, recentPath)
+	idea, err := service.RandomRecentIdea()
+	want := RecentIdea{ProjectPath: visible.Project.Path, Text: "First line\nДругая строка"}
+	if err != nil || idea == nil || *idea != want {
+		t.Fatalf("random note = %+v, %v, want %+v", idea, err, want)
+	}
+	projects, err := service.recent.List()
+	if err != nil || len(projects) != 4 || projects[0] != invalid.Project || service.projectOpen.Load() {
+		t.Fatalf("reading a random note opened a project or changed recents: %v, %v", projects, err)
+	}
+	if err := service.RemoveFromRecent(visible.Project.Path); err != nil {
+		t.Fatal(err)
+	}
+	if idea, err := service.RandomRecentIdea(); err != nil || idea != nil {
+		t.Fatalf("random note without eligible projects = %+v, %v", idea, err)
+	}
+}
+
 func TestDeleteProjectRemovesArchiveAndRecentEntry(t *testing.T) {
 	directory := t.TempDir()
 	service := newProjectService(directory, filepath.Join(directory, "recent.json"))

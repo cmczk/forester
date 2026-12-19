@@ -3,6 +3,7 @@ package desktop
 import (
 	"crypto/rand"
 	"errors"
+	randv2 "math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -67,6 +68,11 @@ type RecentProject struct {
 	Missing    bool   `json:"missing"`
 }
 
+type RecentIdea struct {
+	ProjectPath string `json:"projectPath"`
+	Text        string `json:"text"`
+}
+
 type RenamedProject struct {
 	Project project.Project `json:"project"`
 	Recent  []RecentProject `json:"recent"`
@@ -96,6 +102,31 @@ func (s *ProjectService) RecentProjects() ([]RecentProject, error) {
 		return nil, i18n.Errorf("native_recent_load_failed", err)
 	}
 	return recentProjectsWithFileStatus(projects), nil
+}
+
+func (s *ProjectService) RandomRecentIdea() (*RecentIdea, error) {
+	projects, err := s.recent.List()
+	if err != nil {
+		return nil, i18n.Errorf("native_recent_load_failed", err)
+	}
+	// The first eligible project in a random order gives every eligible project the same chance.
+	for _, index := range randv2.Perm(len(projects)) {
+		path := projects[index].Path
+		if _, missing := projectFileStatus(path); missing {
+			continue
+		}
+		notes, err := project.ReadIdeaNotes(path)
+		if err != nil {
+			continue
+		}
+		notes = slices.DeleteFunc(notes, func(note project.IdeaNote) bool {
+			return note.Trashed || strings.TrimSpace(note.Text) == ""
+		})
+		if len(notes) > 0 {
+			return &RecentIdea{ProjectPath: path, Text: strings.TrimSpace(notes[randv2.IntN(len(notes))].Text)}, nil
+		}
+	}
+	return nil, nil
 }
 
 func recentProjectsWithFileStatus(projects []project.Project) []RecentProject {

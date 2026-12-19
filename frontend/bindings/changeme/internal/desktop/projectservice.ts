@@ -75,6 +75,10 @@ export function PrepareEntityImage(path: string, encoded: string): $CancellableP
     return $Call.ByID(703132891, path, encoded);
 }
 
+export function RandomRecentIdea(): $CancellablePromise<$models.RecentIdea | null> {
+    return $Call.ByID(154497529);
+}
+
 export function RecentProjects(): $CancellablePromise<$models.RecentProject[] | null> {
     return $Call.ByID(3481682891);
 }

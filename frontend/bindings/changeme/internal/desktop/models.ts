@@ -39,6 +39,11 @@ export interface OpenedProject {
     "warning": string;
 }
 
+export interface RecentIdea {
+    "projectPath": string;
+    "text": string;
+}
+
 export interface RecentProject {
     "title": string;
     "path": string;

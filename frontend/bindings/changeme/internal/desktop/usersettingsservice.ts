@@ -13,10 +13,18 @@ export function Language(): $CancellablePromise<string> {
     return $Call.ByID(194018907);
 }
 
+export function RandomIdeaHidden(): $CancellablePromise<boolean> {
+    return $Call.ByID(3932829329);
+}
+
 export function SetAutoPairBrackets(enabled: boolean): $CancellablePromise<void> {
     return $Call.ByID(200607769, enabled);
 }
 
 export function SetLanguage(language: string): $CancellablePromise<void> {
     return $Call.ByID(3121987701, language);
+}
+
+export function SetRandomIdeaHidden(hidden: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2508665871, hidden);
 }

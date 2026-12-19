@@ -9,6 +9,7 @@ import (
 type User struct {
 	Language         string `json:"language"`
 	AutoPairBrackets bool   `json:"autoPairBrackets"`
+	RandomIdeaHidden bool   `json:"randomIdeaHidden,omitempty"`
 }
 
 func ReadUser(path string) (User, error) {
