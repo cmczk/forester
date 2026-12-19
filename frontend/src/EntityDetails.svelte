@@ -131,6 +131,7 @@
     min-height: 0;
     overflow: auto;
     padding: 20px clamp(16px, 3vw, 36px) 28px;
+    padding-inline-start: var(--workspace-form-inset, clamp(16px, 3vw, 36px));
   }
   .entity-section {
     --section-padding: clamp(14px, 2vw, 24px);

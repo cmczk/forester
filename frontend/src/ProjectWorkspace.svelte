@@ -2184,6 +2184,10 @@
   .workspace > main { grid-area: -2 / -2 / -1 / -1; }
   .preview-hidden { visibility: hidden; }
   .sidebar-collapsed, .focus-mode { grid-template-columns: minmax(0, 1fr); }
+  .sidebar-collapsed {
+    --collapsed-sidebar-inset: 10px;
+    --workspace-form-inset: calc(var(--collapsed-sidebar-inset) + var(--control-height) + 10px);
+  }
   .sidebar {
     display: flex;
     flex-direction: column;
@@ -2195,7 +2199,7 @@
   .sidebar-collapsed .sidebar {
     position: absolute;
     z-index: 2;
-    inset-inline-start: 10px;
+    inset-inline-start: var(--collapsed-sidebar-inset);
     inset-block-end: 20px;
     background: transparent;
   }
