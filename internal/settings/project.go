@@ -10,10 +10,12 @@ import (
 )
 
 type Project struct {
-	EditorZoom            int               `json:"editorZoom"`
-	SidebarWidth          int               `json:"sidebarWidth,omitempty"`
-	HiddenSidebarSections []string          `json:"hiddenSidebarSections,omitempty"`
-	LastSelection         *ProjectSelection `json:"lastSelection,omitempty"`
+	EditorZoom            int                 `json:"editorZoom"`
+	SidebarWidth          int                 `json:"sidebarWidth,omitempty"`
+	HiddenSidebarSections []string            `json:"hiddenSidebarSections,omitempty"`
+	HiddenFormSections    map[string][]string `json:"hiddenFormSections,omitempty"`
+	HiddenFormFields      map[string][]string `json:"hiddenFormFields,omitempty"`
+	LastSelection         *ProjectSelection   `json:"lastSelection,omitempty"`
 }
 
 type ProjectSelection struct {

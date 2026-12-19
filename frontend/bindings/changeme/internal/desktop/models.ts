@@ -32,6 +32,8 @@ export interface OpenedProject {
     "editorZoom": number;
     "sidebarWidth": number;
     "hiddenSidebarSections"?: string[] | null;
+    "hiddenFormSections"?: { [_ in string]?: string[] | null } | null;
+    "hiddenFormFields"?: { [_ in string]?: string[] | null } | null;
     "lastSelection"?: settings$0.ProjectSelection | null;
     "warning": string;
 }

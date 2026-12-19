@@ -2,6 +2,14 @@
   import { m } from './paraglide/messages.js';
 
   const characterTextareaRows = 2;
+  const generalSection = {
+    id: 'general-information',
+    title: m.entity_general_information,
+    fields: [
+      { field: 'shortDescription', label: m.entity_short_description },
+      { field: 'description', label: m.entity_detailed_description },
+    ],
+  } as const;
   const characterSections = [
     {
       id: 'appearance',
@@ -40,24 +48,76 @@
 
   export type EntityTextareaField = 'description' | typeof characterSections[number]['fields'][number]['field'];
   export type EntityField = 'shortDescription' | EntityTextareaField;
+  export type FormVisibilityScope = 'sections' | 'fields';
+  type EntitySection = typeof generalSection | typeof characterSections[number];
 </script>
 
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import type { Snippet } from 'svelte';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import type { Character } from '../bindings/changeme/internal/project';
+  import PopupMenu from './PopupMenu.svelte';
 
-  let { entity, disabled = false, readOnly = false, onEdit, onResize }: {
+  let { entity, disabled = false, readOnly = false, hiddenSections = [], hiddenFields = [], onVisibilityChange, onEdit, onResize }: {
     entity: Character | { title: string; shortDescription?: string; description?: string };
     disabled?: boolean;
     readOnly?: boolean;
+    hiddenSections?: readonly string[];
+    hiddenFields?: readonly string[];
+    onVisibilityChange: (scope: FormVisibilityScope, hidden: string[]) => void;
     onEdit?: (field: EntityField, value: string) => void;
     onResize?: (field: EntityTextareaField, height: number) => void;
   } = $props();
-  const fieldPrefix = $derived(`${readOnly ? 'trash-' : ''}${'name' in entity ? 'character' : 'entity'}`);
+  const character = $derived('name' in entity ? entity : undefined);
+  const fieldPrefix = $derived(`${readOnly ? 'trash-' : ''}${character ? 'character' : 'entity'}`);
+  const availableSections: readonly EntitySection[] = $derived(character ? [generalSection, ...characterSections] : [generalSection]);
+  let menu = $state.raw<{ x: number; y: number; trigger: HTMLElement; form: HTMLElement; section?: EntitySection }>();
+  const menuID = $derived(`${fieldPrefix}-${menu?.section ? `${menu.section.id}-fields` : 'form-sections'}-menu`);
+  const menuItems = $derived(menu?.section ? [
+    ...menu.section.fields.map(({ field, label }) => ({ value: field, label: label(), checked: !hiddenFields.includes(field) })),
+    { value: 'hide', label: m.hide_section(), icon: EyeOff, separatorBefore: true },
+  ] : availableSections.map(({ id, title }) => ({ value: id, label: title(), checked: !hiddenSections.includes(id) })));
+
+  function showMenu(event: (MouseEvent | KeyboardEvent) & { currentTarget: HTMLElement }) {
+    const { target, currentTarget: form } = event;
+    if (disabled || event.defaultPrevented || !(target instanceof Element) ||
+        target.closest('input, textarea, [contenteditable="true"]')) return;
+    const sectionElement = target.closest<HTMLElement>('[data-form-section]');
+    const section = availableSections.find(({ id }) => id === sectionElement?.dataset.formSection);
+    if (!section && target !== form) return;
+    const trigger = sectionElement?.querySelector('summary') ?? form;
+    if (event instanceof KeyboardEvent && (event.isComposing ||
+        target !== trigger || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')))) return;
+    event.preventDefault();
+    const rect = trigger.getBoundingClientRect();
+    const atPointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0);
+    menu = { section, form, trigger, x: atPointer ? event.clientX : rect.left, y: atPointer ? event.clientY : rect.top };
+  }
+
+  function dismissMenu(restoreFocus: boolean) {
+    const trigger = menu?.trigger;
+    menu = undefined;
+    if (restoreFocus) trigger?.focus({ preventScroll: true });
+  }
+
+  function chooseMenuItem(id: string) {
+    if (!menu) return;
+    const { section, form } = menu;
+    if (id === 'hide' && section) {
+      dismissMenu(false);
+      form.focus({ preventScroll: true });
+      onVisibilityChange('sections', [...hiddenSections, section.id]);
+      return;
+    }
+
+    dismissMenu(true);
+    const hidden = section ? hiddenFields : hiddenSections;
+    onVisibilityChange(section ? 'fields' : 'sections',
+      hidden.includes(id) ? hidden.filter((item) => item !== id) : [...hidden, id]);
+  }
 
   function savedHeight(field: EntityTextareaField) {
-    const height = 'name' in entity ? entity.fieldHeights?.[field] : undefined;
+    const height = character?.fieldHeights?.[field];
     return height !== undefined && Number.isSafeInteger(height) && height > 0 ? `${height}px` : undefined;
   }
 
@@ -73,57 +133,49 @@
   }
 </script>
 
-{#snippet collapsibleSection(id: string, title: string, fields: Snippet)}
-  {@const headingID = `${fieldPrefix}-${id}`}
-  <details class="entity-section" aria-labelledby={headingID} open>
-    <summary data-ripple>
-      <h2 id={headingID}>{title}<ChevronRight class="section-caret" size={18} aria-hidden="true" /></h2>
-    </summary>
-    <div class="entity-fields">
-      {@render fields()}
-    </div>
-  </details>
-{/snippet}
-
-{#snippet generalFields()}
-  <div class="floating-field">
-    <input class="floating-control" id={`${fieldPrefix}-short-description`} type="text" value={entity.shortDescription ?? ''}
-      placeholder={readOnly ? ' ' : m.entity_short_description_hint()} autocomplete="off" {disabled} readonly={readOnly}
-      oninput={(event) => onEdit?.('shortDescription', event.currentTarget.value)} />
-    <label class="floating-label" for={`${fieldPrefix}-short-description`}>{m.entity_short_description()}</label>
-  </div>
-  <div class="floating-field">
-    <textarea class="floating-control" id={`${fieldPrefix}-description`} rows={'name' in entity ? characterTextareaRows : 8}
-      value={entity.description ?? ''} placeholder=" "
-      style:--saved-field-height={savedHeight('description')} use:observeResize={'description'}
-      {disabled} readonly={readOnly} oninput={(event) => onEdit?.('description', event.currentTarget.value)}></textarea>
-    <label class="floating-label" for={`${fieldPrefix}-description`}>{m.entity_detailed_description()}</label>
-  </div>
-{/snippet}
-
-<div class="entity-details">
-  {@render collapsibleSection('general-information', m.entity_general_information(), generalFields)}
-  {#if 'name' in entity}
-    {@const character = entity}
-    {#each characterSections as section (section.id)}
-      {#snippet fields()}
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The scrollable form handles context menus for its background and sections.) -->
+<div class="entity-details" role="region" aria-label={m.form_sections()} tabindex="0"
+  aria-keyshortcuts="Shift+F10" aria-controls={menu && !menu.section ? menuID : undefined}
+  oncontextmenu={showMenu} onkeydown={showMenu} onscroll={() => dismissMenu(false)}>
+  {#each availableSections as section (section.id)}
+    {@const headingID = `${fieldPrefix}-${section.id}`}
+    <details class="entity-section" data-form-section={section.id} aria-labelledby={headingID} hidden={hiddenSections.includes(section.id)} open>
+      <summary data-ripple aria-keyshortcuts="Shift+F10" aria-haspopup="menu"
+        aria-controls={menu?.section === section ? menuID : undefined}>
+        <h2 id={headingID}>{section.title()}<ChevronRight class="section-caret" size={18} aria-hidden="true" /></h2>
+      </summary>
+      <div class="entity-fields">
         {#each section.fields as { field, label } (field)}
-          {@const id = `${fieldPrefix}-${field}`}
-          <div class="floating-field">
-            <textarea class="floating-control" {id} rows={characterTextareaRows} value={character[field] ?? ''} placeholder=" "
-              style:--saved-field-height={savedHeight(field)} use:observeResize={field}
-              {disabled} readonly={readOnly} oninput={(event) => onEdit?.(field, event.currentTarget.value)}></textarea>
+          {@const id = `${fieldPrefix}-${field === 'shortDescription' ? 'short-description' : field}`}
+          <div class="floating-field" hidden={hiddenFields.includes(field)}>
+            {#if field === 'shortDescription'}
+              <input class="floating-control" {id} type="text" value={entity.shortDescription ?? ''}
+                placeholder={readOnly ? ' ' : m.entity_short_description_hint()} autocomplete="off" {disabled} readonly={readOnly}
+                oninput={(event) => onEdit?.(field, event.currentTarget.value)} />
+            {:else}
+              <textarea class="floating-control" {id} rows={!character && field === 'description' ? 8 : characterTextareaRows}
+                value={(field === 'description' ? entity.description : character?.[field]) ?? ''} placeholder=" "
+                style:--saved-field-height={savedHeight(field)} use:observeResize={field}
+                {disabled} readonly={readOnly} oninput={(event) => onEdit?.(field, event.currentTarget.value)}></textarea>
+            {/if}
             <label class="floating-label" for={id}>{label()}</label>
           </div>
         {/each}
-      {/snippet}
-      {@render collapsibleSection(section.id, section.title(), fields)}
-    {/each}
-  {/if}
+      </div>
+    </details>
+  {/each}
 </div>
+
+{#if menu && !disabled}
+  {#key menu}
+    <PopupMenu id={menuID} label={menu.section?.title() ?? m.form_sections()} items={menuItems} origin={menu}
+      onChoose={chooseMenuItem} onDismiss={dismissMenu} />
+  {/key}
+{/if}
 
 <style>
   textarea.floating-control { height: var(--saved-field-height, auto); }
+  .floating-field[hidden] { display: none; }
   .entity-details {
     display: grid;
     align-content: start;

@@ -95,6 +95,14 @@ export function SetEditorZoom(path: string, zoom: number): $CancellablePromise<v
     return $Call.ByID(1601485044, path, zoom);
 }
 
+export function SetHiddenFormFields(path: string, fields: { [_ in string]?: string[] | null } | null): $CancellablePromise<void> {
+    return $Call.ByID(2766170833, path, fields);
+}
+
+export function SetHiddenFormSections(path: string, sections: { [_ in string]?: string[] | null } | null): $CancellablePromise<void> {
+    return $Call.ByID(510512144, path, sections);
+}
+
 export function SetHiddenSidebarSections(path: string, sections: string[] | null): $CancellablePromise<void> {
     return $Call.ByID(2149894022, path, sections);
 }

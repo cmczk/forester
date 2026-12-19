@@ -38,7 +38,7 @@
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
-  import EntityDetails, { type EntityField, type EntityTextareaField } from './EntityDetails.svelte';
+  import EntityDetails, { type EntityField, type EntityTextareaField, type FormVisibilityScope } from './EntityDetails.svelte';
   import PopupMenu from './PopupMenu.svelte';
   import TextExport from './TextExport.svelte';
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
@@ -52,12 +52,18 @@
   type TitledGroup = Omit<LocationGroup, 'locationIds'> & { memberIds: string[] };
   type TitledSection = { items: TitledItem[]; groups: TitledGroup[]; expanded: boolean };
   type WorkspaceItem = Text | Collection | Character | TitledItem;
-  type TrashPreview = { title: string; text?: Text; entity?: Character | TitledItem; list?: { items: string[]; emptyLabel: string } };
+  type TrashPreview = {
+    title: string;
+    text?: Text;
+    entity?: { kind: GroupedItemKind; item: Character | TitledItem };
+    list?: { items: string[]; emptyLabel: string };
+  };
   const titledKinds = ['location', 'artifact', 'history-event'] as const;
   const sidebarSections = ['text', 'character', ...titledKinds, 'trash'] as const;
   type TitledKind = typeof titledKinds[number];
   type SidebarSection = typeof sidebarSections[number];
   type GroupedItemKind = 'character' | TitledKind;
+  type EntityFormKind = GroupedItemKind | `${GroupedItemKind}-group`;
   type SectionAction = {
     value: 'item' | 'group';
     label: string;
@@ -293,6 +299,12 @@
   const initialHiddenSidebarSections = project.hiddenSidebarSections ?? [];
   let hiddenSidebarSections = $state.raw(initialHiddenSidebarSections);
   let savedHiddenSidebarSections = initialHiddenSidebarSections;
+  const initialHiddenFormSections = project.hiddenFormSections ?? {};
+  let hiddenFormSections = $state.raw(initialHiddenFormSections);
+  let savedHiddenFormSections = initialHiddenFormSections;
+  const initialHiddenFormFields = project.hiddenFormFields ?? {};
+  let hiddenFormFields = $state.raw(initialHiddenFormFields);
+  let savedHiddenFormFields = initialHiddenFormFields;
   let sidebarCollapsed = $state(false);
   let sidebarToggle: HTMLButtonElement;
   let textsExpanded = $state(false);
@@ -472,8 +484,8 @@
 
   function saveProjectSettings() {
     if (editorZoom === savedEditorZoom && (sidebarDrag || sidebarWidth === savedSidebarWidth) &&
-        hiddenSidebarSections === savedHiddenSidebarSections &&
-        sameSelection(lastSelection, savedSelection)) return settingsSave;
+        hiddenSidebarSections === savedHiddenSidebarSections && hiddenFormSections === savedHiddenFormSections &&
+        hiddenFormFields === savedHiddenFormFields && sameSelection(lastSelection, savedSelection)) return settingsSave;
     settingsSave ??= writeProjectSettings().finally(() => { settingsSave = undefined; });
     return settingsSave;
   }
@@ -494,6 +506,14 @@
           const sections = hiddenSidebarSections;
           await ProjectService.SetHiddenSidebarSections(project.project.path, sections);
           savedHiddenSidebarSections = sections;
+        } else if (hiddenFormSections !== savedHiddenFormSections) {
+          const sections = hiddenFormSections;
+          await ProjectService.SetHiddenFormSections(project.project.path, sections);
+          savedHiddenFormSections = sections;
+        } else if (hiddenFormFields !== savedHiddenFormFields) {
+          const fields = hiddenFormFields;
+          await ProjectService.SetHiddenFormFields(project.project.path, fields);
+          savedHiddenFormFields = fields;
         } else if (!sameSelection(lastSelection, savedSelection)) {
           const selection = lastSelection;
           await ProjectService.SetLastSelection(project.project.path, selection);
@@ -519,6 +539,15 @@
     if ((entity[field] ?? '') === value) return;
     entity[field] = value;
     recordEdit();
+  }
+
+  function changeFormVisibility(kind: EntityFormKind, scope: FormVisibilityScope, hidden: string[]) {
+    const visibility = { ...(scope === 'sections' ? hiddenFormSections : hiddenFormFields) };
+    if (hidden.length > 0) visibility[kind] = hidden;
+    else delete visibility[kind];
+    if (scope === 'sections') hiddenFormSections = visibility;
+    else hiddenFormFields = visibility;
+    void saveProjectSettings();
   }
 
   function resizeCharacterField(character: Character, field: EntityTextareaField, height: number) {
@@ -1084,7 +1113,7 @@
     }
     if (kind === 'character') {
       const character = charactersByID.get(id);
-      return character?.trashed ? { title: character.name, entity: character } : undefined;
+      return character?.trashed ? { title: character.name, entity: { kind, item: character } } : undefined;
     }
     if (kind === 'character-group') {
       const group = characterGroups.find((group) => group.id === id);
@@ -1095,7 +1124,7 @@
     if (!titledKind) return;
     if (kind === titledKind) {
       const item = trees[titledKind].itemsByID.get(id);
-      return item?.trashed ? { title: item.title, entity: item } : undefined;
+      return item?.trashed ? { title: item.title, entity: { kind, item } } : undefined;
     }
     const group = titledSections[titledKind].groups.find((group) => group.id === id);
     if (!group?.trashed) return;
@@ -1988,7 +2017,12 @@
           {/key}
         </section>
       {:else if trashPreview.entity}
-        <EntityDetails entity={trashPreview.entity} readOnly />
+        {@const { kind, item } = trashPreview.entity}
+        {#key `${kind}:${item.id}`}
+          <EntityDetails entity={item} readOnly disabled={leaving} hiddenSections={hiddenFormSections[kind] ?? undefined}
+            hiddenFields={hiddenFormFields[kind] ?? undefined}
+            onVisibilityChange={(scope, hidden) => changeFormVisibility(kind, scope, hidden)} />
+        {/key}
       {:else if trashPreview.list}
         <div class="trash-preview-list">
           {#if trashPreview.list.items.length}
@@ -2073,9 +2107,13 @@
       {:else if activeEntity}
         {@const entityKind = titledSelection?.kind ?? 'character'}
         {@const character = activeCharacter}
-        {#key `${entityKind}:${activeCharacter || activeTitledItem ? 'item' : 'group'}:${activeEntity.id}`}
+        {@const formKind = character || activeTitledItem ? entityKind : `${entityKind}-group` as const}
+        {#key `${formKind}:${activeEntity.id}`}
           {@const entity = activeEntity}
-          <EntityDetails {entity} disabled={leaving} onEdit={(field, value) => editEntityField(entity, field, value)}
+          <EntityDetails {entity} disabled={leaving} hiddenSections={hiddenFormSections[formKind] ?? undefined}
+            hiddenFields={hiddenFormFields[formKind] ?? undefined}
+            onVisibilityChange={(scope, hidden) => changeFormVisibility(formKind, scope, hidden)}
+            onEdit={(field, value) => editEntityField(entity, field, value)}
             onResize={character && ((field, height) => resizeCharacterField(character, field, height))} />
         {/key}
       {/if}
@@ -2105,7 +2143,7 @@
         ...(sidebarMenu.section === 'trash' ? [] : [
           { value: 'sort' as const, label: m.sort_alphabetically(), icon: ArrowDownAZ, separatorBefore: true },
         ]),
-        { value: 'hide', label: m.hide_sidebar_section(), icon: EyeOff, separatorBefore: true },
+        { value: 'hide', label: m.hide_section(), icon: EyeOff, separatorBefore: true },
       ] : sidebarVisibilityActions}
       origin={sidebarMenu} onChoose={chooseSidebarAction} onDismiss={dismissSidebarMenu} />
   {/key}

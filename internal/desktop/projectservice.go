@@ -52,6 +52,8 @@ type OpenedProject struct {
 	EditorZoom            int                         `json:"editorZoom"`
 	SidebarWidth          int                         `json:"sidebarWidth"`
 	HiddenSidebarSections []string                    `json:"hiddenSidebarSections,omitempty"`
+	HiddenFormSections    map[string][]string         `json:"hiddenFormSections,omitempty"`
+	HiddenFormFields      map[string][]string         `json:"hiddenFormFields,omitempty"`
 	LastSelection         *settings.ProjectSelection  `json:"lastSelection,omitempty"`
 	Warning               string                      `json:"warning"`
 }
@@ -249,6 +251,18 @@ func validSidebarWidth(width int) bool {
 func (s *ProjectService) SetHiddenSidebarSections(path string, sections []string) error {
 	return s.updateProjectSettings(path, func(preferences *settings.Project) {
 		preferences.HiddenSidebarSections = sections
+	})
+}
+
+func (s *ProjectService) SetHiddenFormSections(path string, sections map[string][]string) error {
+	return s.updateProjectSettings(path, func(preferences *settings.Project) {
+		preferences.HiddenFormSections = sections
+	})
+}
+
+func (s *ProjectService) SetHiddenFormFields(path string, fields map[string][]string) error {
+	return s.updateProjectSettings(path, func(preferences *settings.Project) {
+		preferences.HiddenFormFields = fields
 	})
 }
 
@@ -462,6 +476,8 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 				opened.SidebarWidth = preferences.SidebarWidth
 			}
 			opened.HiddenSidebarSections = preferences.HiddenSidebarSections
+			opened.HiddenFormSections = preferences.HiddenFormSections
+			opened.HiddenFormFields = preferences.HiddenFormFields
 			opened.LastSelection = preferences.LastSelection
 		}
 	}

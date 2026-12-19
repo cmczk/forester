@@ -344,6 +344,20 @@ func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 	if err := service.SetHiddenSidebarSections(first.Project.Path, hiddenSections); err != nil {
 		t.Fatal(err)
 	}
+	hiddenForms := map[string][]string{
+		"character": {"appearance", "conflicts"},
+		"artifact":  {"general-information"},
+	}
+	if err := service.SetHiddenFormSections(first.Project.Path, hiddenForms); err != nil {
+		t.Fatal(err)
+	}
+	hiddenFields := map[string][]string{
+		"character": {"hair", "internalConflict"},
+		"artifact":  {"shortDescription"},
+	}
+	if err := service.SetHiddenFormFields(first.Project.Path, hiddenFields); err != nil {
+		t.Fatal(err)
+	}
 	for _, zoom := range []int{125, 150, 200} {
 		if err := service.SetEditorZoom(first.Project.Path, zoom); err != nil {
 			t.Fatal(err)
@@ -370,7 +384,9 @@ func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 		width          int
 		selection      *settings.ProjectSelection
 		hiddenSections []string
-	}{{first, 200, 420, selection, hiddenSections}, {second, 75, defaultSidebarWidth, nil, nil}} {
+		hiddenForms    map[string][]string
+		hiddenFields   map[string][]string
+	}{{first, 200, 420, selection, hiddenSections, hiddenForms, hiddenFields}, {second, 75, defaultSidebarWidth, nil, nil, nil, nil}} {
 		reopened, err := restarted.Open(item.project.Project.Path)
 		if err != nil || reopened.Revision != item.project.Revision || reopened.EditorZoom != item.zoom || reopened.SidebarWidth != item.width {
 			t.Fatalf("reopened project: %+v, %v, want zoom %d, sidebar width %d and the original revision", reopened, err, item.zoom, item.width)
@@ -380,6 +396,12 @@ func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 		}
 		if !reflect.DeepEqual(reopened.HiddenSidebarSections, item.hiddenSections) {
 			t.Fatalf("reopened %q with hidden sections %v, want %v", reopened.Project.Title, reopened.HiddenSidebarSections, item.hiddenSections)
+		}
+		if !reflect.DeepEqual(reopened.HiddenFormSections, item.hiddenForms) {
+			t.Fatalf("reopened %q with hidden form sections %v, want %v", reopened.Project.Title, reopened.HiddenFormSections, item.hiddenForms)
+		}
+		if !reflect.DeepEqual(reopened.HiddenFormFields, item.hiddenFields) {
+			t.Fatalf("reopened %q with hidden form fields %v, want %v", reopened.Project.Title, reopened.HiddenFormFields, item.hiddenFields)
 		}
 	}
 	if err := restarted.SetLastSelection(first.Project.Path, nil); err != nil {
@@ -393,6 +415,20 @@ func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 	}
 	if reopened, err := restarted.Open(first.Project.Path); err != nil || len(reopened.HiddenSidebarSections) != 0 {
 		t.Fatalf("reopened project with all sections visible: hidden sections %v, %v", reopened.HiddenSidebarSections, err)
+	}
+	if err := restarted.SetHiddenFormSections(first.Project.Path, map[string][]string{}); err != nil {
+		t.Fatal(err)
+	}
+	if reopened, err := restarted.Open(first.Project.Path); err != nil || len(reopened.HiddenFormSections) != 0 ||
+		!reflect.DeepEqual(reopened.HiddenFormFields, hiddenFields) {
+		t.Fatalf("reopened project with cleared form sections: hidden sections %v, hidden fields %v, %v",
+			reopened.HiddenFormSections, reopened.HiddenFormFields, err)
+	}
+	if err := restarted.SetHiddenFormFields(first.Project.Path, map[string][]string{}); err != nil {
+		t.Fatal(err)
+	}
+	if reopened, err := restarted.Open(first.Project.Path); err != nil || len(reopened.HiddenFormFields) != 0 {
+		t.Fatalf("reopened project with all form fields visible: hidden form fields %v, %v", reopened.HiddenFormFields, err)
 	}
 	if after := recentProjectFromDisk(t, first.Project); after != before {
 		t.Fatalf("changing settings changed the project modification time: %+v", after)
