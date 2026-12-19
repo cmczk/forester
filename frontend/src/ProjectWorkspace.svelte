@@ -121,6 +121,7 @@
     { value: TextKind.TextKindNovella, label: m.novella() },
     { value: TextKind.TextKindNovel, label: m.novel() },
     { value: TextKind.TextKindScreenplay, label: m.screenplay() },
+    { value: TextKind.TextKindTranslation, label: m.translation() },
   ];
   const collectionKinds = [
     { value: CollectionKind.CollectionKindCompilation, label: m.compilation() },
