@@ -53,6 +53,8 @@
   let zoomLabel = $derived(`${zoomFormat.format(view.zoom * 100)}%`);
   let initialView = true;
   let gesture = $state.raw<Gesture>();
+  let releasedNoteID = '';
+  let clickedNoteID = '';
   let canvasMenu = $state.raw<{ origin: Point; point: Point }>();
   let selected = $state('');
   let editing = $state('');
@@ -311,6 +313,7 @@
 
   function startNoteGesture(event: NotePointerEvent, note: IdeaNote) {
     if (event.button !== 0) return;
+    releasedNoteID = '';
     const edges = noteEdges(event);
     const resizing = edges.x !== 0 || edges.y !== 0;
     const isEditing = editing === note.id;
@@ -344,7 +347,22 @@
     if (!finished || finished.pointerId !== event.pointerId) return;
     moveGesture(event);
     endGesture(event);
-    if (finished.kind === 'move' && !finished.moved) void edit(finished.note.id);
+    if (finished.kind === 'move' && !finished.moved) releasedNoteID = finished.note.id;
+    else clickedNoteID = '';
+  }
+
+  function clickNote(event: MouseEvent, id: string) {
+    if (disabled || editing === id) return;
+    if (event.detail === 0) {
+      void edit(id);
+      return;
+    }
+    // Pointer capture can dispatch a click after a drag or resize.
+    const clicked = releasedNoteID === id;
+    const doubleClick = clicked && event.detail === 2 && clickedNoteID === id;
+    releasedNoteID = '';
+    clickedNoteID = clicked ? id : '';
+    if (doubleClick) void edit(id);
   }
 
   function endGesture(event: PointerEvent) {
@@ -452,7 +470,7 @@
           aria-label={isEditing || !note.text.trim() ? m.idea_note() : undefined}
           aria-keyshortcuts={isEditing || disabled ? undefined : deleteShortcut}
           onfocus={() => selectNote(note)} oncontextmenu={(event) => onMenu(event, note)} onkeydown={(event) => handleKeys(event, note)}
-          onclick={(event) => { if (!isEditing && event.detail === 0) void edit(note.id); }}
+          onclick={(event) => clickNote(event, note.id)}
           onpointerdown={(event) => startNoteGesture(event, note)} onpointermove={updateNoteCursor}
           style:left={`${note.x}px`} style:top={`${note.y}px`} style:width={`${note.width}px`} style:height={`${note.height}px`}>
           {#if isEditing}
