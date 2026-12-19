@@ -6,6 +6,9 @@ export interface Artifact {
     "title": string;
     "shortDescription"?: string;
     "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
     "trashed"?: boolean;
 }
 
@@ -14,6 +17,9 @@ export interface ArtifactGroup {
     "title": string;
     "shortDescription"?: string;
     "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
     "artifactIds": string[] | null;
     "trashed"?: boolean;
 }
@@ -23,6 +29,9 @@ export interface Character {
     "name": string;
     "shortDescription"?: string;
     "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
     "apparentAge"?: string;
     "heightAndBuild"?: string;
     "faceAndEyes"?: string;
@@ -47,6 +56,9 @@ export interface CharacterGroup {
     "title": string;
     "shortDescription"?: string;
     "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
     "characterIds": string[] | null;
     "trashed"?: boolean;
 }
@@ -57,6 +69,9 @@ export interface Collection {
     "kind": CollectionKind;
     "textIds": string[] | null;
     "parentId"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
     "trashed"?: boolean;
 }
 
@@ -75,6 +90,9 @@ export interface HistoryEvent {
     "title": string;
     "shortDescription"?: string;
     "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
     "trashed"?: boolean;
 }
 
@@ -83,6 +101,9 @@ export interface HistoryEventGroup {
     "title": string;
     "shortDescription"?: string;
     "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
     "eventIds": string[] | null;
     "trashed"?: boolean;
 }
@@ -92,6 +113,9 @@ export interface Location {
     "title": string;
     "shortDescription"?: string;
     "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
     "trashed"?: boolean;
 }
 
@@ -100,6 +124,9 @@ export interface LocationGroup {
     "title": string;
     "shortDescription"?: string;
     "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
     "locationIds": string[] | null;
     "parentId"?: string;
     "trashed"?: boolean;

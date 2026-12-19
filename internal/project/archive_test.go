@@ -322,7 +322,7 @@ func TestSaveAndOpenMixedRootOrder(t *testing.T) {
 		"text/":      {"item:cycle", "folder:cycle", "item:road"},
 		"text/cycle": {"item:hidden"},
 	}
-	revision, err := Save(path, document.Revision, texts, collections, mixed, nil, nil, nil, nil, nil, nil, nil, nil, orderByFolder)
+	revision, err := Save(path, document.Revision, texts, collections, mixed, nil, nil, nil, nil, nil, nil, nil, nil, SaveOptions{WorkspaceOrder: orderByFolder})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,8 +40,24 @@ export function Delete(path: string): $CancellablePromise<string> {
     return $Call.ByID(1486049061, path);
 }
 
+export function DiscardEntityImages(path: string, ids: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2652759613, path, ids);
+}
+
 export function Duplicate(path: string): $CancellablePromise<string> {
     return $Call.ByID(1139754011, path);
+}
+
+export function EntityImageOriginal(path: string, id: string): $CancellablePromise<string> {
+    return $Call.ByID(2664038933, path, id);
+}
+
+export function EntityImagePreview(path: string, id: string): $CancellablePromise<string> {
+    return $Call.ByID(230442786, path, id);
+}
+
+export function EntityPrimaryImagePreview(path: string, id: string): $CancellablePromise<string> {
+    return $Call.ByID(4257755662, path, id);
 }
 
 /**
@@ -53,6 +69,10 @@ export function ExportText(text: project$0.Text, formatID: string, directory: st
 
 export function Open(path: string): $CancellablePromise<$models.OpenedProject> {
     return $Call.ByID(1642196898, path);
+}
+
+export function PrepareEntityImage(path: string, encoded: string): $CancellablePromise<$models.UploadedEntityImage> {
+    return $Call.ByID(703132891, path, encoded);
 }
 
 export function RecentProjects(): $CancellablePromise<$models.RecentProject[] | null> {
@@ -71,8 +91,8 @@ export function Reveal(path: string): $CancellablePromise<void> {
     return $Call.ByID(3417649663, path);
 }
 
-export function Save(path: string, revision: string, texts: project$0.Text[] | null, collections: project$0.Collection[] | null, rootOrder: project$0.RootItem[] | null, characters: project$0.Character[] | null, characterGroups: project$0.CharacterGroup[] | null, locations: project$0.Location[] | null, locationGroups: project$0.LocationGroup[] | null, artifacts: project$0.Artifact[] | null, artifactGroups: project$0.ArtifactGroup[] | null, historyEvents: project$0.HistoryEvent[] | null, historyEventGroups: project$0.HistoryEventGroup[] | null, workspaceOrder: { [_ in string]?: string[] | null } | null): $CancellablePromise<string> {
-    return $Call.ByID(542733607, path, revision, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups, artifacts, artifactGroups, historyEvents, historyEventGroups, workspaceOrder);
+export function Save(path: string, revision: string, texts: project$0.Text[] | null, collections: project$0.Collection[] | null, rootOrder: project$0.RootItem[] | null, characters: project$0.Character[] | null, characterGroups: project$0.CharacterGroup[] | null, locations: project$0.Location[] | null, locationGroups: project$0.LocationGroup[] | null, artifacts: project$0.Artifact[] | null, artifactGroups: project$0.ArtifactGroup[] | null, historyEvents: project$0.HistoryEvent[] | null, historyEventGroups: project$0.HistoryEventGroup[] | null, workspaceOrder: { [_ in string]?: string[] | null } | null, imageIDs: string[] | null): $CancellablePromise<string> {
+    return $Call.ByID(542733607, path, revision, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups, artifacts, artifactGroups, historyEvents, historyEventGroups, workspaceOrder, imageIDs);
 }
 
 export function SelectCover(path: string): $CancellablePromise<$models.UpdatedCover> {
@@ -93,6 +113,10 @@ export function SelectProject(): $CancellablePromise<string> {
 
 export function SetEditorZoom(path: string, zoom: number): $CancellablePromise<void> {
     return $Call.ByID(1601485044, path, zoom);
+}
+
+export function SetEntityImagePrimaryPreview(path: string, id: string, encoded: string): $CancellablePromise<void> {
+    return $Call.ByID(2765645508, path, id, encoded);
 }
 
 export function SetHiddenFormFields(path: string, fields: { [_ in string]?: string[] | null } | null): $CancellablePromise<void> {

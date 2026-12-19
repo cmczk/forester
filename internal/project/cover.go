@@ -21,35 +21,35 @@ import (
 const (
 	coverOriginalName   = "cover/original"
 	coverPreviewName    = "cover/preview.png"
-	maxCoverSize        = 20 * 1024 * 1024
-	maxCoverPixels      = 32_000_000
+	maxImageSize        = 20 * 1024 * 1024
+	maxImagePixels      = 32_000_000
 	maxCoverPreviewSize = 512 * 1024
 )
 
 func CoverPreview(path string) (string, error) {
-	preview, err := readProjectCover(path, coverPreviewName, maxCoverPreviewSize)
+	preview, err := readProjectAsset(path, coverPreviewName, maxCoverPreviewSize)
 	if err != nil || preview == nil {
 		return "", err
 	}
-	return coverDataURL("png", preview), nil
+	return imageDataURL("png", preview), nil
 }
 
 func CoverOriginal(path string) (string, error) {
-	original, err := readProjectCover(path, coverOriginalName, maxCoverSize)
+	original, err := readProjectAsset(path, coverOriginalName, maxImageSize)
 	if err != nil {
 		return "", err
 	}
 	if original == nil {
 		return "", errors.New(i18n.Text("native_cover_original_missing"))
 	}
-	_, format, err := coverImageConfig(original)
+	_, format, err := imageConfig(original)
 	if err != nil {
 		return "", err
 	}
-	return coverDataURL(format, original), nil
+	return imageDataURL(format, original), nil
 }
 
-func readProjectCover(path, name string, limit int64) ([]byte, error) {
+func readProjectAsset(path, name string, limit int64) ([]byte, error) {
 	if err := ValidatePath(path); err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func SetCover(path, imagePath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	preview, err := makeCoverPreview(data)
+	preview, err := makeImagePreview(data, 224, 336)
 	if err != nil {
 		return "", err
 	}
@@ -108,7 +108,7 @@ func SetCover(path, imagePath string) (string, error) {
 	}); err != nil {
 		return "", err
 	}
-	return coverDataURL("png", preview), nil
+	return imageDataURL("png", preview), nil
 }
 
 func readCoverImage(path string) ([]byte, error) {
@@ -119,7 +119,7 @@ func readCoverImage(path string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, errors.New(i18n.Text("native_image_file_required"))
 	}
-	if info.Size() > maxCoverSize {
+	if info.Size() > maxImageSize {
 		return nil, errors.New(i18n.Text("native_cover_file_too_large"))
 	}
 	file, err := os.Open(path)
@@ -128,29 +128,29 @@ func readCoverImage(path string) ([]byte, error) {
 	}
 	defer file.Close()
 
-	data, err := io.ReadAll(io.LimitReader(file, maxCoverSize+1))
+	data, err := io.ReadAll(io.LimitReader(file, maxImageSize+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > maxCoverSize {
+	if len(data) > maxImageSize {
 		return nil, errors.New(i18n.Text("native_cover_file_too_large"))
 	}
 	return data, nil
 }
 
-func coverImageConfig(data []byte) (image.Config, string, error) {
+func imageConfig(data []byte) (image.Config, string, error) {
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return config, "", errors.New(i18n.Text("native_cover_format_invalid"))
+		return config, "", errors.New(i18n.Text("native_image_format_invalid"))
 	}
-	if config.Width <= 0 || config.Height <= 0 || config.Width > maxCoverPixels/config.Height {
-		return config, "", errors.New(i18n.Text("native_cover_resolution_too_high"))
+	if config.Width <= 0 || config.Height <= 0 || config.Width > maxImagePixels/config.Height {
+		return config, "", errors.New(i18n.Text("native_image_resolution_too_high"))
 	}
 	return config, format, nil
 }
 
-func makeCoverPreview(data []byte) ([]byte, error) {
-	config, _, err := coverImageConfig(data)
+func makeImagePreview(data []byte, maxWidth, maxHeight float64) ([]byte, error) {
+	config, _, err := imageConfig(data)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +159,7 @@ func makeCoverPreview(data []byte) ([]byte, error) {
 		return nil, errors.New(i18n.Text("native_image_read_failed"))
 	}
 
-	scale := min(1, 224/float64(config.Width), 336/float64(config.Height))
+	scale := min(1, maxWidth/float64(config.Width), maxHeight/float64(config.Height))
 	width := max(1, int(float64(config.Width)*scale))
 	height := max(1, int(float64(config.Height)*scale))
 	preview := image.NewNRGBA(image.Rect(0, 0, width, height))
@@ -171,6 +171,6 @@ func makeCoverPreview(data []byte) ([]byte, error) {
 	return encoded.Bytes(), nil
 }
 
-func coverDataURL(format string, data []byte) string {
+func imageDataURL(format string, data []byte) string {
 	return "data:image/" + format + ";base64," + base64.StdEncoding.EncodeToString(data)
 }

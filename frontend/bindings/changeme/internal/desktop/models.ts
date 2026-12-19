@@ -66,3 +66,8 @@ export interface UpdatedCover {
     "preview": string;
     "modifiedAt": string;
 }
+
+export interface UploadedEntityImage {
+    "id": string;
+    "preview": string;
+}

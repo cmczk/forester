@@ -11,10 +11,10 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Settings from '@lucide/svelte/icons/settings';
   import Trash from '@lucide/svelte/icons/trash';
-  import X from '@lucide/svelte/icons/x';
   import { Window } from '@wailsio/runtime';
   import { ProjectService, UserSettingsService, type OpenedProject, type RecentProject } from '../bindings/changeme/internal/desktop';
   import type { Project } from '../bindings/changeme/internal/project';
+  import ImageViewer from './ImageViewer.svelte';
   import PopupMenu from './PopupMenu.svelte';
   import ProjectCover from './ProjectCover.svelte';
   import ProjectWorkspace from './ProjectWorkspace.svelte';
@@ -77,8 +77,7 @@
   let deleteTarget = $state<Project | null>(null);
   let deleteDialog: HTMLDialogElement;
   let deleteError = $state('');
-  let coverDialog: HTMLDialogElement;
-  let coverViewer = $state.raw<{ title: string; source?: string; error?: string } | null>(null);
+  let coverViewer: ReturnType<typeof ImageViewer>;
 
   $effect(() => {
     const title = windowTitle;
@@ -259,17 +258,9 @@
     (button.isConnected ? button : openButton)?.focus({ preventScroll: true });
   }
 
-  async function showCover(project: ProjectCard) {
-    if (busy || coverDialog.open) return;
-    const request = { title: project.title };
-    coverViewer = request;
-    coverDialog.showModal();
-    try {
-      const source = await ProjectService.CoverOriginal(project.path);
-      if (coverDialog.open && coverViewer === request) coverViewer = { ...request, source };
-    } catch (error) {
-      if (coverDialog.open && coverViewer === request) coverViewer = { ...request, error: errorMessage(error) };
-    }
+  function showCover(project: ProjectCard) {
+    if (busy) return;
+    void coverViewer.show(project.title, m.cover_alt({ title: project.title }), () => ProjectService.CoverOriginal(project.path));
   }
 
   function showContextMenu(project: ProjectCard, trigger: HTMLButtonElement, point?: MouseEvent, dropdown = false) {
@@ -537,25 +528,7 @@
   </form>
 </dialog>
 
-<dialog class="cover-dialog" bind:this={coverDialog} aria-labelledby="cover-dialog-title"
-  onclose={() => { if (!coverDialog.open) coverViewer = null; }}>
-  <div class="cover-dialog-heading">
-    <h2 id="cover-dialog-title">{coverViewer?.title}</h2>
-    <button class="icon-button" type="button" aria-label={m.close_cover()} onclick={() => coverDialog.close()}>
-      <X size={20} aria-hidden="true" />
-    </button>
-  </div>
-  {#if coverViewer?.source}
-    <img src={coverViewer.source} alt={m.cover_alt({ title: coverViewer.title })}
-      onerror={() => {
-        if (coverViewer) coverViewer = { title: coverViewer.title, error: m.cover_display_failed() };
-      }} />
-  {:else if coverViewer?.error}
-    <p class="error" role="alert">{coverViewer.error}</p>
-  {:else if coverViewer}
-    <p class="empty" role="status">{m.cover_loading()}</p>
-  {/if}
-</dialog>
+<ImageViewer bind:this={coverViewer} closeLabel={m.close_cover()} loadingLabel={m.cover_loading()} errorLabel={m.cover_display_failed()} />
 
 <dialog bind:this={deleteDialog} aria-labelledby="delete-title" aria-describedby="delete-description"
   oncancel={(event) => { if (busy) event.preventDefault(); }}>

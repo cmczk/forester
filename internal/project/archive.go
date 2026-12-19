@@ -55,12 +55,15 @@ const (
 )
 
 type Collection struct {
-	ID       string         `json:"id"`
-	Title    string         `json:"title"`
-	Kind     CollectionKind `json:"kind"`
-	TextIDs  []string       `json:"textIds"`
-	ParentID string         `json:"parentId,omitempty"`
-	Trashed  bool           `json:"trashed,omitempty"`
+	ID             string         `json:"id"`
+	Title          string         `json:"title"`
+	Kind           CollectionKind `json:"kind"`
+	TextIDs        []string       `json:"textIds"`
+	ParentID       string         `json:"parentId,omitempty"`
+	ImageID        string         `json:"imageId,omitempty"`
+	ImageIDs       []string       `json:"imageIds,omitempty"`
+	PrimaryImageID *string        `json:"primaryImageId,omitempty"`
+	Trashed        bool           `json:"trashed,omitempty"`
 }
 
 type RootItem struct {
@@ -136,7 +139,7 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 		return Document{}, err
 	}
 	var archive bytes.Buffer
-	if err := writeProjectArchive(&archive, metadata, texts, nil); err != nil {
+	if err := writeProjectArchive(&archive, metadata, texts, nil, nil); err != nil {
 		return Document{}, i18n.Errorf("native_project_prepare_failed", err)
 	}
 	if createDirectory {
@@ -423,15 +426,15 @@ func validItemID(id string) bool {
 	}) < 0
 }
 
-func writeProjectArchive(out io.Writer, metadata projectManifest, texts []Text, extra []*zip.File) error {
+func writeProjectArchive(out io.Writer, metadata projectManifest, texts []Text, extra []*zip.File, assets map[string][]byte) error {
 	data, err := json.MarshalIndent(metadata, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writeArchiveContents(out, data, texts, extra)
+	return writeArchiveContents(out, data, texts, extra, assets)
 }
 
-func writeArchiveContents(out io.Writer, data []byte, texts []Text, extra []*zip.File) error {
+func writeArchiveContents(out io.Writer, data []byte, texts []Text, extra []*zip.File, assets map[string][]byte) error {
 	if len(data) > maxManifestSize {
 		return errors.New(i18n.Text("native_project_metadata_too_large"))
 	}
@@ -454,6 +457,15 @@ func writeArchiveContents(out io.Writer, data []byte, texts []Text, extra []*zip
 	}
 	for _, entry := range extra {
 		if err := archive.Copy(entry); err != nil {
+			return err
+		}
+	}
+	for name, data := range assets {
+		entry, err := archive.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+		if err != nil {
+			return err
+		}
+		if _, err := entry.Write(data); err != nil {
 			return err
 		}
 	}

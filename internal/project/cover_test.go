@@ -126,7 +126,7 @@ func TestProjectCoverTravelsWithArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := readArchiveEntry(entries, coverOriginalName, maxCoverSize); !bytes.Equal(got, original) || err != nil {
+	if got, err := readArchiveEntry(entries, coverOriginalName, maxImageSize); !bytes.Equal(got, original) || err != nil {
 		t.Fatalf("archive does not contain the original replacement image: %v", err)
 	}
 	if got, err := readArchiveEntry(entries, sharedName, 1024); string(got) != sharedData || err != nil {

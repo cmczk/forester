@@ -39,6 +39,7 @@
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import EntityDetails, { type EntityField, type EntityTextareaField, type FormVisibilityScope } from './EntityDetails.svelte';
+  import EntityImage, { imageFormSection, type EntityImageUpload, type ImageTarget } from './EntityImage.svelte';
   import PopupMenu from './PopupMenu.svelte';
   import TextExport from './TextExport.svelte';
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
@@ -51,19 +52,22 @@
   type TitledItem = Location | Artifact | HistoryEvent;
   type TitledGroup = Omit<LocationGroup, 'locationIds'> & { memberIds: string[] };
   type TitledSection = { items: TitledItem[]; groups: TitledGroup[]; expanded: boolean };
-  type WorkspaceItem = Text | Collection | Character | TitledItem;
+  type ItemWithImage = Collection | Character | CharacterGroup | TitledItem | TitledGroup;
+  type WorkspaceItem = Text | ItemWithImage;
+  type ImageReferences = { primaryImageId: string; imageIds: string[] };
+  type ImageDraft = ImageReferences & { uploads: EntityImageUpload[]; loading: boolean };
   type TrashPreview = {
     title: string;
     text?: Text;
     entity?: { kind: GroupedItemKind; item: Character | TitledItem };
-    list?: { items: string[]; emptyLabel: string };
+    list?: { item: Collection | CharacterGroup | TitledGroup; icon: typeof FileText; items: string[]; emptyLabel: string };
   };
   const titledKinds = ['location', 'artifact', 'history-event'] as const;
   const sidebarSections = ['text', 'character', ...titledKinds, 'trash'] as const;
   type TitledKind = typeof titledKinds[number];
   type SidebarSection = typeof sidebarSections[number];
   type GroupedItemKind = 'character' | TitledKind;
-  type EntityFormKind = GroupedItemKind | `${GroupedItemKind}-group`;
+  type EntityFormKind = 'collection' | GroupedItemKind | `${GroupedItemKind}-group`;
   type SectionAction = {
     value: 'item' | 'group';
     label: string;
@@ -113,6 +117,8 @@
     ...titledSectionOptions,
     trash: { label: m.trash, icon: Trash2 },
   };
+  const entityItemIcon = (kind: GroupedItemKind) => kind === 'character' ? User : titledSectionOptions[kind].itemIcon;
+  const entityGroupIcon = (kind: GroupedItemKind) => kind === 'character' ? Users : titledSectionOptions[kind].groupIcon;
 
   let { opened, autoPairBrackets, onClose, onDirtyChange }: {
     opened: OpenedProject;
@@ -289,6 +295,8 @@
   let inFlight: Promise<boolean> | undefined;
   let leaving = $state(false);
   let quitAfterDiscard = false;
+  const entityImagePreviews = new SvelteMap<string, EntityImageUpload>();
+  const pendingEntityImages = new Set<string>();
 
   const minSidebarWidth = 195;
   const sidebarShortcut = 'F9';
@@ -348,11 +356,16 @@
   let newTextCollection = $state<Collection>();
   let newCollectionTitle = $state('');
   let newCollectionKind = $state<CollectionKind>();
+  let newCollectionImage = $state<ImageDraft>();
   let newCollectionParentID = '';
   let newItemKind = $state<GroupedItemKind>('character');
   let creatingGroup = $state(false);
   let newItemParentID = '';
   let newItemTitle = $state('');
+  let newItemImage = $state<ImageDraft>();
+  const newItemFormKind = $derived(creatingGroup ? `${newItemKind}-group` as const : newItemKind);
+  const newItemImageHidden = $derived(hiddenFormSections[newItemFormKind]?.includes(imageFormSection) ?? false);
+  const collectionImageHidden = $derived(hiddenFormSections.collection?.includes(imageFormSection) ?? false);
   let newItemHeading = $derived(newItemKind === 'character'
     ? (creatingGroup ? m.create_character_group() : m.add_character())
     : (creatingGroup ? titledSectionOptions[newItemKind].addGroup() : titledSectionOptions[newItemKind].addItem()));
@@ -541,6 +554,60 @@
     recordEdit();
   }
 
+  function imageReferencesOf(item: ItemWithImage): ImageReferences {
+    const gallery = item.imageIds?.length ? item.imageIds : item.primaryImageId == null && item.imageId ? [item.imageId] : [];
+    return { primaryImageId: item.primaryImageId ?? gallery[0] ?? '', imageIds: [...new Set(gallery)] };
+  }
+
+  function imageIDsOf(item: ItemWithImage) {
+    const { primaryImageId, imageIds } = imageReferencesOf(item);
+    return primaryImageId ? [primaryImageId, ...imageIds] : imageIds;
+  }
+
+  function storeEntityImage(image: EntityImageUpload) {
+    entityImagePreviews.set(image.id, image);
+    pendingEntityImages.add(image.id);
+    return image.id;
+  }
+
+  function updatedImageReferences({ primaryImageId, imageIds }: ImageReferences, target: ImageTarget,
+    addedIDs: readonly string[], removedID?: string): ImageReferences {
+    if (target === 'gallery') {
+      return { primaryImageId, imageIds: [...imageIds.filter((id) => id !== removedID), ...addedIDs] };
+    }
+    const [mainID] = addedIDs;
+    if (!mainID) return { primaryImageId: '', imageIds };
+    const gallery = imageIds.includes(primaryImageId)
+      ? imageIds.flatMap((id) => id === primaryImageId ? addedIDs : [id])
+      : [...addedIDs, ...imageIds];
+    return { primaryImageId: mainID, imageIds: gallery };
+  }
+
+  function setEntityImages(entity: ItemWithImage, target: ImageTarget, uploads: readonly EntityImageUpload[], removedID?: string) {
+    const refs = updatedImageReferences(imageReferencesOf(entity), target, uploads.map(storeEntityImage), removedID);
+    entity.imageId = undefined;
+    Object.assign(entity, refs);
+    recordEdit();
+  }
+
+  function discardImages(ids: string[]) {
+    if (ids.length) void ProjectService.DiscardEntityImages(project.project.path, ids).catch(console.warn);
+  }
+
+  function updateDraftImage(draft: ImageDraft, target: ImageTarget, uploads: readonly EntityImageUpload[], removedID?: string) {
+    const refs = updatedImageReferences(draft, target, uploads.map(({ id }) => id), removedID);
+    const retained = new Set([refs.primaryImageId, ...refs.imageIds]);
+    discardImages(draft.uploads.filter(({ id }) => !retained.has(id)).map(({ id }) => id));
+    draft.uploads = [...draft.uploads.filter(({ id }) => retained.has(id)), ...uploads];
+    Object.assign(draft, refs);
+  }
+
+  function storeDraftImages(draft: ImageDraft | undefined) {
+    if (!draft) return {};
+    for (const upload of draft.uploads) storeEntityImage(upload);
+    return { primaryImageId: draft.primaryImageId, imageIds: draft.imageIds };
+  }
+
   function changeFormVisibility(kind: EntityFormKind, scope: FormVisibilityScope, hidden: string[]) {
     const visibility = { ...(scope === 'sections' ? hiddenFormSections : hiddenFormFields) };
     if (hidden.length > 0) visibility[kind] = hidden;
@@ -548,6 +615,13 @@
     if (scope === 'sections') hiddenFormSections = visibility;
     else hiddenFormFields = visibility;
     void saveProjectSettings();
+  }
+
+  function toggleCollectionImage() {
+    const hidden = hiddenFormSections.collection ?? [];
+    changeFormVisibility('collection', 'sections', collectionImageHidden
+      ? hidden.filter((section) => section !== imageFormSection)
+      : [...hidden, imageFormSection]);
   }
 
   function resizeCharacterField(character: Character, field: EntityTextareaField, height: number) {
@@ -581,6 +655,19 @@
     try {
       while (dirty) {
         const savingEdits = edits;
+        const imageIDs = new Set([
+          ...collections, ...characters, ...characterGroups,
+          ...titledKinds.flatMap((kind) => [...titledSections[kind].items, ...titledSections[kind].groups]),
+        ].flatMap(imageIDsOf));
+        const discarded: string[] = [];
+        for (const id of entityImagePreviews.keys()) {
+          if (!imageIDs.has(id)) {
+            entityImagePreviews.delete(id);
+            if (pendingEntityImages.delete(id)) discarded.push(id);
+          }
+        }
+        discardImages(discarded);
+        const uploads = [...pendingEntityImages];
         revision = await ProjectService.Save(project.project.path, revision,
           $state.snapshot(texts).map((text) => ({ ...text, collectionOnly: textTree.ownerByItem.has(text.id) })),
           $state.snapshot(collections), visibleRootOrder.map(({ id, folder }) => ({ id, collection: folder })),
@@ -591,7 +678,8 @@
           $state.snapshot(titledSections.artifact.groups).map(({ memberIds, ...group }) => ({ ...group, artifactIds: memberIds })),
           $state.snapshot(titledSections['history-event'].items),
           $state.snapshot(titledSections['history-event'].groups).map(({ memberIds, ...group }) => ({ ...group, eventIds: memberIds })),
-          $state.snapshot(workspaceOrder));
+          $state.snapshot(workspaceOrder), uploads);
+        for (const id of uploads) pendingEntityImages.delete(id);
         savedEdits = savingEdits;
       }
       return true;
@@ -1109,7 +1197,7 @@
       if (!collection?.trashed) return;
       const items = memberTitles(collection.textIds, textsByID);
       items.push(...collections.filter((child) => child.parentId === id).map((child) => child.title));
-      return { title: collection.title, list: { items, emptyLabel: m.empty_collection() } };
+      return { title: collection.title, list: { item: collection, icon: LibraryBig, items, emptyLabel: m.empty_collection() } };
     }
     if (kind === 'character') {
       const character = charactersByID.get(id);
@@ -1118,7 +1206,9 @@
     if (kind === 'character-group') {
       const group = characterGroups.find((group) => group.id === id);
       if (!group?.trashed) return;
-      return { title: group.title, list: { items: memberTitles(group.characterIds, charactersByID), emptyLabel: m.empty_group() } };
+      return { title: group.title,
+        list: { item: group, icon: Users, items: memberTitles(group.characterIds, charactersByID), emptyLabel: m.empty_group() },
+      };
     }
     const titledKind = titledKinds.find((candidate) => kind === candidate || kind === `${candidate}-group`);
     if (!titledKind) return;
@@ -1132,7 +1222,7 @@
     if (titledKind === 'location') {
       items.push(...titledSections.location.groups.filter((child) => child.parentId === id).map((child) => child.title));
     }
-    return { title: group.title, list: { items, emptyLabel: m.empty_group() } };
+    return { title: group.title, list: { item: group, icon: entityGroupIcon(titledKind), items, emptyLabel: m.empty_group() } };
   }
 
   function editTitleLabel(title: string) {
@@ -1292,7 +1382,7 @@
     const parentID = textTree.parentByFolder.get(id) ?? '';
     const copy: Collection & { textIds: string[] } = {
       id: newItemID(), title: m.copy_title({ title: collection.title }), kind: collection.kind, textIds: [],
-      parentId: parentID || undefined,
+      parentId: parentID || undefined, ...imageReferencesOf(collection),
     };
     const foldersToCopy = [{ originalID: id, copy }];
     const copiedTexts: Text[] = [];
@@ -1302,7 +1392,7 @@
           const child = collectionsByID.get(row.id)!;
           const id = newItemID();
           foldersToCopy.push({
-            originalID: child.id, copy: { id, title: child.title, kind: child.kind, textIds: [], parentId: folder.id },
+            originalID: child.id, copy: { id, title: child.title, kind: child.kind, textIds: [], parentId: folder.id, ...imageReferencesOf(child) },
           });
           return { id, folder: true };
         }
@@ -1508,6 +1598,8 @@
     newCollectionParentID = parentID;
     newCollectionTitle = '';
     newCollectionKind = undefined;
+    discardImages(newCollectionImage?.uploads.map(({ id }) => id) ?? []);
+    newCollectionImage = { loading: false, uploads: [], primaryImageId: '', imageIds: [] };
     addCollectionDialog.showModal();
   }
 
@@ -1515,11 +1607,12 @@
     event.preventDefault();
     const title = newCollectionTitle.trim();
     const kind = newCollectionKind;
-    if (!title || !kind || leaving) return;
+    if (!title || !kind || leaving || newCollectionImage?.loading) return;
     const parent = collectionsByID.get(newCollectionParentID);
     if (newCollectionParentID && (!parent || parent.trashed)) return;
     const id = newItemID();
-    collections.push({ id, title, kind, textIds: [], parentId: parent?.id });
+    collections.push({ id, title, kind, textIds: [], parentId: parent?.id, ...storeDraftImages(newCollectionImage) });
+    newCollectionImage = undefined;
     textsExpanded = true;
     selectCollection(id);
     expandedCollections.add(id);
@@ -1533,32 +1626,36 @@
     creatingGroup = group;
     newItemParentID = parentID;
     newItemTitle = '';
+    discardImages(newItemImage?.uploads.map(({ id }) => id) ?? []);
+    newItemImage = { loading: false, uploads: [], primaryImageId: '', imageIds: [] };
     addNamedItemDialog.showModal();
   }
 
   async function addNamedItem(event: SubmitEvent) {
     event.preventDefault();
     const label = newItemTitle.trim();
-    if (!label || leaving) return;
+    if (!label || leaving || newItemImage?.loading) return;
     const kind = newItemKind;
     const parent = trees[kind].foldersByID.get(newItemParentID);
     if (newItemParentID && (!parent || parent.trashed)) return;
     const id = newItemID();
+    const images = storeDraftImages(newItemImage);
+    newItemImage = undefined;
     if (kind === 'character') {
       if (creatingGroup) {
-        characterGroups.push({ id, title: label, characterIds: [] });
+        characterGroups.push({ id, title: label, characterIds: [], ...images });
         expandedCharacterGroups.add(id);
       } else {
-        characters.push({ id, name: label });
+        characters.push({ id, name: label, ...images });
       }
       charactersExpanded = true;
     } else {
       const section = titledSections[kind];
       if (creatingGroup) {
-        section.groups.push({ id, title: label, memberIds: [], parentId: parent?.id });
+        section.groups.push({ id, title: label, memberIds: [], parentId: parent?.id, ...images });
         expandedTitledGroups[kind].add(id);
       } else {
-        section.items.push({ id, title: label });
+        section.items.push({ id, title: label, ...images });
       }
       section.expanded = true;
     }
@@ -1621,6 +1718,26 @@
   onpointerupcapture={(event) => { itemDrag.release(event); endSidebarDrag(event); }}
   onpointercancelcapture={(event) => { itemDrag.cancel(event); endSidebarDrag(event); }}
   onblur={() => { endSidebarDrag(); itemDrag.finish(); }} onresize={() => endSidebarDrag()} />
+
+{#snippet entityPicture(item: ItemWithImage, Icon: typeof FileText, readOnly = false)}
+  {@const { primaryImageId, imageIds } = imageReferencesOf(item)}
+  <EntityImage icon={Icon} title={itemTitle(item)} path={project.project.path}
+    primary={primaryImageId ? { id: primaryImageId, preview: entityImagePreviews.get(primaryImageId)?.primaryPreview } : undefined}
+    images={imageIds.map((id) => ({ id, preview: entityImagePreviews.get(id)?.preview }))} disabled={leaving}
+    onUpload={readOnly ? undefined : (uploads, target) => setEntityImages(item, target, uploads)}
+    onRemove={readOnly ? undefined : (id, target) => setEntityImages(item, target, [], id)} />
+{/snippet}
+
+{#snippet draftPicture(draft: ImageDraft, Icon: typeof FileText, title: string)}
+  {#key draft}
+    {@const previews = new Map(draft.uploads.map((image) => [image.id, image]))}
+    <EntityImage icon={Icon} {title} path={project.project.path}
+      primary={draft.primaryImageId ? { id: draft.primaryImageId, preview: previews.get(draft.primaryImageId)?.primaryPreview } : undefined}
+      images={draft.imageIds.map((id) => ({ id, preview: previews.get(id)?.preview }))} disabled={leaving} bind:loading={draft.loading}
+      onUpload={(uploads, target) => updateDraftImage(draft, target, uploads)}
+      onRemove={(id, target) => updateDraftImage(draft, target, [], id)} />
+  {/key}
+{/snippet}
 
 {#snippet projectMessages()}
   {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
@@ -1734,7 +1851,7 @@
   {@const active = isCharacter ? activeCharacter : titledSelection?.kind === kind ? activeTitledItem : undefined}
   {@const activeGroup = isCharacter ? activeCharacterGroup : activeTitledGroup}
   {@const current = !trashPreview && active?.id === id && (activeGroup?.id ?? '') === groupID}
-  {@const Icon = kind === 'character' ? User : titledSectionOptions[kind].itemIcon}
+  {@const Icon = entityItemIcon(kind)}
   <li>
     {#if titleEdit?.rowID === rowID}
       {@render sidebarTitleEditor(Icon, kind === 'character' ? m.character_name() : titledSectionOptions[kind].itemTitle(), current)}
@@ -2019,19 +2136,27 @@
       {:else if trashPreview.entity}
         {@const { kind, item } = trashPreview.entity}
         {#key `${kind}:${item.id}`}
+          {#snippet formImage()}{@render entityPicture(item, entityItemIcon(kind), true)}{/snippet}
           <EntityDetails entity={item} readOnly disabled={leaving} hiddenSections={hiddenFormSections[kind] ?? undefined}
             hiddenFields={hiddenFormFields[kind] ?? undefined}
+            image={imageIDsOf(item).length ? formImage : undefined} hasPrimary={!!imageReferencesOf(item).primaryImageId}
             onVisibilityChange={(scope, hidden) => changeFormVisibility(kind, scope, hidden)} />
         {/key}
       {:else if trashPreview.list}
-        <div class="trash-preview-list">
-          {#if trashPreview.list.items.length}
-            <ul>
-              {#each trashPreview.list.items as item}<li>{item}</li>{/each}
-            </ul>
-          {:else}
-            <p>{trashPreview.list.emptyLabel}</p>
-          {/if}
+        {@const { items, emptyLabel, item, icon } = trashPreview.list}
+        <div class="trash-preview-list item-image-container">
+          <div class="trash-preview-body" class:item-with-image={!!imageReferencesOf(item).primaryImageId}>
+            <div>
+              {#if items.length}
+                <ul>
+                  {#each items as title}<li>{title}</li>{/each}
+                </ul>
+              {:else}
+                <p>{emptyLabel}</p>
+              {/if}
+            </div>
+            {#if imageIDsOf(item).length}{@render entityPicture(item, icon, true)}{/if}
+          </div>
         </div>
       {/if}
     </main>
@@ -2094,7 +2219,9 @@
       {:else if activeCollection}
         {@const collection = activeCollection}
         {#key collection.id}
-          <CollectionView collectionID={collection.id} {itemDrag}
+          {#snippet collectionImage()}{@render entityPicture(collection, LibraryBig)}{/snippet}
+          <CollectionView collectionID={collection.id} {itemDrag} image={collectionImage}
+            imageHidden={collectionImageHidden} onToggleImage={toggleCollectionImage}
             items={treeRows('text', collection.id).map((row) => ({
               ...row, title: (row.folder ? collectionsByID : textsByID).get(row.id)!.title,
             }))} disabled={leaving}
@@ -2107,11 +2234,13 @@
       {:else if activeEntity}
         {@const entityKind = titledSelection?.kind ?? 'character'}
         {@const character = activeCharacter}
-        {@const formKind = character || activeTitledItem ? entityKind : `${entityKind}-group` as const}
+        {@const item = character ?? activeTitledItem}
+        {@const formKind = item ? entityKind : `${entityKind}-group` as const}
         {#key `${formKind}:${activeEntity.id}`}
           {@const entity = activeEntity}
+          {#snippet formImage()}{@render entityPicture(entity, item ? entityItemIcon(entityKind) : entityGroupIcon(entityKind))}{/snippet}
           <EntityDetails {entity} disabled={leaving} hiddenSections={hiddenFormSections[formKind] ?? undefined}
-            hiddenFields={hiddenFormFields[formKind] ?? undefined}
+            hiddenFields={hiddenFormFields[formKind] ?? undefined} image={formImage}
             onVisibilityChange={(scope, hidden) => changeFormVisibility(formKind, scope, hidden)}
             onEdit={(field, value) => editEntityField(entity, field, value)}
             onResize={character && ((field, height) => resizeCharacterField(character, field, height))} />
@@ -2169,34 +2298,52 @@
   </form>
 </dialog>
 
-<dialog bind:this={addCollectionDialog} aria-labelledby="collection-dialog-title">
+<dialog bind:this={addCollectionDialog} aria-labelledby="collection-dialog-title" class:image-dialog={!collectionImageHidden}
+  onclose={() => {
+    if (addCollectionDialog.open) return;
+    discardImages(newCollectionImage?.uploads.map(({ id }) => id) ?? []);
+    newCollectionImage = undefined;
+  }}>
   <form onsubmit={addCollection}>
     <h2 id="collection-dialog-title">{m.create_collection()}</h2>
-    <div class="form-fields">
-      <div class="floating-field">
-        <input class="floating-control" id="collection-title" type="text" placeholder=" " bind:value={newCollectionTitle} autocomplete="off" required />
-        <label class="floating-label" for="collection-title">{m.collection_title()}</label>
+    <div class="image-dialog-fields">
+      <div class="form-fields">
+        <div class="floating-field">
+          <input class="floating-control" id="collection-title" type="text" placeholder=" " bind:value={newCollectionTitle} autocomplete="off" required />
+          <label class="floating-label" for="collection-title">{m.collection_title()}</label>
+        </div>
+        <ChoiceMenu id="new-collection-kind" label={m.collection_kind()} placeholder={m.choose_kind()} items={collectionKinds}
+          value={newCollectionKind} fullWidth onChoose={(kind) => { newCollectionKind = kind; }} />
       </div>
-      <ChoiceMenu id="new-collection-kind" label={m.collection_kind()} placeholder={m.choose_kind()} items={collectionKinds}
-        value={newCollectionKind} fullWidth onChoose={(kind) => { newCollectionKind = kind; }} />
+      {#if newCollectionImage && !collectionImageHidden}{@render draftPicture(newCollectionImage, LibraryBig, newCollectionTitle)}{/if}
     </div>
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => addCollectionDialog.close()}>{m.cancel()}</button>
-      <button class="primary" type="submit" disabled={!newCollectionTitle.trim() || !newCollectionKind}>{m.create()}</button>
+      <button class="primary" type="submit" disabled={!newCollectionTitle.trim() || !newCollectionKind || leaving || newCollectionImage?.loading}>{m.create()}</button>
     </div>
   </form>
 </dialog>
 
-<dialog bind:this={addNamedItemDialog} aria-labelledby="named-item-dialog-title">
+<dialog bind:this={addNamedItemDialog} aria-labelledby="named-item-dialog-title" class:image-dialog={!newItemImageHidden}
+  onclose={() => {
+    if (addNamedItemDialog.open) return;
+    discardImages(newItemImage?.uploads.map(({ id }) => id) ?? []);
+    newItemImage = undefined;
+  }}>
   <form onsubmit={addNamedItem}>
     <h2 id="named-item-dialog-title">{newItemHeading}</h2>
-    <div class="floating-field">
-      <input class="floating-control" id="new-item-title" type="text" placeholder=" " bind:value={newItemTitle} autocomplete="off" required />
-      <label class="floating-label" for="new-item-title">{newItemField}</label>
+    <div class="image-dialog-fields">
+      <div class="floating-field">
+        <input class="floating-control" id="new-item-title" type="text" placeholder=" " bind:value={newItemTitle} autocomplete="off" required />
+        <label class="floating-label" for="new-item-title">{newItemField}</label>
+      </div>
+      {#if newItemImage && !newItemImageHidden}
+        {@render draftPicture(newItemImage, creatingGroup ? entityGroupIcon(newItemKind) : entityItemIcon(newItemKind), newItemTitle)}
+      {/if}
     </div>
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => addNamedItemDialog.close()}>{m.cancel()}</button>
-      <button class="primary" type="submit" disabled={!newItemTitle.trim() || leaving}>{m.create()}</button>
+      <button class="primary" type="submit" disabled={!newItemTitle.trim() || leaving || newItemImage?.loading}>{m.create()}</button>
     </div>
   </form>
 </dialog>
@@ -2211,6 +2358,17 @@
 </dialog>
 
 <style>
+  .image-dialog { width: min(620px, calc(100% - 32px)); }
+  .image-dialog .image-dialog-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(9rem, 30vw, 12rem);
+    align-items: start;
+    gap: 16px;
+  }
+  @media (max-width: 430px) {
+    .image-dialog .image-dialog-fields { grid-template-columns: minmax(0, 1fr); }
+    .image-dialog-fields > :global(.image-control) { width: min(100%, 12rem); }
+  }
   .workspace {
     --sidebar-resizer-width: 10px;
     position: relative;
@@ -2467,6 +2625,7 @@
   .writing-panel { overflow: auto; }
   #trash-preview-title { overflow-wrap: anywhere; }
   .trash-preview-list { overflow: auto; padding: 18px clamp(16px, 3vw, 36px); }
+  .trash-preview-body:not(.item-with-image) { max-width: 56rem; }
   .trash-preview-list ul { max-width: 56rem; margin: 0; padding: 0; list-style: none; }
   .trash-preview-list li { padding: 11px 8px; border-block-end: 1px solid var(--border); overflow-wrap: anywhere; }
   .trash-preview-list p { color: var(--muted); font-size: .875rem; }

@@ -57,10 +57,15 @@ func openEditableProjectArchive(path string) (_ *editableProjectArchive, err err
 	return &editableProjectArchive{path: path, file: source, info: info, archive: archive, entries: entries, manifest: manifest}, nil
 }
 
+type SaveOptions struct {
+	WorkspaceOrder map[string][]string
+	EntityImages   map[string]PreparedEntityImage
+}
+
 func Save(path, revision string, texts []Text, collections []Collection, rootOrder []RootItem,
 	characters []Character, characterGroups []CharacterGroup, locations []Location, locationGroups []LocationGroup,
 	artifacts []Artifact, artifactGroups []ArtifactGroup, historyEvents []HistoryEvent, historyEventGroups []HistoryEventGroup,
-	workspaceOrder ...map[string][]string,
+	options ...SaveOptions,
 ) (string, error) {
 	source, err := openEditableProjectArchive(path)
 	if err != nil {
@@ -77,8 +82,14 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 		return "", err
 	}
 	metadata.WorkspaceOrder = previous.WorkspaceOrder
-	if len(workspaceOrder) > 0 {
-		metadata.WorkspaceOrder = workspaceOrder[0]
+	var images map[string]PreparedEntityImage
+	if len(options) > 0 {
+		metadata.WorkspaceOrder = options[0].WorkspaceOrder
+		images = options[0].EntityImages
+	}
+	added, err := source.prepareEntityImages(metadata, images)
+	if err != nil {
+		return "", err
 	}
 	delete(source.entries, manifestName)
 	for _, text := range previous.Texts {
@@ -96,7 +107,7 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 		}
 	}
 	if err := source.replace(func(out io.Writer) error {
-		return writeProjectArchive(out, metadata, texts, extra)
+		return writeProjectArchive(out, metadata, texts, extra, added)
 	}); err != nil {
 		return "", err
 	}

@@ -17,5 +17,6 @@ export type {
     RenamedProject,
     TextExportOptions,
     TextExportResult,
-    UpdatedCover
+    UpdatedCover,
+    UploadedEntityImage
 } from "./models.js";

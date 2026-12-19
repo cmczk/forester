@@ -61,7 +61,7 @@ func (source *editableProjectArchive) writeWithTitle(out io.Writer, title string
 			retained = append(retained, entry)
 		}
 	}
-	return writeArchiveContents(out, updated, nil, retained)
+	return writeArchiveContents(out, updated, nil, retained, nil)
 }
 
 func (source *editableProjectArchive) renameTo(destination string, write func(io.Writer) error) error {

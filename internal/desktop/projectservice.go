@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"crypto/rand"
 	"errors"
 	"os"
 	"path/filepath"
@@ -31,6 +32,7 @@ type ProjectService struct {
 	settings         *settings.Store
 	window           application.Window
 	archiveMu        sync.Mutex
+	entityImages     map[string]map[string]project.PreparedEntityImage
 	projectOpen      atomic.Bool
 }
 
@@ -154,6 +156,81 @@ func (s *ProjectService) CoverPreview(path string) (string, error) {
 
 func (s *ProjectService) CoverOriginal(path string) (string, error) {
 	return project.CoverOriginal(path)
+}
+
+func (s *ProjectService) EntityImagePreview(path, id string) (string, error) {
+	return project.EntityImagePreview(path, id)
+}
+
+func (s *ProjectService) EntityPrimaryImagePreview(path, id string) (string, error) {
+	return project.EntityPrimaryImagePreview(path, id)
+}
+
+func (s *ProjectService) SetEntityImagePrimaryPreview(path, id, encoded string) error {
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+	image, pending := s.entityImages[path][id]
+	if !pending {
+		return errors.New(i18n.Text("native_image_read_failed"))
+	}
+	updated, err := image.WithPrimaryPreview(encoded)
+	if err != nil {
+		return err
+	}
+	s.entityImages[path][id] = updated
+	return nil
+}
+
+func (s *ProjectService) EntityImageOriginal(path, id string) (string, error) {
+	s.archiveMu.Lock()
+	image, pending := s.entityImages[path][id]
+	s.archiveMu.Unlock()
+	if pending {
+		return image.OriginalDataURL()
+	}
+	return project.EntityImageOriginal(path, id)
+}
+
+type UploadedEntityImage struct {
+	ID      string `json:"id"`
+	Preview string `json:"preview"`
+}
+
+func (s *ProjectService) PrepareEntityImage(path, encoded string) (UploadedEntityImage, error) {
+	if err := project.ValidatePath(path); err != nil {
+		return UploadedEntityImage{}, err
+	}
+	image, err := project.PrepareEntityImage(encoded)
+	if err != nil {
+		return UploadedEntityImage{}, err
+	}
+	id := strings.ToLower(rand.Text())
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+	if s.entityImages == nil {
+		s.entityImages = make(map[string]map[string]project.PreparedEntityImage)
+	}
+	if s.entityImages[path] == nil {
+		s.entityImages[path] = make(map[string]project.PreparedEntityImage)
+	}
+	s.entityImages[path][id] = image
+	return UploadedEntityImage{ID: id, Preview: image.PreviewDataURL()}, nil
+}
+
+func (s *ProjectService) DiscardEntityImages(path string, ids []string) {
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+	s.discardEntityImages(path, ids)
+}
+
+func (s *ProjectService) discardEntityImages(path string, ids []string) {
+	pending := s.entityImages[path]
+	for _, id := range ids {
+		delete(pending, id)
+	}
+	if len(pending) == 0 {
+		delete(s.entityImages, path)
+	}
 }
 
 func (s *ProjectService) SelectCover(path string) (UpdatedCover, error) {
@@ -291,14 +368,25 @@ func (s *ProjectService) Save(path, revision string, texts []project.Text, colle
 	locations []project.Location, locationGroups []project.LocationGroup,
 	artifacts []project.Artifact, artifactGroups []project.ArtifactGroup,
 	historyEvents []project.HistoryEvent, historyEventGroups []project.HistoryEventGroup, workspaceOrder map[string][]string,
+	imageIDs []string,
 ) (string, error) {
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
+	entityImages := make(map[string]project.PreparedEntityImage, len(imageIDs))
+	for _, id := range imageIDs {
+		if image, ok := s.entityImages[path][id]; ok {
+			entityImages[id] = image
+		}
+	}
 	updated, err := project.Save(path, revision, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups,
-		artifacts, artifactGroups, historyEvents, historyEventGroups, workspaceOrder)
+		artifacts, artifactGroups, historyEvents, historyEventGroups, project.SaveOptions{
+			WorkspaceOrder: workspaceOrder,
+			EntityImages:   entityImages,
+		})
 	if err != nil {
 		return "", i18n.Errorf("native_project_save_failed", err)
 	}
+	s.discardEntityImages(path, imageIDs)
 	return updated, nil
 }
 
@@ -434,6 +522,9 @@ func recentProjectIndex(projects []project.Project, path string) (int, error) {
 }
 
 func (s *ProjectService) CloseProject(quit bool) {
+	s.archiveMu.Lock()
+	s.entityImages = nil
+	s.archiveMu.Unlock()
 	s.projectOpen.Store(false)
 	if quit {
 		application.Get().Quit()

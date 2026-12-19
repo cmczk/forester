@@ -55,28 +55,38 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import EyeOff from '@lucide/svelte/icons/eye-off';
+  import type { Snippet } from 'svelte';
   import type { Character } from '../bindings/changeme/internal/project';
+  import { imageFormSection } from './EntityImage.svelte';
   import PopupMenu from './PopupMenu.svelte';
 
-  let { entity, disabled = false, readOnly = false, hiddenSections = [], hiddenFields = [], onVisibilityChange, onEdit, onResize }: {
+  let { entity, disabled = false, readOnly = false, hiddenSections = [], hiddenFields = [], image, hasPrimary = false, onVisibilityChange, onEdit, onResize }: {
     entity: Character | { title: string; shortDescription?: string; description?: string };
     disabled?: boolean;
     readOnly?: boolean;
     hiddenSections?: readonly string[];
     hiddenFields?: readonly string[];
+    image?: Snippet;
+    hasPrimary?: boolean;
     onVisibilityChange: (scope: FormVisibilityScope, hidden: string[]) => void;
     onEdit?: (field: EntityField, value: string) => void;
     onResize?: (field: EntityTextareaField, height: number) => void;
   } = $props();
   const character = $derived('name' in entity ? entity : undefined);
   const fieldPrefix = $derived(`${readOnly ? 'trash-' : ''}${character ? 'character' : 'entity'}`);
-  const availableSections: readonly EntitySection[] = $derived(character ? [generalSection, ...characterSections] : [generalSection]);
+  const additionalSections = $derived(character ? characterSections : []);
+  const availableSections: readonly EntitySection[] = $derived([generalSection, ...additionalSections]);
+  const imageHidden = $derived(hiddenSections.includes(imageFormSection));
   let menu = $state.raw<{ x: number; y: number; trigger: HTMLElement; form: HTMLElement; section?: EntitySection }>();
   const menuID = $derived(`${fieldPrefix}-${menu?.section ? `${menu.section.id}-fields` : 'form-sections'}-menu`);
   const menuItems = $derived(menu?.section ? [
     ...menu.section.fields.map(({ field, label }) => ({ value: field, label: label(), checked: !hiddenFields.includes(field) })),
     { value: 'hide', label: m.hide_section(), icon: EyeOff, separatorBefore: true },
-  ] : availableSections.map(({ id, title }) => ({ value: id, label: title(), checked: !hiddenSections.includes(id) })));
+  ] : [
+    generalSection,
+    ...(image ? [{ id: imageFormSection, title: m.form_images }] : []),
+    ...additionalSections,
+  ].map(({ id, title }) => ({ value: id, label: title(), checked: !hiddenSections.includes(id) })));
 
   function showMenu(event: (MouseEvent | KeyboardEvent) & { currentTarget: HTMLElement }) {
     const { target, currentTarget: form } = event;
@@ -84,7 +94,7 @@
         target.closest('input, textarea, [contenteditable="true"]')) return;
     const sectionElement = target.closest<HTMLElement>('[data-form-section]');
     const section = availableSections.find(({ id }) => id === sectionElement?.dataset.formSection);
-    if (!section && target !== form) return;
+    if (!section && target !== form && !target.matches('.entity-form')) return;
     const trigger = sectionElement?.querySelector('summary') ?? form;
     if (event instanceof KeyboardEvent && (event.isComposing ||
         target !== trigger || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')))) return;
@@ -134,37 +144,47 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The scrollable form handles context menus for its background and sections.) -->
-<div class="entity-details" role="region" aria-label={m.form_sections()} tabindex="0"
+<div class="entity-details item-image-container" role="region" aria-label={m.form_sections()} tabindex="0"
   aria-keyshortcuts="Shift+F10" aria-controls={menu && !menu.section ? menuID : undefined}
   oncontextmenu={showMenu} onkeydown={showMenu} onscroll={() => dismissMenu(false)}>
-  {#each availableSections as section (section.id)}
-    {@const headingID = `${fieldPrefix}-${section.id}`}
-    <details class="entity-section" data-form-section={section.id} aria-labelledby={headingID} hidden={hiddenSections.includes(section.id)} open>
-      <summary data-ripple aria-keyshortcuts="Shift+F10" aria-haspopup="menu"
-        aria-controls={menu?.section === section ? menuID : undefined}>
-        <h2 id={headingID}>{section.title()}<ChevronRight class="section-caret" size={18} aria-hidden="true" /></h2>
-      </summary>
-      <div class="entity-fields">
-        {#each section.fields as { field, label } (field)}
-          {@const id = `${fieldPrefix}-${field === 'shortDescription' ? 'short-description' : field}`}
-          <div class="floating-field" hidden={hiddenFields.includes(field)}>
-            {#if field === 'shortDescription'}
-              <input class="floating-control" {id} type="text" value={entity.shortDescription ?? ''}
-                placeholder={readOnly ? ' ' : m.entity_short_description_hint()} autocomplete="off" {disabled} readonly={readOnly}
-                oninput={(event) => onEdit?.(field, event.currentTarget.value)} />
-            {:else}
-              <textarea class="floating-control" {id} rows={!character && field === 'description' ? 8 : characterTextareaRows}
-                value={(field === 'description' ? entity.description : character?.[field]) ?? ''} placeholder=" "
-                style:--saved-field-height={savedHeight(field)} use:observeResize={field}
-                {disabled} readonly={readOnly} oninput={(event) => onEdit?.(field, event.currentTarget.value)}></textarea>
-            {/if}
-            <label class="floating-label" for={id}>{label()}</label>
-          </div>
-        {/each}
-      </div>
-    </details>
-  {/each}
+  <div class="entity-form" class:item-with-image={image && !imageHidden && (!readOnly || hasPrimary)}>
+    {@render entitySection(generalSection)}
+    {#if image && !imageHidden}
+      {@render image()}
+    {/if}
+    {#each additionalSections as section (section.id)}
+      {@render entitySection(section)}
+    {/each}
+  </div>
 </div>
+
+{#snippet entitySection(section: EntitySection)}
+  {@const headingID = `${fieldPrefix}-${section.id}`}
+  <details class="entity-section" data-form-section={section.id} aria-labelledby={headingID} hidden={hiddenSections.includes(section.id)} open>
+    <summary data-ripple aria-keyshortcuts="Shift+F10" aria-haspopup="menu"
+      aria-controls={menu?.section === section ? menuID : undefined}>
+      <h2 id={headingID}>{section.title()}<ChevronRight class="section-caret" size={18} aria-hidden="true" /></h2>
+    </summary>
+    <div class="entity-fields">
+      {#each section.fields as { field, label } (field)}
+        {@const id = `${fieldPrefix}-${field === 'shortDescription' ? 'short-description' : field}`}
+        <div class="floating-field" hidden={hiddenFields.includes(field)}>
+          {#if field === 'shortDescription'}
+            <input class="floating-control" {id} type="text" value={entity.shortDescription ?? ''}
+              placeholder={readOnly ? ' ' : m.entity_short_description_hint()} autocomplete="off" {disabled} readonly={readOnly}
+              oninput={(event) => onEdit?.(field, event.currentTarget.value)} />
+          {:else}
+            <textarea class="floating-control" {id} rows={!character && field === 'description' ? 8 : characterTextareaRows}
+              value={(field === 'description' ? entity.description : character?.[field]) ?? ''} placeholder=" "
+              style:--saved-field-height={savedHeight(field)} use:observeResize={field}
+              {disabled} readonly={readOnly} oninput={(event) => onEdit?.(field, event.currentTarget.value)}></textarea>
+          {/if}
+          <label class="floating-label" for={id}>{label()}</label>
+        </div>
+      {/each}
+    </div>
+  </details>
+{/snippet}
 
 {#if menu && !disabled}
   {#key menu}
@@ -177,35 +197,17 @@
   textarea.floating-control { height: var(--saved-field-height, auto); }
   .floating-field[hidden] { display: none; }
   .entity-details {
-    display: grid;
-    align-content: start;
-    gap: 16px;
     min-height: 0;
     overflow: auto;
     padding: 20px clamp(16px, 3vw, 36px) 28px;
     padding-inline-start: var(--workspace-form-inset, clamp(16px, 3vw, 36px));
   }
-  .entity-section {
-    --section-padding: clamp(14px, 2vw, 24px);
-    max-width: 56rem;
-    border: 1px solid var(--border);
-    background: var(--surface);
+  .entity-form {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
   }
-  summary { position: relative; display: block; padding: var(--section-padding); cursor: pointer; }
-  summary::-webkit-details-marker { display: none; }
-  summary:hover { background: var(--surface-hover); }
-  summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  h2 {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 0;
-    font-size: 1.125rem;
-    text-transform: uppercase;
-  }
-  h2 :global(.section-caret) { flex: none; }
-  .entity-section[open] :global(.section-caret) { transform: rotate(90deg); }
+  .entity-form:not(.item-with-image) { max-width: 56rem; }
   .entity-fields {
     display: grid;
     gap: 16px;

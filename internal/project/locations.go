@@ -8,11 +8,14 @@ import (
 )
 
 type Location struct {
-	ID               string `json:"id"`
-	Title            string `json:"title"`
-	ShortDescription string `json:"shortDescription,omitempty"`
-	Description      string `json:"description,omitempty"`
-	Trashed          bool   `json:"trashed,omitempty"`
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	ShortDescription string   `json:"shortDescription,omitempty"`
+	Description      string   `json:"description,omitempty"`
+	ImageID          string   `json:"imageId,omitempty"`
+	ImageIDs         []string `json:"imageIds,omitempty"`
+	PrimaryImageID   *string  `json:"primaryImageId,omitempty"`
+	Trashed          bool     `json:"trashed,omitempty"`
 }
 
 type LocationGroup struct {
@@ -20,6 +23,9 @@ type LocationGroup struct {
 	Title            string   `json:"title"`
 	ShortDescription string   `json:"shortDescription,omitempty"`
 	Description      string   `json:"description,omitempty"`
+	ImageID          string   `json:"imageId,omitempty"`
+	ImageIDs         []string `json:"imageIds,omitempty"`
+	PrimaryImageID   *string  `json:"primaryImageId,omitempty"`
 	LocationIDs      []string `json:"locationIds"`
 	ParentID         string   `json:"parentId,omitempty"`
 	Trashed          bool     `json:"trashed,omitempty"`
