@@ -8,26 +8,28 @@ import (
 )
 
 type HistoryEvent struct {
-	ID               string   `json:"id"`
-	Title            string   `json:"title"`
-	ShortDescription string   `json:"shortDescription,omitempty"`
-	Description      string   `json:"description,omitempty"`
-	ImageID          string   `json:"imageId,omitempty"`
-	ImageIDs         []string `json:"imageIds,omitempty"`
-	PrimaryImageID   *string  `json:"primaryImageId,omitempty"`
-	Trashed          bool     `json:"trashed,omitempty"`
+	ID                string   `json:"id"`
+	Title             string   `json:"title"`
+	ShortDescription  string   `json:"shortDescription,omitempty"`
+	Description       string   `json:"description,omitempty"`
+	ImageID           string   `json:"imageId,omitempty"`
+	ImageIDs          []string `json:"imageIds,omitempty"`
+	PrimaryImageID    *string  `json:"primaryImageId,omitempty"`
+	Trashed           bool     `json:"trashed,omitempty"`
+	TrashedWithParent bool     `json:"trashedWithParent,omitempty"`
 }
 
 type HistoryEventGroup struct {
-	ID               string   `json:"id"`
-	Title            string   `json:"title"`
-	ShortDescription string   `json:"shortDescription,omitempty"`
-	Description      string   `json:"description,omitempty"`
-	ImageID          string   `json:"imageId,omitempty"`
-	ImageIDs         []string `json:"imageIds,omitempty"`
-	PrimaryImageID   *string  `json:"primaryImageId,omitempty"`
-	EventIDs         []string `json:"eventIds"`
-	Trashed          bool     `json:"trashed,omitempty"`
+	ID                string   `json:"id"`
+	Title             string   `json:"title"`
+	ShortDescription  string   `json:"shortDescription,omitempty"`
+	Description       string   `json:"description,omitempty"`
+	ImageID           string   `json:"imageId,omitempty"`
+	ImageIDs          []string `json:"imageIds,omitempty"`
+	PrimaryImageID    *string  `json:"primaryImageId,omitempty"`
+	EventIDs          []string `json:"eventIds"`
+	Trashed           bool     `json:"trashed,omitempty"`
+	TrashedWithParent bool     `json:"trashedWithParent,omitempty"`
 }
 
 func validateHistory(events []HistoryEvent, groups []HistoryEventGroup) error {

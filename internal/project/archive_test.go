@@ -406,7 +406,7 @@ func TestSaveAndOpenTrash(t *testing.T) {
 	path := document.Project.Path
 	texts := []Text{
 		{ID: "story", Title: "Рассказ", Kind: TextKindShortStory, CollectionOnly: true},
-		{ID: "draft", Title: "Черновик", Kind: TextKindNovella, HTML: "<p>Текст</p>", CollectionOnly: true, Trashed: true},
+		{ID: "draft", Title: "Черновик", Kind: TextKindNovella, HTML: "<p>Текст</p>", CollectionOnly: true, Trashed: true, TrashedWithParent: true},
 		{ID: "novel", Title: "Роман", Kind: TextKindNovel, Trashed: true},
 	}
 	collections := []Collection{{ID: "cycle", Title: "Цикл", Kind: CollectionKindCycle, TextIDs: []string{"story", "draft"}, Trashed: true}}
@@ -432,6 +432,7 @@ func TestSaveAndOpenTrash(t *testing.T) {
 	}
 	collections[0].Trashed = false
 	texts[1].Trashed = false
+	texts[1].TrashedWithParent = false
 	texts[2].Trashed = false
 	if _, err := Save(path, revision, texts, collections, order, nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
 		t.Fatal("saved a collection-only text at the root of a project with an active parent")

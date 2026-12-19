@@ -47,7 +47,7 @@
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
   import { createItemDrag } from './itemDrag';
-  import { buildTree, containerKey, dropParent, itemTitle, rowKey, supportsNestedFolders, uniqueMembers,
+  import { buildTree, containerKey, dropParent, folderBranch, itemTitle, rowKey, supportsNestedFolders, uniqueMembers,
     type DropPosition, type DropTarget, type ItemLocation, type SectionKind, type TreeRow, type WorkspaceOrder } from './workspaceTree';
   import { nextSidebarRow } from './sidebarNavigation';
 
@@ -183,7 +183,6 @@
   let textsByID = $derived(textTree.itemsByID);
   let collectionsByID = $derived(textTree.foldersByID);
   let charactersByID = $derived(characterTree.itemsByID);
-  let locationGroupsByID = $derived(locationTree.foldersByID);
   let visibleRootOrder = $derived(treeRows('text'));
   let ideaNotes = $state<IdeaNote[]>(project.ideaNotes ?? []);
   let activeIdeaNotes = $derived(ideaNotes.filter((note) => !note.trashed));
@@ -914,14 +913,83 @@
   }
 
   function forgetDeletedRow(section: SectionKind, row: TreeRow) {
-    const key = rowKey(row);
+    forgetDeletedRows(section, new Set(row.folder ? [row.id] : []), new Set(row.folder ? [] : [row.id]));
+  }
+
+  function forgetDeletedRows(section: SectionKind, folders: ReadonlySet<string>, items: ReadonlySet<string>) {
+    const keys = new Set([
+      ...[...folders].map((id) => rowKey({ id, folder: true })),
+      ...[...items].map((id) => rowKey({ id, folder: false })),
+    ]);
+    const prefix = `${section}/`;
     for (const container of Object.keys(workspaceOrder)) {
-      if (!container.startsWith(`${section}/`)) continue;
-      if (row.folder && container === containerKey(section, row.id)) delete workspaceOrder[container];
-      else if (workspaceOrder[container].includes(key)) {
-        workspaceOrder[container] = workspaceOrder[container].filter((id) => id !== key);
+      if (!container.startsWith(prefix)) continue;
+      if (folders.has(container.slice(prefix.length))) delete workspaceOrder[container];
+      else if (workspaceOrder[container].some((key) => keys.has(key))) {
+        workspaceOrder[container] = workspaceOrder[container].filter((key) => !keys.has(key));
       }
     }
+  }
+
+  function setFolderTrashed(section: SectionKind, id: string, trashed: boolean) {
+    const tree = trees[section];
+    const root = tree.foldersByID.get(id);
+    if (!root || !!root.trashed === trashed) return;
+    commitTitleEdit();
+    itemDrag.finish();
+    const branch = folderBranch(id, tree, (id) => readMembers(section, id),
+      (child) => trashed ? !child.trashed : !!child.trashedWithParent);
+    for (const folderID of branch.folders) {
+      const folder = tree.foldersByID.get(folderID)!;
+      folder.trashed = trashed;
+      folder.trashedWithParent = trashed && folderID !== id ? true : undefined;
+    }
+    for (const itemID of branch.items) {
+      const item = tree.itemsByID.get(itemID)!;
+      item.trashed = trashed;
+      item.trashedWithParent = trashed || undefined;
+    }
+    return branch;
+  }
+
+  function removeFolderBranch(section: SectionKind, id: string) {
+    const tree = trees[section];
+    if (!tree.foldersByID.has(id)) return;
+    commitTitleEdit();
+    itemDrag.finish();
+    // Projects saved before cascading trash can have live entries at the root
+    // that still reference a trashed folder. This also covers individual restores.
+    const branch = folderBranch(id, tree, (id) => readMembers(section, id),
+      (child, parent) => !parent.trashed || !!child.trashed);
+    forgetDeletedRows(section, branch.folders, branch.items);
+    for (const folder of tree.foldersByID.values()) {
+      if (branch.folders.has(folder.id)) continue;
+      if ('parentId' in folder && folder.parentId && branch.folders.has(folder.parentId)) folder.parentId = undefined;
+      const members = readMembers(section, folder.id);
+      if (members.some((id) => branch.items.has(id))) {
+        writeMembers(section, folder.id, members.filter((id) => !branch.items.has(id)));
+      }
+    }
+    if (section === 'text') {
+      for (const id of branch.folders) expandedCollections.delete(id);
+      for (const id of branch.items) {
+        expandedTexts.delete(id);
+        expandedTexts.delete(textRowID(id, tree.ownerByItem.get(id) ?? ''));
+        textHeadings.delete(id);
+      }
+      collections = collections.filter((folder) => !branch.folders.has(folder.id));
+      texts = texts.filter((item) => !branch.items.has(item.id));
+    } else if (section === 'character') {
+      for (const id of branch.folders) expandedCharacterGroups.delete(id);
+      characterGroups = characterGroups.filter((folder) => !branch.folders.has(folder.id));
+      characters = characters.filter((item) => !branch.items.has(item.id));
+    } else {
+      for (const id of branch.folders) expandedTitledGroups[section].delete(id);
+      const titledSection = titledSections[section];
+      titledSection.groups = titledSection.groups.filter((folder) => !branch.folders.has(folder.id));
+      titledSection.items = titledSection.items.filter((item) => !branch.items.has(item.id));
+    }
+    return branch;
   }
 
   function canDropItem(source: ItemLocation, target: DropTarget, position: DropPosition) {
@@ -979,11 +1047,13 @@
     if (!character) return;
     itemDrag.finish();
     character.trashed = trashed;
+    character.trashedWithParent = undefined;
     if (!trashed) charactersExpanded = true;
     else if (activeCharacterID === id) selectRemainingCharacterEntry();
   }
 
   function deleteCharacter(id: string) {
+    if (!charactersByID.has(id)) return;
     itemDrag.finish();
     forgetDeletedRow('character', { id, folder: false });
     characters = characters.filter((character) => character.id !== id);
@@ -1002,20 +1072,17 @@
   }
 
   function setCharacterGroupTrashed(id: string, trashed: boolean) {
-    const group = characterGroups.find((group) => group.id === id);
-    if (!group) return;
-    itemDrag.finish();
-    group.trashed = trashed;
+    const branch = setFolderTrashed('character', id, trashed);
+    if (!branch) return;
     if (!trashed) charactersExpanded = true;
-    else if (selectedCharacterGroupID === id) selectRemainingCharacterEntry();
+    else if (branch.folders.has(selectedCharacterGroupID) || branch.items.has(activeCharacterID)) selectRemainingCharacterEntry();
   }
 
   function deleteCharacterGroup(id: string) {
-    itemDrag.finish();
-    forgetDeletedRow('character', { id, folder: true });
-    characterGroups = characterGroups.filter((group) => group.id !== id);
-    expandedCharacterGroups.delete(id);
-    if (selectedCharacterGroupID === id) selectRemainingCharacterEntry();
+    const branch = removeFolderBranch('character', id);
+    if (branch && (branch.folders.has(selectedCharacterGroupID) || branch.items.has(activeCharacterID))) {
+      selectRemainingCharacterEntry();
+    }
   }
 
   function setTitledItemTrashed(kind: TitledKind, id: string, trashed: boolean) {
@@ -1023,11 +1090,13 @@
     if (!item) return;
     itemDrag.finish();
     item.trashed = trashed;
+    item.trashedWithParent = undefined;
     if (!trashed) titledSections[kind].expanded = true;
     else if (titledSelection?.kind === kind && titledSelection.id === id) selectAfterTitledItemRemoval(kind);
   }
 
   function deleteTitledItem(kind: TitledKind, id: string) {
+    if (!trees[kind].itemsByID.has(id)) return;
     itemDrag.finish();
     const section = titledSections[kind];
     forgetDeletedRow(kind, { id, folder: false });
@@ -1050,38 +1119,25 @@
   }
 
   function setTitledGroupTrashed(kind: TitledKind, id: string, trashed: boolean) {
-    const section = titledSections[kind];
-    const group = section.groups.find((group) => group.id === id);
-    if (!group) return;
-    itemDrag.finish();
-    group.trashed = trashed;
-    if (trashed) selectAfterTitledGroupRemoval(kind, group);
+    const parentID = trees[kind].parentByFolder.get(id);
+    const branch = setFolderTrashed(kind, id, trashed);
+    if (!branch) return;
+    if (trashed) selectAfterTitledGroupRemoval(kind, branch, parentID);
     else {
-      section.expanded = true;
+      titledSections[kind].expanded = true;
       if (kind === 'location') expandFolderPath(kind, locationTree.parentByFolder.get(id) ?? '');
     }
   }
 
   function deleteTitledGroup(kind: TitledKind, id: string) {
-    itemDrag.finish();
-    const section = titledSections[kind];
-    const group = section.groups.find((group) => group.id === id);
-    if (!group) return;
-    if (kind === 'location') {
-      for (const child of section.groups) {
-        if (child.parentId === id) child.parentId = undefined;
-      }
-    }
-    forgetDeletedRow(kind, { id, folder: true });
-    section.groups = section.groups.filter((group) => group.id !== id);
-    expandedTitledGroups[kind].delete(id);
-    selectAfterTitledGroupRemoval(kind, group);
+    const parentID = trees[kind].parentByFolder.get(id);
+    const branch = removeFolderBranch(kind, id);
+    if (branch) selectAfterTitledGroupRemoval(kind, branch, parentID);
   }
 
-  function selectAfterTitledGroupRemoval(kind: TitledKind, group: TitledGroup) {
-    if (titledSelection?.kind !== kind || titledSelection.groupID !== group.id) return;
-    const parent = locationGroupsByID.get(group.parentId ?? '');
-    if (parent && !parent.trashed) selectTitledItem(kind, '', parent.id);
+  function selectAfterTitledGroupRemoval(kind: TitledKind, branch: ReturnType<typeof folderBranch>, parentID?: string) {
+    if (titledSelection?.kind !== kind || (!branch.folders.has(titledSelection.groupID) && !branch.items.has(titledSelection.id))) return;
+    if (parentID) selectTitledItem(kind, '', parentID);
     else selectAfterTitledItemRemoval(kind);
   }
 
@@ -1098,43 +1154,37 @@
     itemDrag.finish();
     const index = visibleRootOrder.findIndex((row) => !row.folder && row.id === id);
     text.trashed = true;
+    text.trashedWithParent = undefined;
     if (activeTextID !== id) return;
     if (activeCollectionID) selectCollection(activeCollectionID);
     else selectNearbyRoot(index);
   }
 
   function trashCollection(id: string) {
-    const collection = collectionsByID.get(id);
-    if (!collection) return;
-    commitTitleEdit();
-    itemDrag.finish();
     const index = visibleRootOrder.findIndex((row) => row.folder && row.id === id);
     const parentID = textTree.parentByFolder.get(id);
-    collection.trashed = true;
-    if (selectedCollectionID === id) {
-      if (parentID) selectCollection(parentID);
-      else selectNearbyRoot(index);
-    }
+    const branch = setFolderTrashed('text', id, true);
+    if (branch) selectAfterCollectionRemoval(branch, parentID, index);
   }
 
   function restoreText(id: string) {
     const text = textsByID.get(id);
     if (!text) return;
     text.trashed = false;
+    text.trashedWithParent = undefined;
     textsExpanded = true;
     expandFolder('text', textTree.parentByItem.get(id) ?? '');
   }
 
   function restoreCollection(id: string) {
-    const collection = collectionsByID.get(id);
-    if (!collection) return;
-    collection.trashed = false;
+    if (!setFolderTrashed('text', id, false)) return;
     textsExpanded = true;
     expandFolderPath('text', textTree.parentByFolder.get(id) ?? '');
     if (activeCollectionID === id) expandedCollections.add(id);
   }
 
   function deleteText(id: string) {
+    if (!textsByID.has(id)) return;
     itemDrag.finish();
     const index = visibleRootOrder.findIndex((row) => !row.folder && row.id === id);
     const parentID = activeCollectionID;
@@ -1155,16 +1205,16 @@
   }
 
   function deleteCollection(id: string) {
-    itemDrag.finish();
     const index = visibleRootOrder.findIndex((row) => row.folder && row.id === id);
-    forgetDeletedRow('text', { id, folder: true });
-    for (const member of collectionsByID.get(id)?.textIds ?? []) expandedTexts.delete(textRowID(member, id));
-    for (const child of collections) {
-      if (child.parentId === id) child.parentId = undefined;
-    }
-    collections = collections.filter((collection) => collection.id !== id);
-    expandedCollections.delete(id);
-    if (selectedCollectionID === id) selectNearbyRoot(index);
+    const parentID = textTree.parentByFolder.get(id);
+    const branch = removeFolderBranch('text', id);
+    if (branch) selectAfterCollectionRemoval(branch, parentID, index);
+  }
+
+  function selectAfterCollectionRemoval(branch: ReturnType<typeof folderBranch>, parentID: string | undefined, index: number) {
+    if (!branch.folders.has(selectedCollectionID) && !branch.items.has(activeTextID)) return;
+    if (parentID) selectCollection(parentID);
+    else selectNearbyRoot(index);
   }
 
   function saveItemChange() {

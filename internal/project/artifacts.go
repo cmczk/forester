@@ -8,26 +8,28 @@ import (
 )
 
 type Artifact struct {
-	ID               string   `json:"id"`
-	Title            string   `json:"title"`
-	ShortDescription string   `json:"shortDescription,omitempty"`
-	Description      string   `json:"description,omitempty"`
-	ImageID          string   `json:"imageId,omitempty"`
-	ImageIDs         []string `json:"imageIds,omitempty"`
-	PrimaryImageID   *string  `json:"primaryImageId,omitempty"`
-	Trashed          bool     `json:"trashed,omitempty"`
+	ID                string   `json:"id"`
+	Title             string   `json:"title"`
+	ShortDescription  string   `json:"shortDescription,omitempty"`
+	Description       string   `json:"description,omitempty"`
+	ImageID           string   `json:"imageId,omitempty"`
+	ImageIDs          []string `json:"imageIds,omitempty"`
+	PrimaryImageID    *string  `json:"primaryImageId,omitempty"`
+	Trashed           bool     `json:"trashed,omitempty"`
+	TrashedWithParent bool     `json:"trashedWithParent,omitempty"`
 }
 
 type ArtifactGroup struct {
-	ID               string   `json:"id"`
-	Title            string   `json:"title"`
-	ShortDescription string   `json:"shortDescription,omitempty"`
-	Description      string   `json:"description,omitempty"`
-	ImageID          string   `json:"imageId,omitempty"`
-	ImageIDs         []string `json:"imageIds,omitempty"`
-	PrimaryImageID   *string  `json:"primaryImageId,omitempty"`
-	ArtifactIDs      []string `json:"artifactIds"`
-	Trashed          bool     `json:"trashed,omitempty"`
+	ID                string   `json:"id"`
+	Title             string   `json:"title"`
+	ShortDescription  string   `json:"shortDescription,omitempty"`
+	Description       string   `json:"description,omitempty"`
+	ImageID           string   `json:"imageId,omitempty"`
+	ImageIDs          []string `json:"imageIds,omitempty"`
+	PrimaryImageID    *string  `json:"primaryImageId,omitempty"`
+	ArtifactIDs       []string `json:"artifactIds"`
+	Trashed           bool     `json:"trashed,omitempty"`
+	TrashedWithParent bool     `json:"trashedWithParent,omitempty"`
 }
 
 func validateArtifacts(artifacts []Artifact, groups []ArtifactGroup) error {

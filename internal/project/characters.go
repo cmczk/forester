@@ -31,20 +31,22 @@ type Character struct {
 	RelationshipConflict   string   `json:"relationshipConflict,omitempty"`
 	EnvironmentalConflict  string   `json:"environmentalConflict,omitempty"`
 	Trashed                bool     `json:"trashed,omitempty"`
+	TrashedWithParent      bool     `json:"trashedWithParent,omitempty"`
 
 	FieldHeights map[string]int `json:"fieldHeights,omitempty"`
 }
 
 type CharacterGroup struct {
-	ID               string   `json:"id"`
-	Title            string   `json:"title"`
-	ShortDescription string   `json:"shortDescription,omitempty"`
-	Description      string   `json:"description,omitempty"`
-	ImageID          string   `json:"imageId,omitempty"`
-	ImageIDs         []string `json:"imageIds,omitempty"`
-	PrimaryImageID   *string  `json:"primaryImageId,omitempty"`
-	CharacterIDs     []string `json:"characterIds"`
-	Trashed          bool     `json:"trashed,omitempty"`
+	ID                string   `json:"id"`
+	Title             string   `json:"title"`
+	ShortDescription  string   `json:"shortDescription,omitempty"`
+	Description       string   `json:"description,omitempty"`
+	ImageID           string   `json:"imageId,omitempty"`
+	ImageIDs          []string `json:"imageIds,omitempty"`
+	PrimaryImageID    *string  `json:"primaryImageId,omitempty"`
+	CharacterIDs      []string `json:"characterIds"`
+	Trashed           bool     `json:"trashed,omitempty"`
+	TrashedWithParent bool     `json:"trashedWithParent,omitempty"`
 }
 
 func validateCharacters(characters []Character, groups []CharacterGroup) error {

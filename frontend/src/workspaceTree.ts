@@ -1,7 +1,7 @@
 import { getLocale } from './paraglide/runtime.js';
 
 export type SectionKind = 'text' | 'character' | 'location' | 'artifact' | 'history-event';
-export type TreeItem = { id: string; trashed?: boolean } & ({ title: string } | { name: string });
+export type TreeItem = { id: string; trashed?: boolean; trashedWithParent?: boolean } & ({ title: string } | { name: string });
 export type TreeRow = { id: string; folder: boolean };
 export type ItemLocation = TreeRow & { section: SectionKind; parentID: string };
 export type DropTarget = ItemLocation | { section: SectionKind; containerID: string };
@@ -87,4 +87,36 @@ export function buildTree<I extends TreeItem, F extends TreeItem & { parentId?: 
 export function dropParent(target: DropTarget, position: DropPosition) {
   if ('containerID' in target) return target.containerID;
   return position === 'inside' ? target.id : target.parentID;
+}
+
+export function folderBranch(
+  rootID: string,
+  tree: {
+    itemsByID: ReadonlyMap<string, TreeItem>;
+    foldersByID: ReadonlyMap<string, TreeItem & { parentId?: string }>;
+    ownerByItem: ReadonlyMap<string, string>;
+  },
+  members: (id: string) => string[],
+  include: (child: TreeItem, parent: TreeItem) => boolean,
+) {
+  const childFolders = new Map<string, (TreeItem & { parentId?: string })[]>();
+  for (const folder of tree.foldersByID.values()) {
+    if (!folder.parentId) continue;
+    const siblings = childFolders.get(folder.parentId);
+    if (siblings) siblings.push(folder);
+    else childFolders.set(folder.parentId, [folder]);
+  }
+  const folders = new Set([rootID]);
+  const items = new Set<string>();
+  for (const id of folders) {
+    const parent = tree.foldersByID.get(id)!;
+    for (const child of childFolders.get(id) ?? []) {
+      if (include(child, parent)) folders.add(child.id);
+    }
+    for (const member of members(id)) {
+      const item = tree.itemsByID.get(member);
+      if (item && tree.ownerByItem.get(member) === id && include(item, parent)) items.add(member);
+    }
+  }
+  return { folders, items };
 }

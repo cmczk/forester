@@ -39,12 +39,13 @@ const (
 )
 
 type Text struct {
-	ID             string   `json:"id"`
-	Title          string   `json:"title"`
-	Kind           TextKind `json:"kind"`
-	HTML           string   `json:"html"`
-	CollectionOnly bool     `json:"collectionOnly,omitempty"`
-	Trashed        bool     `json:"trashed,omitempty"`
+	ID                string   `json:"id"`
+	Title             string   `json:"title"`
+	Kind              TextKind `json:"kind"`
+	HTML              string   `json:"html"`
+	CollectionOnly    bool     `json:"collectionOnly,omitempty"`
+	Trashed           bool     `json:"trashed,omitempty"`
+	TrashedWithParent bool     `json:"trashedWithParent,omitempty"`
 }
 
 type CollectionKind string
@@ -55,15 +56,16 @@ const (
 )
 
 type Collection struct {
-	ID             string         `json:"id"`
-	Title          string         `json:"title"`
-	Kind           CollectionKind `json:"kind"`
-	TextIDs        []string       `json:"textIds"`
-	ParentID       string         `json:"parentId,omitempty"`
-	ImageID        string         `json:"imageId,omitempty"`
-	ImageIDs       []string       `json:"imageIds,omitempty"`
-	PrimaryImageID *string        `json:"primaryImageId,omitempty"`
-	Trashed        bool           `json:"trashed,omitempty"`
+	ID                string         `json:"id"`
+	Title             string         `json:"title"`
+	Kind              CollectionKind `json:"kind"`
+	TextIDs           []string       `json:"textIds"`
+	ParentID          string         `json:"parentId,omitempty"`
+	ImageID           string         `json:"imageId,omitempty"`
+	ImageIDs          []string       `json:"imageIds,omitempty"`
+	PrimaryImageID    *string        `json:"primaryImageId,omitempty"`
+	Trashed           bool           `json:"trashed,omitempty"`
+	TrashedWithParent bool           `json:"trashedWithParent,omitempty"`
 }
 
 type RootItem struct {
@@ -90,11 +92,12 @@ type Document struct {
 }
 
 type textEntry struct {
-	ID             string   `json:"id"`
-	Title          string   `json:"title"`
-	Kind           TextKind `json:"kind"`
-	CollectionOnly bool     `json:"collectionOnly,omitempty"`
-	Trashed        bool     `json:"trashed,omitempty"`
+	ID                string   `json:"id"`
+	Title             string   `json:"title"`
+	Kind              TextKind `json:"kind"`
+	CollectionOnly    bool     `json:"collectionOnly,omitempty"`
+	Trashed           bool     `json:"trashed,omitempty"`
+	TrashedWithParent bool     `json:"trashedWithParent,omitempty"`
 }
 
 func (text textEntry) filename() string {
@@ -242,6 +245,7 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 		}
 		metadata.Texts = append(metadata.Texts, textEntry{
 			ID: text.ID, Title: strings.TrimSpace(text.Title), Kind: text.Kind, CollectionOnly: text.CollectionOnly, Trashed: text.Trashed,
+			TrashedWithParent: text.TrashedWithParent,
 		})
 	}
 	for _, collection := range collections {
@@ -513,6 +517,7 @@ func Open(path string) (Document, error) {
 		}
 		texts = append(texts, Text{
 			ID: text.ID, Title: text.Title, Kind: text.Kind, HTML: string(data), CollectionOnly: text.CollectionOnly, Trashed: text.Trashed,
+			TrashedWithParent: text.TrashedWithParent,
 		})
 	}
 	return Document{

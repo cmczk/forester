@@ -10,6 +10,7 @@ export interface Artifact {
     "imageIds"?: string[] | null;
     "primaryImageId"?: string | null;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
 }
 
 export interface ArtifactGroup {
@@ -22,6 +23,7 @@ export interface ArtifactGroup {
     "primaryImageId"?: string | null;
     "artifactIds": string[] | null;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
 }
 
 export interface Character {
@@ -48,6 +50,7 @@ export interface Character {
     "relationshipConflict"?: string;
     "environmentalConflict"?: string;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
     "fieldHeights"?: { [_ in string]?: number } | null;
 }
 
@@ -61,6 +64,7 @@ export interface CharacterGroup {
     "primaryImageId"?: string | null;
     "characterIds": string[] | null;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
 }
 
 export interface Collection {
@@ -73,6 +77,7 @@ export interface Collection {
     "imageIds"?: string[] | null;
     "primaryImageId"?: string | null;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
 }
 
 export enum CollectionKind {
@@ -94,6 +99,7 @@ export interface HistoryEvent {
     "imageIds"?: string[] | null;
     "primaryImageId"?: string | null;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
 }
 
 export interface HistoryEventGroup {
@@ -106,6 +112,7 @@ export interface HistoryEventGroup {
     "primaryImageId"?: string | null;
     "eventIds": string[] | null;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
 }
 
 export interface IdeaNote {
@@ -127,6 +134,7 @@ export interface Location {
     "imageIds"?: string[] | null;
     "primaryImageId"?: string | null;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
 }
 
 export interface LocationGroup {
@@ -140,6 +148,7 @@ export interface LocationGroup {
     "locationIds": string[] | null;
     "parentId"?: string;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
 }
 
 export interface Project {
@@ -159,6 +168,7 @@ export interface Text {
     "html": string;
     "collectionOnly"?: boolean;
     "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
 }
 
 export enum TextKind {
