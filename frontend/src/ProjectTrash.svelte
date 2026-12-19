@@ -4,6 +4,7 @@
   export type TrashItemRef = { kind: string; id: string };
   export type TrashMenuEvent<T extends HTMLElement = HTMLButtonElement> = (MouseEvent | KeyboardEvent) & { currentTarget: T };
   export const renameShortcut = 'F2';
+  export const deleteShortcut = 'Delete';
   type ItemMenuAction = {
     value: string;
     label: string;
@@ -15,6 +16,7 @@
     onRename?: () => void;
     onDuplicate?: () => void | Promise<void>;
     onExport?: () => Promise<void>;
+    showDeleteShortcut?: boolean;
     extraActions?: readonly ItemMenuAction[];
   };
 
@@ -85,7 +87,7 @@
     ...(contextMenu?.onDuplicate ? [duplicateAction] : []),
     ...(contextMenu?.onExport ? [exportAction] : []),
     { ...moveAction, separatorBefore: !!(contextMenu?.extraActions?.length || contextMenu?.onRename || contextMenu?.onDuplicate || contextMenu?.onExport) },
-    deleteAction,
+    contextMenu?.showDeleteShortcut ? { ...deleteAction, shortcut: deleteShortcut } : deleteAction,
   ]);
   let deletingAll = $derived(deleteTarget === 'all');
   let deleteEntry = $derived(deleteTarget && deleteTarget !== 'all' ? findEntry(deleteTarget) : undefined);
@@ -161,7 +163,7 @@
     else if (!item.trashed) extraActions?.find(({ value }) => value === action)?.run();
   }
 
-  async function confirmDeletion(target: TrashItemRef | 'all') {
+  export async function confirmDeletion(target: TrashItemRef | 'all') {
     if (disabled) return;
     deleteTarget = target;
     await tick();

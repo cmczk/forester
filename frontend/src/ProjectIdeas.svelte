@@ -9,7 +9,7 @@
   import { m } from './paraglide/messages.js';
   import { getLocale } from './paraglide/runtime.js';
   import PopupMenu from './PopupMenu.svelte';
-  import type { TrashMenuEvent } from './ProjectTrash.svelte';
+  import { deleteShortcut, type TrashMenuEvent } from './ProjectTrash.svelte';
 
   type Point = { x: number; y: number };
   type Geometry = Point & { width: number; height: number };
@@ -21,11 +21,12 @@
   type Gesture = Motion & { pointerId: number; start: Point };
   type NotePointerEvent = PointerEvent & { currentTarget: HTMLDivElement };
 
-  let { notes, disabled, onCreate, onEdit, onMenu, messages }: {
+  let { notes, disabled, onCreate, onEdit, onDelete, onMenu, messages }: {
     notes: readonly IdeaNote[];
     disabled: boolean;
     onCreate: (geometry: Geometry) => string;
     onEdit: (note: IdeaNote, changes: Partial<Geometry & { text: string }>) => void;
+    onDelete: (id: string) => void;
     onMenu: (event: TrashMenuEvent<HTMLElement>, note: IdeaNote) => void;
     messages: Snippet;
   } = $props();
@@ -364,6 +365,11 @@
     onMenu(event, note);
     if (disabled || gesture || event.defaultPrevented || event.isComposing || event.target !== event.currentTarget ||
         event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === deleteShortcut && !event.shiftKey && editing !== note.id) {
+      event.preventDefault();
+      if (!event.repeat) onDelete(note.id);
+      return;
+    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       void edit(note.id);
@@ -444,6 +450,7 @@
         <div id={`idea-note-${note.id}`} class="note" class:selected={selected === note.id} class:editing={isEditing}
           role={isEditing ? 'group' : 'button'} tabindex={isEditing || disabled ? -1 : 0} aria-disabled={disabled || undefined}
           aria-label={isEditing || !note.text.trim() ? m.idea_note() : undefined}
+          aria-keyshortcuts={isEditing || disabled ? undefined : deleteShortcut}
           onfocus={() => selectNote(note)} oncontextmenu={(event) => onMenu(event, note)} onkeydown={(event) => handleKeys(event, note)}
           onclick={(event) => { if (!isEditing && event.detail === 0) void edit(note.id); }}
           onpointerdown={(event) => startNoteGesture(event, note)} onpointermove={updateNoteCursor}

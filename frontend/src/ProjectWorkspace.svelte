@@ -1239,6 +1239,7 @@
 
   function showIdeaNoteMenu(event: TrashMenuEvent<HTMLElement>, note: IdeaNote) {
     projectTrash.showMenu(event, { kind: 'idea-note', id: note.id }, {
+      showDeleteShortcut: true,
       onDuplicate: async () => {
         const id = newItemID();
         let { x, y } = note;
@@ -2268,6 +2269,7 @@
   {#if ideasOpen}
     <main class="writing-area" class:preview-hidden={!!trashPreview} inert={!!trashPreview} aria-labelledby="ideas-title">
       <ProjectIdeas bind:this={projectIdeas} notes={activeIdeaNotes} disabled={leaving} onCreate={createIdeaNote} onEdit={editIdeaNote}
+        onDelete={(id) => void projectTrash.confirmDeletion({ kind: 'idea-note', id })}
         onMenu={showIdeaNoteMenu} messages={projectMessages} />
     </main>
   {:else if activeItem}
