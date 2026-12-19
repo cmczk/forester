@@ -57,7 +57,6 @@
   type ItemWithImage = Collection | Character | CharacterGroup | TitledItem | TitledGroup;
   type WorkspaceItem = Text | ItemWithImage;
   type ImageReferences = { primaryImageId: string; imageIds: string[] };
-  type ImageDraft = ImageReferences & { uploads: EntityImageUpload[]; loading: boolean };
   type TrashPreview = {
     title: string;
     text?: Text;
@@ -371,15 +370,11 @@
   let newTextCollection = $state<Collection>();
   let newCollectionTitle = $state('');
   let newCollectionKind = $state<CollectionKind>();
-  let newCollectionImage = $state<ImageDraft>();
   let newCollectionParentID = '';
   let newItemKind = $state<GroupedItemKind>('character');
   let creatingGroup = $state(false);
   let newItemParentID = '';
   let newItemTitle = $state('');
-  let newItemImage = $state<ImageDraft>();
-  const newItemFormKind = $derived(creatingGroup ? `${newItemKind}-group` as const : newItemKind);
-  const newItemImageHidden = $derived(hiddenFormSections[newItemFormKind]?.includes(imageFormSection) ?? false);
   const collectionImageHidden = $derived(hiddenFormSections.collection?.includes(imageFormSection) ?? false);
   let newItemHeading = $derived(newItemKind === 'character'
     ? (creatingGroup ? m.create_character_group() : m.add_character())
@@ -612,20 +607,6 @@
 
   function discardImages(ids: string[]) {
     if (ids.length) void ProjectService.DiscardEntityImages(project.project.path, ids).catch(console.warn);
-  }
-
-  function updateDraftImage(draft: ImageDraft, target: ImageTarget, uploads: readonly EntityImageUpload[], removedID?: string) {
-    const refs = updatedImageReferences(draft, target, uploads.map(({ id }) => id), removedID);
-    const retained = new Set([refs.primaryImageId, ...refs.imageIds]);
-    discardImages(draft.uploads.filter(({ id }) => !retained.has(id)).map(({ id }) => id));
-    draft.uploads = [...draft.uploads.filter(({ id }) => retained.has(id)), ...uploads];
-    Object.assign(draft, refs);
-  }
-
-  function storeDraftImages(draft: ImageDraft | undefined) {
-    if (!draft) return {};
-    for (const upload of draft.uploads) storeEntityImage(upload);
-    return { primaryImageId: draft.primaryImageId, imageIds: draft.imageIds };
   }
 
   function changeFormVisibility(kind: EntityFormKind, scope: FormVisibilityScope, hidden: string[]) {
@@ -1727,8 +1708,6 @@
     newCollectionParentID = parentID;
     newCollectionTitle = '';
     newCollectionKind = undefined;
-    discardImages(newCollectionImage?.uploads.map(({ id }) => id) ?? []);
-    newCollectionImage = { loading: false, uploads: [], primaryImageId: '', imageIds: [] };
     addCollectionDialog.showModal();
   }
 
@@ -1736,12 +1715,11 @@
     event.preventDefault();
     const title = newCollectionTitle.trim();
     const kind = newCollectionKind;
-    if (!title || !kind || leaving || newCollectionImage?.loading) return;
+    if (!title || !kind || leaving) return;
     const parent = collectionsByID.get(newCollectionParentID);
     if (newCollectionParentID && (!parent || parent.trashed)) return;
     const id = newItemID();
-    collections.push({ id, title, kind, textIds: [], parentId: parent?.id, ...storeDraftImages(newCollectionImage) });
-    newCollectionImage = undefined;
+    collections.push({ id, title, kind, textIds: [], parentId: parent?.id });
     textsExpanded = true;
     selectCollection(id);
     expandedCollections.add(id);
@@ -1755,36 +1733,32 @@
     creatingGroup = group;
     newItemParentID = parentID;
     newItemTitle = '';
-    discardImages(newItemImage?.uploads.map(({ id }) => id) ?? []);
-    newItemImage = { loading: false, uploads: [], primaryImageId: '', imageIds: [] };
     addNamedItemDialog.showModal();
   }
 
   async function addNamedItem(event: SubmitEvent) {
     event.preventDefault();
     const label = newItemTitle.trim();
-    if (!label || leaving || newItemImage?.loading) return;
+    if (!label || leaving) return;
     const kind = newItemKind;
     const parent = trees[kind].foldersByID.get(newItemParentID);
     if (newItemParentID && (!parent || parent.trashed)) return;
     const id = newItemID();
-    const images = storeDraftImages(newItemImage);
-    newItemImage = undefined;
     if (kind === 'character') {
       if (creatingGroup) {
-        characterGroups.push({ id, title: label, characterIds: [], ...images });
+        characterGroups.push({ id, title: label, characterIds: [] });
         expandedCharacterGroups.add(id);
       } else {
-        characters.push({ id, name: label, ...images });
+        characters.push({ id, name: label });
       }
       charactersExpanded = true;
     } else {
       const section = titledSections[kind];
       if (creatingGroup) {
-        section.groups.push({ id, title: label, memberIds: [], parentId: parent?.id, ...images });
+        section.groups.push({ id, title: label, memberIds: [], parentId: parent?.id });
         expandedTitledGroups[kind].add(id);
       } else {
-        section.items.push({ id, title: label, ...images });
+        section.items.push({ id, title: label });
       }
       section.expanded = true;
     }
@@ -1855,17 +1829,6 @@
     images={imageIds.map((id) => ({ id, preview: entityImagePreviews.get(id)?.preview }))} disabled={leaving}
     onUpload={readOnly ? undefined : (uploads, target) => setEntityImages(item, target, uploads)}
     onRemove={readOnly ? undefined : (id, target) => setEntityImages(item, target, [], id)} />
-{/snippet}
-
-{#snippet draftPicture(draft: ImageDraft, Icon: typeof FileText, title: string)}
-  {#key draft}
-    {@const previews = new Map(draft.uploads.map((image) => [image.id, image]))}
-    <EntityImage icon={Icon} {title} path={project.project.path}
-      primary={draft.primaryImageId ? { id: draft.primaryImageId, preview: previews.get(draft.primaryImageId)?.primaryPreview } : undefined}
-      images={draft.imageIds.map((id) => ({ id, preview: previews.get(id)?.preview }))} disabled={leaving} bind:loading={draft.loading}
-      onUpload={(uploads, target) => updateDraftImage(draft, target, uploads)}
-      onRemove={(id, target) => updateDraftImage(draft, target, [], id)} />
-  {/key}
 {/snippet}
 
 {#snippet projectMessages()}
@@ -2443,52 +2406,34 @@
   </form>
 </dialog>
 
-<dialog bind:this={addCollectionDialog} aria-labelledby="collection-dialog-title" class:image-dialog={!collectionImageHidden}
-  onclose={() => {
-    if (addCollectionDialog.open) return;
-    discardImages(newCollectionImage?.uploads.map(({ id }) => id) ?? []);
-    newCollectionImage = undefined;
-  }}>
+<dialog bind:this={addCollectionDialog} aria-labelledby="collection-dialog-title">
   <form onsubmit={addCollection}>
     <h2 id="collection-dialog-title">{m.create_collection()}</h2>
-    <div class="image-dialog-fields">
-      <div class="form-fields">
-        <div class="floating-field">
-          <input class="floating-control" id="collection-title" type="text" placeholder=" " bind:value={newCollectionTitle} autocomplete="off" required />
-          <label class="floating-label" for="collection-title">{m.collection_title()}</label>
-        </div>
-        <ChoiceMenu id="new-collection-kind" label={m.collection_kind()} placeholder={m.choose_kind()} items={collectionKinds}
-          value={newCollectionKind} fullWidth onChoose={(kind) => { newCollectionKind = kind; }} />
+    <div class="form-fields">
+      <div class="floating-field">
+        <input class="floating-control" id="collection-title" type="text" placeholder=" " bind:value={newCollectionTitle} autocomplete="off" required />
+        <label class="floating-label" for="collection-title">{m.collection_title()}</label>
       </div>
-      {#if newCollectionImage && !collectionImageHidden}{@render draftPicture(newCollectionImage, LibraryBig, newCollectionTitle)}{/if}
+      <ChoiceMenu id="new-collection-kind" label={m.collection_kind()} placeholder={m.choose_kind()} items={collectionKinds}
+        value={newCollectionKind} fullWidth onChoose={(kind) => { newCollectionKind = kind; }} />
     </div>
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => addCollectionDialog.close()}>{m.cancel()}</button>
-      <button class="primary" type="submit" disabled={!newCollectionTitle.trim() || !newCollectionKind || leaving || newCollectionImage?.loading}>{m.create()}</button>
+      <button class="primary" type="submit" disabled={!newCollectionTitle.trim() || !newCollectionKind || leaving}>{m.create()}</button>
     </div>
   </form>
 </dialog>
 
-<dialog bind:this={addNamedItemDialog} aria-labelledby="named-item-dialog-title" class:image-dialog={!newItemImageHidden}
-  onclose={() => {
-    if (addNamedItemDialog.open) return;
-    discardImages(newItemImage?.uploads.map(({ id }) => id) ?? []);
-    newItemImage = undefined;
-  }}>
+<dialog bind:this={addNamedItemDialog} aria-labelledby="named-item-dialog-title">
   <form onsubmit={addNamedItem}>
     <h2 id="named-item-dialog-title">{newItemHeading}</h2>
-    <div class="image-dialog-fields">
-      <div class="floating-field">
-        <input class="floating-control" id="new-item-title" type="text" placeholder=" " bind:value={newItemTitle} autocomplete="off" required />
-        <label class="floating-label" for="new-item-title">{newItemField}</label>
-      </div>
-      {#if newItemImage && !newItemImageHidden}
-        {@render draftPicture(newItemImage, creatingGroup ? entityGroupIcon(newItemKind) : entityItemIcon(newItemKind), newItemTitle)}
-      {/if}
+    <div class="floating-field">
+      <input class="floating-control" id="new-item-title" type="text" placeholder=" " bind:value={newItemTitle} autocomplete="off" required />
+      <label class="floating-label" for="new-item-title">{newItemField}</label>
     </div>
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => addNamedItemDialog.close()}>{m.cancel()}</button>
-      <button class="primary" type="submit" disabled={!newItemTitle.trim() || leaving || newItemImage?.loading}>{m.create()}</button>
+      <button class="primary" type="submit" disabled={!newItemTitle.trim() || leaving}>{m.create()}</button>
     </div>
   </form>
 </dialog>
@@ -2503,17 +2448,6 @@
 </dialog>
 
 <style>
-  .image-dialog { width: min(620px, calc(100% - 32px)); }
-  .image-dialog .image-dialog-fields {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(9rem, 30vw, 12rem);
-    align-items: start;
-    gap: 16px;
-  }
-  @media (max-width: 430px) {
-    .image-dialog .image-dialog-fields { grid-template-columns: minmax(0, 1fr); }
-    .image-dialog-fields > :global(.image-control) { width: min(100%, 12rem); }
-  }
   .workspace {
     --sidebar-resizer-width: 10px;
     position: relative;

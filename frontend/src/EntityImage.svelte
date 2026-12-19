@@ -22,14 +22,13 @@
   import EntityImageCrop from './EntityImageCrop.svelte';
   import ImageViewer from './ImageViewer.svelte';
 
-  let { icon: Icon, title, path, primary, images, disabled = false, loading = $bindable(false), onUpload, onRemove }: {
+  let { icon: Icon, title, path, primary, images, disabled = false, onUpload, onRemove }: {
     icon: typeof User;
     title: string;
     path: string;
     primary?: EntityImageEntry;
     images: readonly EntityImageEntry[];
     disabled?: boolean;
-    loading?: boolean;
     onUpload?: (uploads: readonly EntityImageUpload[], target: ImageTarget) => void;
     onRemove?: (id: string, target: ImageTarget) => void;
   } = $props();
@@ -47,6 +46,7 @@
   const displayedImage = $derived(selected && previewOf(selected));
   const primaryImage = $derived(primary && (savedPrimaryPreviews.get(primary.id) ?? primary.preview));
   const imageLabel = $derived(title.trim() ? m.entity_image_alt({ title }) : m.entity_image());
+  let loading = $state(false);
   let uploadErrors = $state<string[]>([]);
   let uploadTarget: ImageTarget = 'primary';
   let removal: { id: string; target: ImageTarget } | undefined;
