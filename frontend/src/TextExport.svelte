@@ -1,10 +1,10 @@
 <script lang="ts">
   import { m } from './paraglide/messages.js';
   import { tick } from 'svelte';
-  import Check from '@lucide/svelte/icons/check';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import { ProjectService, type ExportFormat } from '../bindings/changeme/internal/desktop';
   import type { Text } from '../bindings/changeme/internal/project';
+  import CheckboxField from './CheckboxField.svelte';
   import ChoiceMenu from './ChoiceMenu.svelte';
 
   let { projectPath }: { projectPath: string } = $props();
@@ -144,13 +144,7 @@
           <label class="floating-label" for="export-filename">{m.export_filename()}</label>
         </div>
       </div>
-      <label class="floating-field floating-control reveal-option" class:has-value={reveal} class:busy>
-        <input type="checkbox" bind:checked={reveal} disabled={busy} />
-        <span class="floating-label">{m.reveal_after_export()}</span>
-        <span class="reveal-mark" aria-hidden="true">
-          <Check size={18} strokeWidth={2.5} />
-        </span>
-      </label>
+      <CheckboxField label={m.reveal_after_export()} bind:checked={reveal} disabled={busy} />
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       {#if overwriteRequired}<p class="error" role="alert">{m.overwrite_export_confirm({ filename: outputName })}</p>{/if}
       <div class="dialog-actions">
@@ -168,51 +162,4 @@
 <style>
   h2 { margin-bottom: 8px; }
   #export-text-title { margin: 0 0 16px; color: var(--muted); overflow-wrap: anywhere; }
-  .reveal-option {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    margin-top: 12px;
-    padding-block: 0;
-  }
-  .reveal-option .floating-label { inset-inline-end: calc(var(--field-padding-inline) + 32px); }
-  .reveal-option:focus-within .reveal-mark {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .reveal-option.busy { opacity: .55; }
-  .reveal-option input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-  .reveal-option input:disabled { cursor: default; }
-  .reveal-mark {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 24px;
-    height: 24px;
-    border: 1px solid var(--border-hover);
-    background: var(--surface);
-  }
-  .reveal-mark :global(svg) { visibility: hidden; }
-  input:checked ~ .reveal-mark {
-    border-color: var(--accent);
-    color: #17241a;
-    background: var(--accent);
-  }
-  input:checked ~ .reveal-mark :global(svg) { visibility: visible; }
-  @media (forced-colors: active) {
-    input:checked ~ .reveal-mark {
-      forced-color-adjust: none;
-      border-color: Highlight;
-      color: HighlightText;
-      background: Highlight;
-    }
-  }
 </style>
