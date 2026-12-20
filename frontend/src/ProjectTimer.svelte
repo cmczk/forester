@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Pause from '@lucide/svelte/icons/pause';
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
   import X from '@lucide/svelte/icons/x';
+  import CheckboxField from './CheckboxField.svelte';
   import { m } from './paraglide/messages.js';
 
   let { onRestoreFocus }: { onRestoreFocus: () => void } = $props();
@@ -10,7 +12,9 @@
   const minute = 60_000;
   const maxMinutes = 24 * 60;
   let lastMinutes = 25;
+  let lastNotifyOnEnd = false;
   let minutes = $state<number | null>(lastMinutes);
+  let notifyOnEnd = $state(false);
   let badInput = $state(false);
   let durationError = $derived.by(() => {
     if (badInput) return m.timer_duration_integer();
@@ -36,6 +40,9 @@
   let bar: HTMLDivElement;
   let pauseButton = $state<HTMLButtonElement>();
   let stopButton = $state<HTMLButtonElement>();
+  let bell: { context: AudioContext; buffer: Promise<AudioBuffer | undefined> } | undefined;
+
+  onDestroy(stopBell);
 
   function formatTime(totalSeconds: number, showHours: boolean) {
     const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
@@ -46,6 +53,7 @@
 
   export function open() {
     minutes = lastMinutes;
+    notifyOnEnd = lastNotifyOnEnd;
     badInput = false;
     dialog.showModal();
   }
@@ -57,16 +65,67 @@
   function start(event: SubmitEvent) {
     event.preventDefault();
     if (!draftDuration) return;
+    stopBell();
+    lastNotifyOnEnd = notifyOnEnd;
+    if (notifyOnEnd) prepareBell();
     lastMinutes = draftDuration / minute;
     duration = remaining = draftDuration;
     deadline = Date.now() + duration;
     dialog.close();
   }
 
+  function prepareBell() {
+    try {
+      // Enable audio during the user's Start action so it can play at the deadline.
+      const context = new AudioContext();
+      const reportIfOpen = (error: unknown): undefined => { if (context.state !== 'closed') reportBellError(error); };
+      void context.resume().catch(reportIfOpen);
+      const buffer = fetch(`${import.meta.env.BASE_URL}audio/timer-bell.mp3`)
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.arrayBuffer();
+        })
+        .then((data) => context.state === 'closed' ? undefined : context.decodeAudioData(data))
+        .catch(reportIfOpen);
+      bell = { context, buffer };
+    } catch (error) {
+      reportBellError(error);
+    }
+  }
+
+  async function playBell() {
+    const sound = bell;
+    if (!sound) return;
+    const buffer = await sound.buffer;
+    if (bell !== sound) return;
+    if (!buffer) {
+      stopBell();
+      return;
+    }
+
+    const source = sound.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(sound.context.destination);
+    source.onended = () => { if (bell === sound) stopBell(); };
+    source.start();
+  }
+
+  function stopBell() {
+    const sound = bell;
+    bell = undefined;
+    if (sound) void sound.context.close().catch(reportBellError);
+  }
+
+  function reportBellError(error: unknown) {
+    console.error(m.timer_bell_failed(), error);
+  }
+
   function updateRemaining(end: number) {
+    if (deadline !== end) return;
     remaining = Math.max(0, Math.min(duration, end - Date.now()));
     if (remaining === 0) {
       deadline = undefined;
+      void playBell().catch(reportBellError);
       if (pauseButton === document.activeElement) stopButton?.focus({ preventScroll: true });
     }
   }
@@ -79,9 +138,18 @@
       updateRemaining(end);
       if (deadline === end) frame = requestAnimationFrame(updateFrame);
     };
+    // Animation frames can pause while the window is hidden.
+    const checkDeadline = () => {
+      updateRemaining(end);
+      if (deadline === end) timeout = setTimeout(checkDeadline, remaining);
+    };
 
     let frame = requestAnimationFrame(updateFrame);
-    return () => cancelAnimationFrame(frame);
+    let timeout = setTimeout(checkDeadline, Math.max(0, end - Date.now()));
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+    };
   });
 
   function togglePause() {
@@ -95,6 +163,7 @@
 
   function stop() {
     if (bar.contains(document.activeElement)) onRestoreFocus();
+    stopBell();
     deadline = undefined;
     duration = remaining = 0;
   }
@@ -149,6 +218,7 @@
     <div id="timer-duration-error" aria-live="polite" aria-atomic="true">
       {#if durationError}<p class="error">{durationError}</p>{/if}
     </div>
+    <CheckboxField label={m.timer_notify_on_end()} bind:checked={notifyOnEnd} />
     <div class="dialog-actions">
       <button class="secondary" type="button" onclick={() => dialog.close()}>{m.cancel()}</button>
       <button class="primary" type="submit" disabled={!draftDuration}>
