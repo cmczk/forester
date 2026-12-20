@@ -9,6 +9,7 @@
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import CalendarRange from '@lucide/svelte/icons/calendar-range';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Clock from '@lucide/svelte/icons/clock';
   import Crosshair from '@lucide/svelte/icons/crosshair';
   import Diamond from '@lucide/svelte/icons/diamond';
   import DiamondPlus from '@lucide/svelte/icons/diamond-plus';
@@ -43,6 +44,7 @@
   import EntityImage, { imageFormSection, type EntityImageUpload, type ImageTarget } from './EntityImage.svelte';
   import PopupMenu from './PopupMenu.svelte';
   import ProjectIdeas from './ProjectIdeas.svelte';
+  import ProjectTimer from './ProjectTimer.svelte';
   import TextExport from './TextExport.svelte';
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
@@ -363,6 +365,8 @@
   let addNamedItemDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
   let projectIdeas = $state<ReturnType<typeof ProjectIdeas>>();
+  let projectTimer: ReturnType<typeof ProjectTimer>;
+  let timerButton: HTMLButtonElement;
   let projectTrash: ReturnType<typeof ProjectTrash>;
   let textExport: ReturnType<typeof TextExport>;
   let newTextTitle = $state('');
@@ -445,7 +449,7 @@
 
   function toggleFocusMode() {
     if (!activeText || leaving || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
-        discardDialog.open || sidebarMenu || projectTrash?.isOpen() || textExport?.isOpen()) return;
+        discardDialog.open || sidebarMenu || projectTrash?.isOpen() || projectTimer?.isOpen() || textExport?.isOpen()) return;
     commitTitleEdit();
     endSidebarDrag();
     itemDrag.finish();
@@ -459,7 +463,7 @@
   function useWorkspaceShortcut(event: KeyboardEvent) {
     if (itemDrag.escape(event)) return;
     if (sidebarMenu || projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
-        discardDialog.open || textExport?.isOpen()) return;
+        discardDialog.open || projectTimer?.isOpen() || textExport?.isOpen()) return;
     const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing;
     if (event.key === sidebarShortcut && unmodified && !focusMode && !leaving) {
       event.preventDefault();
@@ -2192,20 +2196,31 @@
       {@render trashSection()}
     </div>
 
-    <button class="sidebar-toggle icon-button" type="button" bind:this={sidebarToggle} aria-label={sidebarToggleLabel}
-      title={`${sidebarToggleLabel} (${sidebarShortcut})`} aria-keyshortcuts={sidebarShortcut} aria-controls="project-texts"
-      aria-expanded={!sidebarCollapsed} aria-haspopup="menu" onkeydown={showSidebarMenu} onclick={toggleSidebar}>
-      {#if sidebarCollapsed}
-        <PanelLeftOpen size={18} aria-hidden="true" />
-      {:else}
-        <PanelLeftClose size={18} aria-hidden="true" />
-      {/if}
-    </button>
+    <div class="sidebar-footer">
+      <button class="timer-button icon-button" type="button" bind:this={timerButton} aria-label={m.writing_timer()}
+        title={m.writing_timer()} aria-haspopup="dialog" disabled={leaving} onclick={() => projectTimer.open()}>
+        <Clock size={18} aria-hidden="true" />
+      </button>
+      <button class="sidebar-toggle icon-button" type="button" bind:this={sidebarToggle} aria-label={sidebarToggleLabel}
+        title={`${sidebarToggleLabel} (${sidebarShortcut})`} aria-keyshortcuts={sidebarShortcut} aria-controls="project-texts"
+        aria-expanded={!sidebarCollapsed} aria-haspopup="menu" onkeydown={showSidebarMenu} onclick={toggleSidebar}>
+        {#if sidebarCollapsed}
+          <PanelLeftOpen size={18} aria-hidden="true" />
+        {:else}
+          <PanelLeftClose size={18} aria-hidden="true" />
+        {/if}
+      </button>
+    </div>
   </aside>
 {/snippet}
 
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
+  <ProjectTimer bind:this={projectTimer} onRestoreFocus={() => {
+    if (focusMode) textEditor?.focusText();
+    else timerButton.focus({ preventScroll: true });
+  }} />
+
   <ProjectTrash sources={trashSources} activeItem={trashSelection} sectionIcon={sidebarSectionOptions.trash.icon}
     {sidebarCollapsed} hidden={hiddenSidebarSections.includes('trash')}
     disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange} onSectionMenu={(event) => showSidebarMenu(event, 'trash')}
@@ -2455,7 +2470,7 @@
     position: relative;
     display: grid;
     grid-template-columns: calc(var(--sidebar-width) - var(--sidebar-resizer-width)) var(--sidebar-resizer-width) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     height: calc(100dvh - var(--window-titlebar-height));
   }
   .workspace > main { grid-area: -2 / -2 / -1 / -1; }
@@ -2491,20 +2506,22 @@
     padding: 0 12px;
     text-align: start;
   }
-  .back, .sidebar-toggle {
+  .back, .sidebar-footer button {
     border: 1px solid var(--border);
     color: inherit;
     background: var(--surface);
   }
   .back :global(svg) { flex-shrink: 0; color: var(--accent); }
-  :is(.back, .sidebar-toggle):hover:enabled { border-color: var(--border-hover); background: var(--surface-hover); }
-  .sidebar-toggle {
-    align-self: flex-end;
+  :is(.back, .sidebar-footer button):hover:enabled { border-color: var(--border-hover); background: var(--surface-hover); }
+  .sidebar-footer {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
     margin-block: auto 10px;
-    margin-inline-end: 16px;
-    color: var(--accent);
+    margin-inline: 16px;
   }
-  .sidebar-collapsed .sidebar-toggle { margin: 0; }
+  .sidebar-footer button { color: var(--accent); }
+  .sidebar-collapsed .sidebar-footer { flex-direction: column; gap: 6px; margin: 0; }
   .sidebar-resizer {
     display: grid;
     place-items: center;
@@ -2736,7 +2753,7 @@
   }
 
   @media (max-width: 680px) {
-    .workspace:not(.sidebar-collapsed, .focus-mode) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .workspace:not(.sidebar-collapsed, .focus-mode) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
     .workspace:not(.sidebar-collapsed, .focus-mode) .sidebar { max-height: 36vh; border-bottom: 1px solid var(--border); }
     .sidebar-resizer { display: none; }
     .back { margin-top: 10px; }

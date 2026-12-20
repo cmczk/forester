@@ -413,6 +413,19 @@
   "start_screen_sections": "Раздзелы стартавага экрана",
   "strikethrough": "Закрэсліванне",
   "text_formatting": "Фарматаванне тэксту",
+  "timer_duration": "Працягласць у хвілінах",
+  "timer_duration_integer": "Увядзіце цэлую колькасць хвілін.",
+  "timer_duration_maximum": "Працягласць не можа перавышаць {max} хвілін.",
+  "timer_duration_minimum": "Працягласць павінна складаць не менш за 1 хвіліну.",
+  "timer_duration_required": "Укажыце працягласць у хвілінах.",
+  "timer_elapsed": "Прайшло",
+  "timer_finished": "Час скончыўся",
+  "timer_pause": "Прыпыніць таймер",
+  "timer_remaining": "Засталося",
+  "timer_restart": "Пачаць нанова",
+  "timer_resume": "Працягнуць адлік",
+  "timer_start": "Пачаць",
+  "timer_stop": "Спыніць таймер",
   "translation": "Пераклад",
   "trash": "Кошык",
   "trash_empty": "Кошык пусты",
@@ -434,5 +447,6 @@
   "work_kind_unspecified": "Тып не пазначаны",
   "work_title": "Назва твора",
   "works": "Творы",
-  "world": "Свет"
+  "world": "Свет",
+  "writing_timer": "Таймер працы"
 }

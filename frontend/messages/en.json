@@ -413,6 +413,19 @@
   "start_screen_sections": "Start screen sections",
   "strikethrough": "Strikethrough",
   "text_formatting": "Text formatting",
+  "timer_duration": "Duration in minutes",
+  "timer_duration_integer": "Enter a whole number of minutes.",
+  "timer_duration_maximum": "Duration must be {max} minutes or less.",
+  "timer_duration_minimum": "Duration must be at least 1 minute.",
+  "timer_duration_required": "Enter a duration in minutes.",
+  "timer_elapsed": "Elapsed",
+  "timer_finished": "Time is up",
+  "timer_pause": "Pause timer",
+  "timer_remaining": "Remaining",
+  "timer_restart": "Restart",
+  "timer_resume": "Resume timer",
+  "timer_start": "Start",
+  "timer_stop": "Stop timer",
   "translation": "Translation",
   "trash": "Trash",
   "trash_empty": "Trash is empty",
@@ -434,5 +447,6 @@
   "work_kind_unspecified": "Type unspecified",
   "work_title": "Work title",
   "works": "Works",
-  "world": "World"
+  "world": "World",
+  "writing_timer": "Writing timer"
 }
