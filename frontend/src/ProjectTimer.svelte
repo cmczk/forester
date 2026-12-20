@@ -1,13 +1,19 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Pause from '@lucide/svelte/icons/pause';
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
+  import Volume2 from '@lucide/svelte/icons/volume-2';
+  import VolumeX from '@lucide/svelte/icons/volume-x';
   import X from '@lucide/svelte/icons/x';
   import CheckboxField from './CheckboxField.svelte';
+  import ChoiceMenu from './ChoiceMenu.svelte';
   import { m } from './paraglide/messages.js';
+  import { createTimerAudio } from './timerAudio.svelte.js';
 
-  let { onRestoreFocus }: { onRestoreFocus: () => void } = $props();
+  let { projectPath, onRestoreFocus }: { projectPath: string; onRestoreFocus: () => void } = $props();
+  const background = createTimerAudio(() => projectPath);
 
   const minute = 60_000;
   const maxMinutes = 24 * 60;
@@ -38,11 +44,14 @@
 
   let dialog: HTMLDialogElement;
   let bar: HTMLDivElement;
-  let pauseButton = $state<HTMLButtonElement>();
+  let audioInput: HTMLInputElement;
   let stopButton = $state<HTMLButtonElement>();
   let bell: { context: AudioContext; buffer: Promise<AudioBuffer | undefined> } | undefined;
 
-  onDestroy(stopBell);
+  onDestroy(() => {
+    stopBell();
+    background.destroy();
+  });
 
   function formatTime(totalSeconds: number, showHours: boolean) {
     const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
@@ -56,6 +65,7 @@
     notifyOnEnd = lastNotifyOnEnd;
     badInput = false;
     dialog.showModal();
+    void background.open();
   }
 
   export function isOpen() {
@@ -64,13 +74,14 @@
 
   function start(event: SubmitEvent) {
     event.preventDefault();
-    if (!draftDuration) return;
+    if (!draftDuration || background.busy) return;
     stopBell();
     lastNotifyOnEnd = notifyOnEnd;
     if (notifyOnEnd) prepareBell();
     lastMinutes = draftDuration / minute;
     duration = remaining = draftDuration;
     deadline = Date.now() + duration;
+    background.start();
     dialog.close();
   }
 
@@ -125,8 +136,9 @@
     remaining = Math.max(0, Math.min(duration, end - Date.now()));
     if (remaining === 0) {
       deadline = undefined;
+      background.stop();
       void playBell().catch(reportBellError);
-      if (pauseButton === document.activeElement) stopButton?.focus({ preventScroll: true });
+      if (bar.contains(document.activeElement)) stopButton?.focus({ preventScroll: true });
     }
   }
 
@@ -155,15 +167,18 @@
   function togglePause() {
     if (deadline === undefined) {
       deadline = Date.now() + remaining;
+      background.resume();
     } else {
       updateRemaining(deadline);
       deadline = undefined;
+      background.pause();
     }
   }
 
   function stop() {
     if (bar.contains(document.activeElement)) onRestoreFocus();
     stopBell();
+    background.stop();
     deadline = undefined;
     duration = remaining = 0;
   }
@@ -186,7 +201,7 @@
       <div class="timer-actions">
         {#if !finished}
           {@const label = running ? m.timer_pause() : m.timer_resume()}
-          <button class="icon-button" type="button" bind:this={pauseButton} aria-label={label} title={label}
+          <button class="icon-button" type="button" aria-label={label} title={label}
             onmousedown={(event) => event.preventDefault()} onclick={togglePause}>
             {#if running}<Pause size={17} aria-hidden="true" />{:else}<Play size={17} aria-hidden="true" />{/if}
           </button>
@@ -200,12 +215,42 @@
         <span>{m.timer_remaining()}</span>
         <strong>{remainingTime}</strong>
       </div>
+      {#if background.hasPlayer}
+        {@const playing = running && background.playing}
+        {@const action = playing ? m.timer_audio_pause() : m.timer_audio_play()}
+        {@const position = formatTime(Math.floor(background.position), background.length >= 3600)}
+        {@const length = formatTime(Math.floor(background.length), background.length >= 3600)}
+        <div class="timer-player">
+          <div class="timer-player-row">
+            <button class="icon-button" type="button" title={action} aria-label={action}
+              disabled={!running} onmousedown={(event) => event.preventDefault()} onclick={background.toggle}>
+              {#if playing}<Pause size={17} aria-hidden="true" />{:else}<Play size={17} aria-hidden="true" />{/if}
+            </button>
+            <input type="range" min="0" max={background.length || 1} step="any" value={background.position}
+              disabled={!background.length} aria-label={m.timer_audio_seek()} aria-valuetext={`${position} / ${length}`}
+              oninput={(event) => background.seek(event.currentTarget.valueAsNumber)} />
+            <span aria-hidden="true">{position}</span>
+          </div>
+          <div class="timer-player-row timer-volume">
+            <span class="timer-volume-icon" aria-hidden="true">
+              {#if background.volume === 0}<VolumeX size={16} />{:else}<Volume2 size={16} />{/if}
+            </span>
+            <input type="range" min="0" max="100" value={background.volume}
+              aria-label={m.timer_audio_volume()} aria-valuetext={`${background.volume}%`}
+              oninput={(event) => background.setVolume(event.currentTarget.valueAsNumber)} />
+            <span class="timer-volume-value" aria-hidden="true">{background.volume}%</span>
+          </div>
+        </div>
+        {#if background.playbackError}<p class="error timer-playback-error" role="status">{background.playbackError}</p>{/if}
+      {/if}
     </div>
   {/if}
   <span class="timer-status" role="status">{finished ? m.timer_finished() : ''}</span>
 </div>
 
-<dialog bind:this={dialog} aria-labelledby="timer-dialog-title">
+<dialog bind:this={dialog} aria-labelledby="timer-dialog-title"
+  oncancel={(event) => { if (background.busy) event.preventDefault(); }}
+  onclose={() => { if (!dialog.open) background.clearDraft(); }}>
   <form onsubmit={start} novalidate>
     <h2 id="timer-dialog-title">{m.writing_timer()}</h2>
     <div class="floating-field">
@@ -218,10 +263,21 @@
     <div id="timer-duration-error" aria-live="polite" aria-atomic="true">
       {#if durationError}<p class="error">{durationError}</p>{/if}
     </div>
+    <div class="directory-field timer-audio-choice">
+      <ChoiceMenu id="timer-background-audio" label={m.timer_audio_label()} placeholder={m.timer_audio_none()}
+        items={background.items} value={background.choice} onChoose={background.select} disabled={background.busy} fullWidth />
+      <button class="secondary icon-button" type="button" title={m.timer_audio_choose_file()}
+        aria-label={m.timer_audio_choose_file()} disabled={background.busy} onclick={() => audioInput.click()}>
+        <FolderOpen size={18} aria-hidden="true" />
+      </button>
+      <input type="file" accept="audio/*,.mp3,.wav,.wave,.ogg,.oga,.opus,.m4a,.mp4,.aac,.flac,.webm,.aif,.aiff"
+        hidden bind:this={audioInput} onchange={background.importFile} />
+    </div>
+    {#if background.error}<p class="error" role="alert">{background.error}</p>{/if}
     <CheckboxField label={m.timer_notify_on_end()} bind:checked={notifyOnEnd} />
     <div class="dialog-actions">
-      <button class="secondary" type="button" onclick={() => dialog.close()}>{m.cancel()}</button>
-      <button class="primary" type="submit" disabled={!draftDuration}>
+      <button class="secondary" type="button" disabled={background.busy} onclick={() => dialog.close()}>{m.cancel()}</button>
+      <button class="primary" type="submit" disabled={!draftDuration || background.busy}>
         {duration > 0 && !finished ? m.timer_restart() : m.timer_start()}
       </button>
     </div>
@@ -232,6 +288,16 @@
   #timer-minutes { appearance: textfield; }
   #timer-minutes::-webkit-inner-spin-button,
   #timer-minutes::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .timer-audio-choice { margin-block-start: 12px; }
+  .timer-audio-choice > .icon-button {
+    width: var(--floating-control-height);
+    height: var(--floating-control-height);
+  }
+  .timer-audio-choice :global(#timer-background-audio .choice-value) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   .timer {
     position: relative;
@@ -271,6 +337,23 @@
   .timer-controls .icon-button { border: 0; color: var(--accent); background: transparent; }
   .timer-controls .icon-button:hover { background: var(--surface-hover); }
   .timer-controls .icon-button:focus-visible { outline-offset: -3px; }
+  .timer-player {
+    grid-column: 1 / -1;
+    border-block-start: 1px solid var(--border);
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .timer-player-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline-end: 10px;
+  }
+  .timer-player input { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+  .timer-volume { min-height: 36px; }
+  .timer-volume-icon { display: grid; place-items: center; flex: none; width: var(--control-height); color: var(--accent); }
+  .timer-volume-value { min-width: 4ch; text-align: end; }
+  .timer-playback-error { grid-column: 1 / -1; margin: 0; }
   .timer-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   @media (hover: none) {

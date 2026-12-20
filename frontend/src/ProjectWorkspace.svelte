@@ -2216,7 +2216,7 @@
 
 <div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
-  <ProjectTimer bind:this={projectTimer} onRestoreFocus={() => {
+  <ProjectTimer projectPath={project.project.path} bind:this={projectTimer} onRestoreFocus={() => {
     if (focusMode) textEditor?.focusText();
     else timerButton.focus({ preventScroll: true });
   }} />

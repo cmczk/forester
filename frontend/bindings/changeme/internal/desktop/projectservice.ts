@@ -67,6 +67,10 @@ export function ExportText(text: project$0.Text, formatID: string, directory: st
     return $Call.ByID(4248467487, text, formatID, directory, filename, overwrite, reveal);
 }
 
+export function ImportTimerAudio(path: string, name: string, encoded: string): $CancellablePromise<string> {
+    return $Call.ByID(2682895190, path, name, encoded);
+}
+
 export function Open(path: string): $CancellablePromise<$models.OpenedProject> {
     return $Call.ByID(1642196898, path);
 }
@@ -145,4 +149,12 @@ export function SetSidebarWidth(path: string, width: number): $CancellablePromis
 
 export function TextExportOptions(path: string, title: string): $CancellablePromise<$models.TextExportOptions> {
     return $Call.ByID(36456243, path, title);
+}
+
+export function TimerAudioFiles(path: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(4230569406, path);
+}
+
+export function TimerAudioSource(path: string, name: string): $CancellablePromise<string> {
+    return $Call.ByID(1026031570, path, name);
 }
