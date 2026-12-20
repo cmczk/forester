@@ -50,7 +50,8 @@
   import PopupMenu from './PopupMenu.svelte';
   import { nextSidebarRow } from './sidebarNavigation';
 
-  let { sources, activeItem, sectionIcon: SectionIcon, sidebarCollapsed, hidden, disabled, onOpen, onChange, onFocusSidebar, onSectionMenu, children }: {
+  let { sources, activeItem, sectionIcon: SectionIcon, sidebarCollapsed, hidden, disabled, onOpen, onChange, onRestore,
+    onFocusSidebar, onSectionMenu, children }: {
     sources: readonly TrashSource[];
     activeItem?: TrashItemRef;
     sectionIcon: typeof FileText;
@@ -59,6 +60,7 @@
     disabled: boolean;
     onOpen: (target: TrashItemRef) => void;
     onChange: () => void;
+    onRestore: (target: TrashItemRef) => Promise<void>;
     onFocusSidebar: () => void;
     onSectionMenu: (event: TrashMenuEvent) => void;
     children: Snippet<[Snippet]>;
@@ -188,16 +190,15 @@
 
   async function restoreItem(target: TrashItemRef) {
     const entry = actionableEntry(target);
-    if (disabled || !entry?.item.trashed) return;
-    const index = trashIndex(target);
-    entry.source.restore(target.id);
-    await finishItemChange(index);
+    if (entry?.item.trashed) await restoreEntries([entry]);
   }
 
-  async function restoreAll() {
-    if (disabled || !entries.length) return;
-    for (const { source, item } of entries) source.restore(item.id);
-    await finishItemChange(0);
+  async function restoreEntries(restoring: readonly TrashEntry[]) {
+    const first = restoring[0];
+    if (disabled || !first) return;
+    for (const { source, item } of restoring) source.restore(item.id);
+    onChange();
+    await onRestore({ kind: first.source.kind, id: first.item.id });
   }
 
   function trashIndex({ kind, id }: TrashItemRef) {
@@ -210,18 +211,14 @@
     const index = deleteTarget && deleteTarget !== 'all' ? trashIndex(deleteTarget) : 0;
     for (const { source, item } of deletionEntries) source.deletePermanently(item.id);
     deleteDialog.close();
-    await finishItemChange(index);
-  }
-
-  async function finishItemChange(trashRowIndex: number) {
     onChange();
     await tick();
-    if (trashRowIndex < 0) {
+    if (index < 0) {
       onFocusSidebar();
       return;
     }
     const rows = rootRows();
-    (rows[trashRowIndex] ?? rows.at(-1) ?? heading).focus({ preventScroll: true });
+    (rows[index] ?? rows.at(-1) ?? heading).focus({ preventScroll: true });
   }
 </script>
 
@@ -282,7 +279,7 @@
       </button>
       <div class="texts-actions">
         <button class="icon-button" type="button" title={m.restore_all()} aria-label={m.restore_all()}
-          disabled={disabled || !entries.length} onclick={restoreAll}>
+          disabled={disabled || !entries.length} onclick={() => restoreEntries(entries)}>
           <RotateCcw size={20} aria-hidden="true" />
         </button>
         <button class="icon-button" type="button" title={m.delete_all()} aria-label={m.delete_all()}

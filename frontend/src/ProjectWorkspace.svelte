@@ -1294,6 +1294,27 @@
     trashSelection = target;
   }
 
+  async function revealRestoredItem({ kind, id }: TrashItemRef) {
+    if (kind === 'idea-note') {
+      openIdeas();
+      await tick();
+      document.getElementById(`idea-note-${id}`)?.focus({ preventScroll: true });
+      return;
+    }
+
+    if (kind === 'text') selectText(id, textTree.parentByItem.get(id));
+    else if (kind === 'collection') selectCollection(id);
+    else if (kind === 'character') selectCharacter(id, characterTree.parentByItem.get(id));
+    else if (kind === 'character-group') selectCharacter('', id);
+    else {
+      const section = titledKinds.find((section) => kind === section || kind === `${section}-group`);
+      if (!section) return;
+      if (kind === section) selectTitledItem(section, id, trees[section].parentByItem.get(id));
+      else selectTitledItem(section, '', id);
+    }
+    await revealActiveItem(true);
+  }
+
   function trashTreeSource(section: SectionKind, folder = false): Pick<TrashSource, 'isNested' | 'children'> {
     const folderKind = section === 'text' ? 'collection' : `${section}-group`;
     return {
@@ -2231,7 +2252,8 @@
 
   <ProjectTrash sources={trashSources} activeItem={trashSelection} sectionIcon={sidebarSectionOptions.trash.icon}
     {sidebarCollapsed} hidden={hiddenSidebarSections.includes('trash')}
-    disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange} onSectionMenu={(event) => showSidebarMenu(event, 'trash')}
+    disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange} onRestore={revealRestoredItem}
+    onSectionMenu={(event) => showSidebarMenu(event, 'trash')}
     onFocusSidebar={() => {
       const worksHeading = !sidebarCollapsed && !hiddenSidebarSections.includes('text') ? document.getElementById('texts-heading') : null;
       (worksHeading ?? sidebarToggle).focus({ preventScroll: true });
