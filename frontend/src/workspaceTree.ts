@@ -49,11 +49,19 @@ export function buildTree<I extends TreeItem, F extends TreeItem & { parentId?: 
   const parentByItem = new Map<string, string>();
   const parentByFolder = new Map<string, string>();
   const children = new Map<string, TreeRow[]>();
+  const trashChildren = new Map<string, TreeRow[]>();
+  const nestedTrashRows = new Set<string>();
 
-  function add(row: TreeRow, parentID: string) {
-    const siblings = children.get(parentID);
+  function add(rowsByParent: Map<string, TreeRow[]>, row: TreeRow, parentID: string) {
+    const siblings = rowsByParent.get(parentID);
     if (siblings) siblings.push(row);
-    else children.set(parentID, [row]);
+    else rowsByParent.set(parentID, [row]);
+  }
+
+  function addTrashChild(row: TreeRow, item: TreeItem, parentID: string | undefined) {
+    if (!item.trashedWithParent || !parentID || !foldersByID.get(parentID)?.trashed) return;
+    add(trashChildren, row, parentID);
+    nestedTrashRows.add(rowKey(row));
   }
 
   for (const folder of folders) {
@@ -61,27 +69,35 @@ export function buildTree<I extends TreeItem, F extends TreeItem & { parentId?: 
       ownerByItem.set(id, folder.id);
       if (!folder.trashed) parentByItem.set(id, folder.id);
     }
-    if (!folder.trashed) {
+    const row = { id: folder.id, folder: true };
+    if (folder.trashed) {
+      addTrashChild(row, folder, folder.parentId);
+    } else {
       const parent = foldersByID.get(folder.parentId ?? '');
       const parentID = parent && !parent.trashed ? parent.id : '';
       if (parentID) parentByFolder.set(folder.id, parentID);
-      add({ id: folder.id, folder: true }, parentID);
+      add(children, row, parentID);
     }
   }
   for (const item of items) {
-    if (!item.trashed) add({ id: item.id, folder: false }, parentByItem.get(item.id) ?? '');
+    const row = { id: item.id, folder: false };
+    if (item.trashed) addTrashChild(row, item, ownerByItem.get(item.id));
+    else add(children, row, parentByItem.get(item.id) ?? '');
   }
 
   const collator = new Intl.Collator(getLocale(), { numeric: true, sensitivity: 'base' });
   const titleOf = (row: TreeRow) => itemTitle((row.folder ? foldersByID : itemsByID).get(row.id)!);
   const compareRowsByTitle = (a: TreeRow, b: TreeRow) =>
     collator.compare(titleOf(a), titleOf(b)) || collator.compare(rowKey(a), rowKey(b));
-  for (const [parentID, rows] of children) {
-    const ranks = new Map((order[containerKey(section, parentID)] ?? []).map((key, index) => [key, index]));
-    rows.sort((a, b) => (ranks.get(rowKey(a)) ?? ranks.size) - (ranks.get(rowKey(b)) ?? ranks.size)
-      || compareRowsByTitle(a, b));
+  for (const rowsByParent of [children, trashChildren]) {
+    for (const [parentID, rows] of rowsByParent) {
+      const ranks = new Map((order[containerKey(section, parentID)] ?? []).map((key, index) => [key, index]));
+      rows.sort((a, b) => (ranks.get(rowKey(a)) ?? ranks.size) - (ranks.get(rowKey(b)) ?? ranks.size)
+        || compareRowsByTitle(a, b));
+    }
   }
-  return { children, itemsByID, foldersByID, ownerByItem, parentByItem, parentByFolder, compareRowsByTitle };
+  return { children, trashChildren, nestedTrashRows, itemsByID, foldersByID, ownerByItem, parentByItem, parentByFolder,
+    compareRowsByTitle };
 }
 
 export function dropParent(target: DropTarget, position: DropPosition) {
@@ -89,33 +105,12 @@ export function dropParent(target: DropTarget, position: DropPosition) {
   return position === 'inside' ? target.id : target.parentID;
 }
 
-export function folderBranch(
-  rootID: string,
-  tree: {
-    itemsByID: ReadonlyMap<string, TreeItem>;
-    foldersByID: ReadonlyMap<string, TreeItem & { parentId?: string }>;
-    ownerByItem: ReadonlyMap<string, string>;
-  },
-  members: (id: string) => string[],
-  include: (child: TreeItem, parent: TreeItem) => boolean,
-) {
-  const childFolders = new Map<string, (TreeItem & { parentId?: string })[]>();
-  for (const folder of tree.foldersByID.values()) {
-    if (!folder.parentId) continue;
-    const siblings = childFolders.get(folder.parentId);
-    if (siblings) siblings.push(folder);
-    else childFolders.set(folder.parentId, [folder]);
-  }
+export function folderBranch(rootID: string, children: ReadonlyMap<string, TreeRow[]>) {
   const folders = new Set([rootID]);
   const items = new Set<string>();
   for (const id of folders) {
-    const parent = tree.foldersByID.get(id)!;
-    for (const child of childFolders.get(id) ?? []) {
-      if (include(child, parent)) folders.add(child.id);
-    }
-    for (const member of members(id)) {
-      const item = tree.itemsByID.get(member);
-      if (item && tree.ownerByItem.get(member) === id && include(item, parent)) items.add(member);
+    for (const row of children.get(id) ?? []) {
+      (row.folder ? folders : items).add(row.id);
     }
   }
   return { folders, items };

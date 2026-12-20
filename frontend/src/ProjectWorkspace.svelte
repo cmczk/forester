@@ -251,22 +251,26 @@
     },
     {
       kind: 'text', items: texts, icon: FileText, menuLabel: m.work_actions(), deleteTitle: (title) => m.delete_work_confirm({ title }),
+      ...trashTreeSource('text'),
       deleteDescription: m.delete_work_description(),
       moveToTrash: trashText, restore: restoreText, deletePermanently: deleteText,
     },
     {
       kind: 'collection', items: collections, icon: LibraryBig, menuLabel: m.collection_actions(), deleteTitle: (title) => m.delete_collection_confirm({ title }),
+      ...trashTreeSource('text', true),
       deleteDescription: m.delete_collection_description(),
       moveToTrash: trashCollection, restore: restoreCollection, deletePermanently: deleteCollection,
     },
     {
       kind: 'character', items: characters.map(({ id, name, trashed }) => ({ id, title: name, trashed })),
+      ...trashTreeSource('character'),
       icon: User, menuLabel: m.character_actions(), deleteTitle: (title) => m.delete_character_confirm({ title }),
       deleteDescription: m.delete_character_description(),
       moveToTrash: (id) => setCharacterTrashed(id, true), restore: (id) => setCharacterTrashed(id, false), deletePermanently: deleteCharacter,
     },
     {
       kind: 'character-group', items: characterGroups, icon: Users, menuLabel: m.character_group_actions(),
+      ...trashTreeSource('character', true),
       deleteTitle: (title) => m.delete_character_group_confirm({ title }), deleteDescription: m.delete_character_group_description(),
       moveToTrash: (id) => setCharacterGroupTrashed(id, true), restore: (id) => setCharacterGroupTrashed(id, false),
       deletePermanently: deleteCharacterGroup,
@@ -277,12 +281,14 @@
       return [
         {
           kind, items: section.items, icon: options.itemIcon, menuLabel: options.itemActions(),
+          ...trashTreeSource(kind),
           deleteTitle: (title) => options.deleteItem({ title }), deleteDescription: options.deleteItemDescription(),
           moveToTrash: (id) => setTitledItemTrashed(kind, id, true), restore: (id) => setTitledItemTrashed(kind, id, false),
           deletePermanently: (id) => deleteTitledItem(kind, id),
         },
         {
           kind: `${kind}-group`, items: section.groups, icon: options.groupIcon, menuLabel: options.groupActions(),
+          ...trashTreeSource(kind, true),
           deleteTitle: (title) => options.deleteGroup({ title }), deleteDescription: options.deleteGroupDescription(),
           moveToTrash: (id) => setTitledGroupTrashed(kind, id, true), restore: (id) => setTitledGroupTrashed(kind, id, false),
           deletePermanently: (id) => deleteTitledGroup(kind, id),
@@ -922,8 +928,7 @@
     if (!root || !!root.trashed === trashed) return;
     commitTitleEdit();
     itemDrag.finish();
-    const branch = folderBranch(id, tree, (id) => readMembers(section, id),
-      (child) => trashed ? !child.trashed : !!child.trashedWithParent);
+    const branch = folderBranch(id, trashed ? tree.children : tree.trashChildren);
     for (const folderID of branch.folders) {
       const folder = tree.foldersByID.get(folderID)!;
       folder.trashed = trashed;
@@ -939,13 +944,11 @@
 
   function removeFolderBranch(section: SectionKind, id: string) {
     const tree = trees[section];
-    if (!tree.foldersByID.has(id)) return;
+    const root = tree.foldersByID.get(id);
+    if (!root) return;
     commitTitleEdit();
     itemDrag.finish();
-    // Projects saved before cascading trash can have live entries at the root
-    // that still reference a trashed folder. This also covers individual restores.
-    const branch = folderBranch(id, tree, (id) => readMembers(section, id),
-      (child, parent) => !parent.trashed || !!child.trashed);
+    const branch = folderBranch(id, root.trashed ? tree.trashChildren : tree.children);
     forgetDeletedRows(section, branch.folders, branch.items);
     for (const folder of tree.foldersByID.values()) {
       if (branch.folders.has(folder.id)) continue;
@@ -1291,11 +1294,20 @@
     trashSelection = target;
   }
 
-  function memberTitles(ids: string[] | null | undefined, items: ReadonlyMap<string, WorkspaceItem>) {
-    return (ids ?? []).flatMap((id) => {
-      const item = items.get(id);
-      return item ? [itemTitle(item)] : [];
-    });
+  function trashTreeSource(section: SectionKind, folder = false): Pick<TrashSource, 'isNested' | 'children'> {
+    const folderKind = section === 'text' ? 'collection' : `${section}-group`;
+    return {
+      isNested: (id) => trees[section].nestedTrashRows.has(rowKey({ id, folder })),
+      children: folder ? (id) => (trees[section].trashChildren.get(id) ?? []).map((row) => ({
+        kind: row.folder ? folderKind : section,
+        id: row.id,
+      })) : undefined,
+    };
+  }
+
+  function trashFolderTitles(section: SectionKind, id: string) {
+    const { trashChildren, foldersByID, itemsByID } = trees[section];
+    return (trashChildren.get(id) ?? []).map((row) => itemTitle((row.folder ? foldersByID : itemsByID).get(row.id)!));
   }
 
   function getTrashPreview({ kind, id }: TrashItemRef): TrashPreview | undefined {
@@ -1310,8 +1322,7 @@
     if (kind === 'collection') {
       const collection = collectionsByID.get(id);
       if (!collection?.trashed) return;
-      const items = memberTitles(collection.textIds, textsByID);
-      items.push(...collections.filter((child) => child.parentId === id).map((child) => child.title));
+      const items = trashFolderTitles('text', id);
       return { title: collection.title, list: { item: collection, icon: LibraryBig, items, emptyLabel: m.empty_collection() } };
     }
     if (kind === 'character') {
@@ -1322,7 +1333,7 @@
       const group = characterGroups.find((group) => group.id === id);
       if (!group?.trashed) return;
       return { title: group.title,
-        list: { item: group, icon: Users, items: memberTitles(group.characterIds, charactersByID), emptyLabel: m.empty_group() },
+        list: { item: group, icon: Users, items: trashFolderTitles('character', id), emptyLabel: m.empty_group() },
       };
     }
     const titledKind = titledKinds.find((candidate) => kind === candidate || kind === `${candidate}-group`);
@@ -1333,10 +1344,7 @@
     }
     const group = titledSections[titledKind].groups.find((group) => group.id === id);
     if (!group?.trashed) return;
-    const items = memberTitles(group.memberIds, trees[titledKind].itemsByID);
-    if (titledKind === 'location') {
-      items.push(...titledSections.location.groups.filter((child) => child.parentId === id).map((child) => child.title));
-    }
+    const items = trashFolderTitles(titledKind, id);
     return { title: group.title, list: { item: group, icon: entityGroupIcon(titledKind), items, emptyLabel: m.empty_group() } };
   }
 

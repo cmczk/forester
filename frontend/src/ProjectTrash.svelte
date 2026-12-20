@@ -28,15 +28,20 @@
     menuLabel: string;
     deleteTitle: (title: string) => string;
     deleteDescription: string;
+    isNested?: (id: string) => boolean;
+    children?: (id: string) => readonly TrashItemRef[];
     moveToTrash: (id: string) => void;
     restore: (id: string) => void;
     deletePermanently: (id: string) => void;
   };
+  type TrashEntry = { source: TrashSource; item: TrashSource['items'][number] };
 </script>
 
 <script lang="ts">
   import { m } from './paraglide/messages.js';
   import { tick, type Snippet } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -68,8 +73,10 @@
     { value: 'restore', label: m.restore(), icon: RotateCcw },
     deleteAction,
   ] as const;
-  let entries = $derived(sources.flatMap((source) => source.items.filter((item) => item.trashed).map((item) => ({ source, item }))));
+  let entries = $derived(sources.flatMap((source) => source.items.flatMap((item) =>
+    item.trashed && !source.isNested?.(item.id) ? [{ source, item }] : [])));
   let expanded = $state(false);
+  const expandedFolders = new SvelteSet<string>();
   let heading: HTMLButtonElement;
   let list: HTMLElement;
   let deleteDialog: HTMLDialogElement;
@@ -80,7 +87,7 @@
     y: number;
   }>();
   let deleteTarget = $state.raw<TrashItemRef | 'all'>();
-  let menuEntry = $derived(contextMenu && findEntry(contextMenu.target));
+  let menuEntry = $derived(contextMenu && actionableEntry(contextMenu.target));
   let itemActions = $derived([
     ...(contextMenu?.extraActions ?? []),
     ...(contextMenu?.onRename ? [renameAction] : []),
@@ -90,13 +97,22 @@
     contextMenu?.showDeleteShortcut ? { ...deleteAction, shortcut: deleteShortcut } : deleteAction,
   ]);
   let deletingAll = $derived(deleteTarget === 'all');
-  let deleteEntry = $derived(deleteTarget && deleteTarget !== 'all' ? findEntry(deleteTarget) : undefined);
+  let deleteEntry = $derived(deleteTarget && deleteTarget !== 'all' ? actionableEntry(deleteTarget) : undefined);
   let deletionEntries = $derived(deletingAll ? entries : deleteEntry ? [deleteEntry] : []);
 
-  function findEntry({ kind, id }: TrashItemRef) {
+  function findEntry({ kind, id }: TrashItemRef): TrashEntry | undefined {
     const source = sources.find((source) => source.kind === kind);
     const item = source?.items.find((item) => item.id === id);
     return source && item ? { source, item } : undefined;
+  }
+
+  function actionableEntry(target: TrashItemRef) {
+    const entry = findEntry(target);
+    if (entry && !entry.source.isNested?.(target.id)) return entry;
+  }
+
+  function entryKey(kind: string, id: string) {
+    return JSON.stringify([kind, id]);
   }
 
   export function isOpen() {
@@ -108,13 +124,13 @@
         !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       if (event.repeat || disabled) return;
-      const entry = findEntry(target);
+      const entry = actionableEntry(target);
       if (entry && !entry.item.trashed) actions.onRename();
       return;
     }
     if (event instanceof KeyboardEvent && event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
     event.preventDefault();
-    if (disabled || !findEntry(target)) return;
+    if (disabled || !actionableEntry(target)) return;
     const trigger = event.currentTarget;
     const rect = trigger.getBoundingClientRect();
     const atPointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0);
@@ -127,8 +143,8 @@
     if (restoreFocus) trigger?.focus({ preventScroll: true });
   }
 
-  function trashRows() {
-    return Array.from(list.querySelectorAll<HTMLButtonElement>('.item-button'));
+  function rootRows() {
+    return Array.from(list.querySelectorAll<HTMLButtonElement>('button[data-trash-root]'));
   }
 
   async function chooseAction(action: string) {
@@ -155,7 +171,7 @@
       onChange();
       await tick();
       if (sidebarCollapsed || hidden) onFocusSidebar();
-      else trashRows().find((row) => row.dataset.trashKind === target.kind && row.dataset.trashId === target.id)?.focus();
+      else rootRows().find((row) => row.dataset.trashKind === target.kind && row.dataset.trashId === target.id)?.focus();
       return;
     }
     if (action === 'restore') await restoreItem(target);
@@ -171,7 +187,7 @@
   }
 
   async function restoreItem(target: TrashItemRef) {
-    const entry = findEntry(target);
+    const entry = actionableEntry(target);
     if (disabled || !entry?.item.trashed) return;
     const index = trashIndex(target);
     entry.source.restore(target.id);
@@ -204,10 +220,56 @@
       onFocusSidebar();
       return;
     }
-    const rows = trashRows();
+    const rows = rootRows();
     (rows[trashRowIndex] ?? rows.at(-1) ?? heading).focus({ preventScroll: true });
   }
 </script>
+
+{#snippet trashRow({ source, item }: TrashEntry, root: boolean)}
+  {@const target = { kind: source.kind, id: item.id }}
+  {@const key = entryKey(target.kind, target.id)}
+  {@const folderExpanded = expandedFolders.has(key)}
+  <li>
+    <div class="trash-row">
+      <button type="button" class="item-button" data-trash-root={root ? '' : undefined}
+        data-trash-kind={target.kind} data-trash-id={target.id} title={item.title} {disabled}
+        aria-current={activeItem?.kind === target.kind && activeItem.id === target.id ? 'true' : undefined}
+        aria-haspopup={root ? 'menu' : undefined} aria-expanded={source.children ? folderExpanded : undefined}
+        onclick={(event) => {
+          dismissMenu(false);
+          onOpen(target);
+          if (source.children) {
+            if (folderExpanded) expandedFolders.delete(key);
+            else expandedFolders.add(key);
+          }
+          event.currentTarget.focus({ preventScroll: true });
+        }} oncontextmenu={(event) => showMenu(event, target)}
+        onkeydown={(event) => { showMenu(event, target); nextSidebarRow(event)?.focus(); }}>
+        <source.icon size={16} aria-hidden="true" />
+        <span class="item-name">{item.title}</span>
+        {#if source.children}<ChevronRight class="item-caret" size={14} aria-hidden="true" />{/if}
+      </button>
+      {#if root}
+        <button type="button" class="icon-button" title={m.restore()} aria-label={m.restore_item({ title: item.title })} {disabled}
+          onclick={() => restoreItem(target)}>
+          <RotateCcw size={16} aria-hidden="true" />
+        </button>
+        <button type="button" class="icon-button delete-button" title={m.delete()} aria-label={m.delete_item({ title: item.title })} {disabled}
+          onclick={() => confirmDeletion(target)}>
+          <Trash size={16} aria-hidden="true" />
+        </button>
+      {/if}
+    </div>
+    {#if folderExpanded && source.children}
+      <ul class="item-children">
+        {#each source.children(item.id) as child (entryKey(child.kind, child.id))}
+          {@const entry = findEntry(child)}
+          {#if entry}{@render trashRow(entry, false)}{/if}
+        {/each}
+      </ul>
+    {/if}
+  </li>
+{/snippet}
 
 {#snippet section()}
   <section class="sidebar-trash" aria-labelledby="trash-heading" {hidden}>
@@ -232,29 +294,8 @@
     <nav id="trash-list" aria-labelledby="trash-heading" hidden={!expanded} bind:this={list}>
       {#if entries.length}
         <ul class="item-list">
-          {#each entries as { source, item } (JSON.stringify([source.kind, item.id]))}
-            {@const target = { kind: source.kind, id: item.id }}
-            <li class="trash-row">
-              <button type="button" class="item-button" data-trash-kind={source.kind} data-trash-id={item.id} title={item.title} {disabled}
-                aria-current={activeItem?.kind === target.kind && activeItem.id === target.id ? 'true' : undefined}
-                aria-haspopup="menu" onclick={(event) => {
-                  dismissMenu(false);
-                  onOpen(target);
-                  event.currentTarget.focus({ preventScroll: true });
-                }} oncontextmenu={(event) => showMenu(event, target)}
-                onkeydown={(event) => { showMenu(event, target); nextSidebarRow(event)?.focus(); }}>
-                <source.icon size={16} aria-hidden="true" />
-                <span class="item-name">{item.title}</span>
-              </button>
-              <button type="button" class="icon-button" title={m.restore()} aria-label={m.restore_item({ title: item.title })} {disabled}
-                onclick={() => restoreItem(target)}>
-                <RotateCcw size={16} aria-hidden="true" />
-              </button>
-              <button type="button" class="icon-button delete-button" title={m.delete()} aria-label={m.delete_item({ title: item.title })} {disabled}
-                onclick={() => confirmDeletion(target)}>
-                <Trash size={16} aria-hidden="true" />
-              </button>
-            </li>
+          {#each entries as entry (entryKey(entry.source.kind, entry.item.id))}
+            {@render trashRow(entry, true)}
           {/each}
         </ul>
       {:else}
@@ -298,6 +339,8 @@
     color: var(--accent);
     background: var(--surface-hover);
   }
+  .item-children { margin: 2px 0 4px 17px; padding: 0; border-inline-start: 1px solid var(--border); list-style: none; }
+  .item-button[aria-expanded='true'] :global(.item-caret) { transform: rotate(90deg); }
   .trash-row .icon-button {
     flex: none;
     width: 30px;
