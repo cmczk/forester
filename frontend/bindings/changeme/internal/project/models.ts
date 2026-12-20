@@ -122,8 +122,24 @@ export interface IdeaNote {
     "y": number;
     "width": number;
     "height": number;
+    "color"?: IdeaNoteColor;
     "trashed"?: boolean;
 }
+
+export enum IdeaNoteColor {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    IdeaNoteColorDefault = "",
+    IdeaNoteColorRose = "rose",
+    IdeaNoteColorCopper = "copper",
+    IdeaNoteColorAmber = "amber",
+    IdeaNoteColorMoss = "moss",
+    IdeaNoteColorTeal = "teal",
+    IdeaNoteColorLilac = "lilac",
+};
 
 export interface Location {
     "id": string;

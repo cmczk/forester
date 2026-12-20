@@ -4,11 +4,11 @@
   import { onMount, tick } from 'svelte';
 
   let { id, label, items, origin, anchor, alignRight = false, width, selected, searchLabel, status, emptyLabel = m.no_results(),
-    compact = false, onChoose, onDismiss }: {
+    compact = false, swatches = false, onChoose, onDismiss }: {
     id: string;
     label: string;
     items: readonly { value: Value; label: string; lang?: string; title?: string; destructive?: boolean; icon?: typeof Check;
-      separatorBefore?: boolean; opensDialog?: boolean; shortcut?: string; checked?: boolean }[];
+      separatorBefore?: boolean; opensDialog?: boolean; shortcut?: string; checked?: boolean; color?: string }[];
     origin: { x: number; y: number };
     anchor?: HTMLElement;
     alignRight?: boolean;
@@ -18,6 +18,7 @@
     status?: string;
     emptyLabel?: string;
     compact?: boolean;
+    swatches?: boolean;
     onChoose: (value: Value) => void;
     onDismiss: (restoreFocus: boolean) => void;
   } = $props();
@@ -36,7 +37,9 @@
     const height = menu.offsetHeight;
     const menuWidth = menu.getBoundingClientRect().width;
     const anchorBounds = anchor?.getBoundingClientRect();
-    const left = alignRight && anchorBounds ? anchorBounds.right - menuWidth : origin.x;
+    let left = origin.x;
+    if (anchorBounds && swatches) left = anchorBounds.left + (anchorBounds.width - menuWidth) / 2;
+    else if (anchorBounds && alignRight) left = anchorBounds.right - menuWidth;
     let top = origin.y;
     if (top + height > window.innerHeight - margin && anchorBounds && anchorBounds.top >= height + margin) {
       top = anchorBounds.top - height - 4;
@@ -90,7 +93,8 @@
     }
     if (items.length === 0) return;
     let next: number;
-    switch (event.key) {
+    const key = swatches ? ({ ArrowRight: 'ArrowDown', ArrowLeft: 'ArrowUp' }[event.key] ?? event.key) : event.key;
+    switch (key) {
       case 'ArrowDown': next = (current + 1) % items.length; break;
       case 'ArrowUp': next = (Math.max(0, current) + items.length - 1) % items.length; break;
       case 'Home': next = 0; break;
@@ -106,7 +110,8 @@
 <svelte:window onpointerdown={dismissOutside} onkeydown={navigate} onresize={() => onDismiss(false)}
   onscroll={() => onDismiss(false)} onblur={() => onDismiss(false)} />
 
-<div class="popup-menu" class:searchable={searchLabel} class:compact {id} role={searchLabel ? 'dialog' : 'menu'} aria-label={label} bind:this={menu}
+<div class="popup-menu" class:searchable={searchLabel} class:compact class:swatches {id} role={searchLabel ? 'dialog' : 'menu'}
+  aria-label={label} aria-orientation={swatches ? 'horizontal' : undefined} bind:this={menu}
   style:width={width === undefined ? undefined : `min(${width}px, calc(100vw - 16px))`}
   style:left={`${position.left}px`} style:top={`${position.top}px`} style:visibility={positioned ? 'visible' : 'hidden'}>
   {#if searchLabel}
@@ -121,12 +126,17 @@
       {#if index > 0 && item.separatorBefore}<hr />{/if}
       <button type="button" role={item.checked !== undefined ? 'menuitemcheckbox' : radio ? 'menuitemradio' : 'menuitem'} tabindex="-1"
         aria-checked={item.checked ?? (radio ? selected === item.value : undefined)}
-        aria-haspopup={item.opensDialog ? 'dialog' : undefined} aria-keyshortcuts={item.shortcut} title={item.title} class:destructive={item.destructive}
+        aria-haspopup={item.opensDialog ? 'dialog' : undefined} aria-keyshortcuts={item.shortcut}
+        aria-label={swatches ? item.label : undefined} title={swatches ? item.label : item.title} class:destructive={item.destructive}
         onclick={() => onChoose(item.value)}>
-        {#if item.icon}<item.icon class="item-icon" size={16} aria-hidden="true" />{/if}
-        <span class="item-label" lang={item.lang}>{item.label}</span>
-        {#if item.shortcut}<kbd aria-hidden="true">{item.shortcut}</kbd>{/if}
-        {#if item.checked ?? (selected === item.value)}<Check size={14} aria-hidden="true" />{/if}
+        {#if swatches}
+          <span class="swatch" style:background={item.color} aria-hidden="true"></span>
+        {:else}
+          {#if item.icon}<item.icon class="item-icon" size={16} aria-hidden="true" />{/if}
+          <span class="item-label" lang={item.lang}>{item.label}</span>
+          {#if item.shortcut}<kbd aria-hidden="true">{item.shortcut}</kbd>{/if}
+          {#if item.checked ?? (selected === item.value)}<Check size={14} aria-hidden="true" />{/if}
+        {/if}
       </button>
     {/each}
   </div>
@@ -200,4 +210,10 @@
   button[role='menuitemradio'][aria-checked='true'] { color: var(--accent); background: var(--surface-hover); }
   button:focus-visible { outline-offset: -2px; }
   .destructive { color: #f5b8af; }
+  .swatches { width: max-content; max-width: calc(100vw - 16px); }
+  .swatches .popup-items { display: flex; flex-wrap: wrap; gap: 2px; padding: 5px; }
+  .swatches button { display: grid; place-items: center; width: 32px; min-height: 32px; padding: 0; border-radius: 50%; }
+  .swatch { width: 20px; height: 20px; border-radius: 50%; }
+  .swatches [aria-checked='true'] .swatch { outline: 1px solid #edf2eb; outline-offset: 2px; }
+  .swatches button:focus-visible { outline-offset: -1px; }
 </style>

@@ -3,6 +3,7 @@
 
 export {
     CollectionKind,
+    IdeaNoteColor,
     TextKind
 } from "./models.js";
 

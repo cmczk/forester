@@ -3,9 +3,10 @@
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import Maximize from '@lucide/svelte/icons/maximize';
   import Minus from '@lucide/svelte/icons/minus';
+  import Palette from '@lucide/svelte/icons/palette';
   import Plus from '@lucide/svelte/icons/plus';
   import StickyNotePlus from '@lucide/svelte/icons/sticky-note-plus';
-  import type { IdeaNote } from '../bindings/changeme/internal/project';
+  import { IdeaNoteColor, type IdeaNote } from '../bindings/changeme/internal/project';
   import { m } from './paraglide/messages.js';
   import { getLocale } from './paraglide/runtime.js';
   import PopupMenu from './PopupMenu.svelte';
@@ -25,7 +26,7 @@
     notes: readonly IdeaNote[];
     disabled: boolean;
     onCreate: (geometry: Geometry) => string;
-    onEdit: (note: IdeaNote, changes: Partial<Geometry & { text: string }>) => void;
+    onEdit: (note: IdeaNote, changes: Partial<Omit<IdeaNote, 'id' | 'trashed'>>) => void;
     onDelete: (id: string) => void;
     onMenu: (event: TrashMenuEvent<HTMLElement>, note: IdeaNote) => void;
     messages: Snippet;
@@ -37,6 +38,17 @@
   const maxZoom = 2.5;
   const fitShortcut = 'F';
   const wheelIdleDelay = 140;
+  const paletteButtonSize = 32;
+  const paletteItems = [
+    { value: IdeaNoteColor.IdeaNoteColorDefault, label: m.idea_note_color_default, color: 'var(--accent)' },
+    { value: IdeaNoteColor.IdeaNoteColorRose, label: m.idea_note_color_rose, color: '#d48e8a' },
+    { value: IdeaNoteColor.IdeaNoteColorCopper, label: m.idea_note_color_copper, color: '#d4a080' },
+    { value: IdeaNoteColor.IdeaNoteColorAmber, label: m.idea_note_color_amber, color: '#d4b578' },
+    { value: IdeaNoteColor.IdeaNoteColorMoss, label: m.idea_note_color_moss, color: '#a8bf80' },
+    { value: IdeaNoteColor.IdeaNoteColorTeal, label: m.idea_note_color_teal, color: '#82bbb3' },
+    { value: IdeaNoteColor.IdeaNoteColorLilac, label: m.idea_note_color_lilac, color: '#b7a0ce' },
+  ];
+  const defaultColor = IdeaNoteColor.IdeaNoteColorDefault;
   const zoomFormat = new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 2 });
   let canvas: HTMLCanvasElement;
   let gridTile: HTMLCanvasElement | undefined;
@@ -56,8 +68,12 @@
   let releasedNoteID = '';
   let clickedNoteID = '';
   let canvasMenu = $state.raw<{ origin: Point; point: Point }>();
+  let paletteButton = $state<HTMLButtonElement>();
+  let paletteMenu = $state.raw<{ id: string; origin: Point }>();
   let selected = $state('');
   let editing = $state('');
+  let selectedNote = $derived(notes.find((note) => note.id === selected));
+  let palettePosition = $derived(!disabled && selectedNote ? notePalettePosition(selectedNote) : undefined);
   let gestureCursor = $derived(gesture?.kind === 'resize' ? resizeCursor(gesture.edges) : gesture ? 'grabbing' : undefined);
 
   const directions: Record<string, Point> = {
@@ -116,6 +132,7 @@
   function fitNotes() {
     if (disabled || gesture || !boardWidth || !boardHeight) return;
     if (canvasMenu) dismissCanvasMenu(true);
+    if (paletteMenu) dismissPalette(true);
     finishWheelZoom();
     if (!notes.length) {
       view = { x: boardWidth / 2, y: boardHeight / 2, zoom: 1 };
@@ -146,6 +163,7 @@
 
   function zoomAt(requestedZoom: number, x = boardWidth / 2, y = boardHeight / 2) {
     if (gesture) return;
+    if (paletteMenu) dismissPalette(true);
     finishWheelZoom();
     view = viewAtZoom(requestedZoom, x, y);
   }
@@ -186,6 +204,7 @@
         (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')))) return;
     event.preventDefault();
     if (disabled || gesture) return;
+    dismissPalette(false);
     finishWheelZoom();
     const bounds = canvas.getBoundingClientRect();
     const atPointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0);
@@ -210,9 +229,45 @@
     create(point);
   }
 
+  function notePalettePosition(note: IdeaNote): Point | undefined {
+    const margin = 6;
+    const left = view.x + note.x * view.zoom;
+    const top = view.y + note.y * view.zoom;
+    const width = note.width * view.zoom;
+    if (left + width <= 0 || left >= boardWidth || top + note.height * view.zoom <= 0 || top >= boardHeight) return;
+    const x = Math.max(margin, Math.min(left + (width - paletteButtonSize) / 2, boardWidth - paletteButtonSize - margin));
+    const above = top - paletteButtonSize - margin;
+    const y = above >= margin ? above : Math.max(margin, Math.min(top + margin, boardHeight - paletteButtonSize - margin));
+    // Keep the button in the note layer's tab order and position it in the zoomed layer's coordinates.
+    return { x: (x - view.x) / view.zoom, y: (y - view.y) / view.zoom };
+  }
+
+  function togglePalette(event: MouseEvent & { currentTarget: HTMLButtonElement }, note: IdeaNote) {
+    if (paletteMenu) {
+      dismissPalette(true);
+      return;
+    }
+    finishWheelZoom();
+    const button = event.currentTarget;
+    button.focus({ preventScroll: true });
+    const bounds = button.getBoundingClientRect();
+    paletteMenu = { id: note.id, origin: { x: bounds.left, y: bounds.bottom + 4 } };
+  }
+
+  function dismissPalette(restoreFocus: boolean) {
+    paletteMenu = undefined;
+    if (restoreFocus) paletteButton?.focus({ preventScroll: true });
+  }
+
+  function chooseNoteColor(color: IdeaNoteColor) {
+    if (selectedNote && (selectedNote.color ?? defaultColor) !== color) onEdit(selectedNote, { color });
+    dismissPalette(true);
+  }
+
   function wheel(event: WheelEvent) {
     if (disabled || (event.target instanceof HTMLTextAreaElement && !event.ctrlKey && !event.metaKey)) return;
     event.preventDefault();
+    if (paletteMenu) dismissPalette(true);
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 120 : 1;
     const delta = Math.max(-120, Math.min(120, event.deltaY * unit));
     if (!delta || gesture) return;
@@ -253,6 +308,7 @@
 
   async function edit(id: string) {
     if (disabled) return;
+    dismissPalette(false);
     selected = editing = id;
     await tick();
     document.getElementById(`idea-editor-${id}`)?.focus({ preventScroll: true });
@@ -403,6 +459,7 @@
   }
 
   function selectNote(note: IdeaNote) {
+    if (selected !== note.id) dismissPalette(false);
     selected = note.id;
     if (gesture) return;
     const centerX = (note.x + note.width / 2) * view.zoom + view.x;
@@ -464,15 +521,17 @@
     <div class="note-layer" style:zoom={wheelBaseZoom ?? view.zoom}>
       {#each notes as note (note.id)}
         {@const isEditing = editing === note.id}
+        {@const noteColor = note.color && paletteItems.find((item) => item.value === note.color)?.color}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (Only the button state is in the tab order.) -->
-        <div id={`idea-note-${note.id}`} class="note" class:selected={selected === note.id} class:editing={isEditing}
+        <div id={`idea-note-${note.id}`} class="note" class:selected={selected === note.id} class:editing={isEditing} class:colored={!!noteColor}
           role={isEditing ? 'group' : 'button'} tabindex={isEditing || disabled ? -1 : 0} aria-disabled={disabled || undefined}
           aria-label={isEditing || !note.text.trim() ? m.idea_note() : undefined}
           aria-keyshortcuts={isEditing || disabled ? undefined : deleteShortcut}
           onfocus={() => selectNote(note)} oncontextmenu={(event) => onMenu(event, note)} onkeydown={(event) => handleKeys(event, note)}
           onclick={(event) => clickNote(event, note.id)}
           onpointerdown={(event) => startNoteGesture(event, note)} onpointermove={updateNoteCursor}
-          style:left={`${note.x}px`} style:top={`${note.y}px`} style:width={`${note.width}px`} style:height={`${note.height}px`}>
+          style:left={`${note.x}px`} style:top={`${note.y}px`} style:width={`${note.width}px`} style:height={`${note.height}px`}
+          style:--note-color={noteColor || undefined}>
           {#if isEditing}
             <textarea id={`idea-editor-${note.id}`} aria-label={m.idea_note()}
               value={note.text} {disabled} oninput={(event) => onEdit(note, { text: event.currentTarget.value })}
@@ -481,10 +540,25 @@
             <div class="note-text">{note.text}</div>
           {/if}
         </div>
+        {#if selected === note.id && palettePosition}
+          <button type="button" class="icon-button note-palette" bind:this={paletteButton}
+            title={m.idea_note_color()} aria-label={m.idea_note_color()} aria-haspopup="menu" aria-expanded={paletteMenu?.id === note.id}
+            aria-controls={paletteMenu?.id === note.id ? 'idea-note-palette' : undefined}
+            style:left={`${palettePosition.x}px`} style:top={`${palettePosition.y}px`} style:--palette-size={`${paletteButtonSize}px`}
+            style:transform={`scale(${1 / view.zoom})`} onclick={(event) => togglePalette(event, note)}>
+            <Palette size={16} aria-hidden="true" />
+          </button>
+        {/if}
       {/each}
     </div>
   </div>
 </div>
+
+{#if paletteMenu && palettePosition && selectedNote?.id === paletteMenu.id}
+  <PopupMenu id="idea-note-palette" label={m.idea_note_color()} origin={paletteMenu.origin} anchor={paletteButton} swatches
+    items={paletteItems.map((item) => ({ ...item, label: item.label() }))} selected={selectedNote.color ?? defaultColor}
+    onChoose={chooseNoteColor} onDismiss={dismissPalette} />
+{/if}
 
 {#if canvasMenu && !disabled}
   {#key canvasMenu}
@@ -543,16 +617,33 @@
   .note-layer { position: relative; }
   .note {
     position: absolute;
-    background: var(--surface);
-    border: 1px solid var(--border-hover);
+    background: var(--note-background, var(--surface));
+    border: 1px solid var(--note-border, var(--border-hover));
     box-shadow: 0 5px 16px #0004;
     pointer-events: auto;
     cursor: var(--gesture-cursor, var(--edge-cursor, grab));
   }
   .note[aria-disabled='true'] { cursor: default; }
   .note.editing { cursor: var(--gesture-cursor, var(--edge-cursor, text)); }
-  .note.selected, .note:focus-within { z-index: 1; border-color: var(--accent); }
-  .note:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .note.colored {
+    --note-background: color-mix(in srgb, var(--canvas), var(--note-color) 16%);
+    --note-border: color-mix(in srgb, var(--canvas), var(--note-color) 68%);
+  }
+  .note.selected, .note:focus-within { z-index: 1; border-color: var(--note-color, var(--accent)); }
+  .note:focus-visible { outline: 1px solid var(--note-color, var(--accent)); outline-offset: 2px; }
+  .note-palette {
+    position: absolute;
+    z-index: 2;
+    width: var(--palette-size);
+    height: var(--palette-size);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    background: var(--surface);
+    box-shadow: 0 4px 12px #0005;
+    pointer-events: auto;
+    transform-origin: top left;
+  }
+  .note-palette:is(:hover, [aria-expanded='true']) { border-color: var(--border-hover); background: var(--surface-hover); }
   .note:not(.editing) { touch-action: none; user-select: none; }
   .note-text, textarea {
     display: block;

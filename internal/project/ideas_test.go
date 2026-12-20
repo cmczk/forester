@@ -12,7 +12,7 @@ func TestIdeaNotesSurviveProjectSavesAndCopies(t *testing.T) {
 	}
 	path := created.Project.Path
 	notes := []IdeaNote{
-		{ID: "outline", Text: "Глава 1\nOpening scene", X: -120, Y: 42, Width: 320, Height: 192},
+		{ID: "outline", Text: "Глава 1\nOpening scene", X: -120, Y: 42, Width: 320, Height: 192, Color: IdeaNoteColorLilac},
 		{ID: "draft", X: 230, Y: -36, Width: 205, Height: 120, Trashed: true},
 	}
 	save := func(revision string, options ...SaveOptions) string {
