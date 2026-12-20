@@ -208,6 +208,19 @@
     min-width: 0;
   }
   .entity-form:not(.item-with-image) { max-width: 56rem; }
+  @container (width > 30rem) {
+    /* Reserve space for the square image without sizing the section rows. */
+    .entity-form.item-with-image {
+      position: relative;
+      align-content: start;
+      min-height: var(--item-image-width);
+    }
+    .entity-form.item-with-image > :global(.item-image) {
+      position: absolute;
+      grid-column: 2 / 3;
+      inset: 0 0 auto;
+    }
+  }
   .entity-fields {
     display: grid;
     gap: 16px;

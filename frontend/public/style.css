@@ -94,8 +94,9 @@ h1:focus { outline: none; }
 .item-image-container { container-type: inline-size; }
 .item-gallery { grid-column: 1 / -1; min-width: 0; }
 .item-with-image {
+    --item-image-width: clamp(9rem, 28cqw, 14rem);
     display: grid;
-    grid-template-columns: minmax(0, 56rem) clamp(9rem, 28cqw, 14rem);
+    grid-template-columns: minmax(0, 56rem) var(--item-image-width);
     align-items: start;
     gap: 16px;
 }
