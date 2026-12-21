@@ -360,6 +360,8 @@
   "paragraph_style": "Paragraph style",
   "paragraph_style_value": "Paragraph style — {style}",
   "project": "Project",
+  "project_search": "Search project",
+  "project_search_placeholder": "Search by name or title…",
   "previous_entity_image": "Previous image",
   "project_actions": "Project actions",
   "project_actions_for": "Actions for “{title}”",

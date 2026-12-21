@@ -360,6 +360,8 @@
   "paragraph_style": "Styl akapitu",
   "paragraph_style_value": "Styl akapitu — {style}",
   "project": "Projekt",
+  "project_search": "Szukaj w projekcie",
+  "project_search_placeholder": "Wpisz nazwę lub tytuł…",
   "previous_entity_image": "Poprzedni obraz",
   "project_actions": "Działania dotyczące projektu",
   "project_actions_for": "Działania dotyczące projektu „{title}”",

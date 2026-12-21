@@ -29,6 +29,7 @@
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import Plus from '@lucide/svelte/icons/plus';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
+  import Search from '@lucide/svelte/icons/search';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import User from '@lucide/svelte/icons/user';
   import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -44,6 +45,7 @@
   import EntityImage, { imageFormSection, type EntityImageUpload, type ImageTarget } from './EntityImage.svelte';
   import PopupMenu from './PopupMenu.svelte';
   import ProjectIdeas from './ProjectIdeas.svelte';
+  import ProjectSearch, { type ProjectSearchResult } from './ProjectSearch.svelte';
   import ProjectTimer from './ProjectTimer.svelte';
   import TextExport from './TextExport.svelte';
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
@@ -371,6 +373,7 @@
   let addNamedItemDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
   let projectIdeas = $state<ReturnType<typeof ProjectIdeas>>();
+  let projectSearch: ReturnType<typeof ProjectSearch>;
   let projectTimer: ReturnType<typeof ProjectTimer>;
   let timerButton: HTMLButtonElement;
   let projectTrash: ReturnType<typeof ProjectTrash>;
@@ -468,7 +471,13 @@
 
   function useWorkspaceShortcut(event: KeyboardEvent) {
     if (itemDrag.escape(event)) return;
-    if (sidebarMenu || projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !event.isComposing && event.code === 'KeyO') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) openProjectSearch();
+      return;
+    }
+    if (projectSearch.isOpen() || sidebarMenu || projectTrash?.isOpen() || addTextDialog.open || addCollectionDialog.open || addNamedItemDialog.open ||
         discardDialog.open || projectTimer?.isOpen() || textExport?.isOpen()) return;
     const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing;
     if (event.key === sidebarShortcut && unmodified && !focusMode && !leaving) {
@@ -1294,7 +1303,46 @@
     trashSelection = target;
   }
 
-  async function revealRestoredItem({ kind, id }: TrashItemRef) {
+  function openProjectSearch() {
+    if (leaving || document.querySelector('dialog[open], .popup-menu')) return;
+    commitTitleEdit();
+    endSidebarDrag();
+    itemDrag.finish();
+
+    const results: ProjectSearchResult[] = [];
+    for (const section of ['text', 'character', ...titledKinds] as const) {
+      const { foldersByID, itemsByID } = trees[section];
+      const containers: { id: string; path: string }[] = [{ id: '', path: sidebarSectionOptions[section].label() }];
+      for (const { id: parentID, path } of containers) {
+        for (const { id, folder } of treeRows(section, parentID)) {
+          const item = (folder ? foldersByID : itemsByID).get(id)!;
+          const title = itemTitle(item);
+          const kind = folder ? (section === 'text' ? 'collection' : `${section}-group` as const) : section;
+          const icon = section === 'text' ? (folder ? LibraryBig : FileText)
+            : folder ? entityGroupIcon(section) : entityItemIcon(section);
+          results.push({ kind, id, icon, title, path });
+          if (folder) containers.push({ id, path: `${path} / ${title}` });
+        }
+      }
+    }
+    for (const note of activeIdeaNotes) {
+      results.push({ kind: 'idea-note', id: note.id, icon: Lightbulb, title: ideaNoteTitle(note), path: m.ideas() });
+    }
+    void projectSearch.show(results);
+  }
+
+  function openSearchResult(result: ProjectSearchResult) {
+    focusMode = false;
+    showFocusHint = false;
+    clearTimeout(focusHintTimer);
+    if (result.kind === 'idea-note') {
+      setSidebarSectionVisible('ideas', true);
+      sidebarCollapsed = false;
+    }
+    void openAndRevealItem(result);
+  }
+
+  async function openAndRevealItem({ kind, id }: TrashItemRef) {
     if (kind === 'idea-note') {
       openIdeas();
       await tick();
@@ -1808,6 +1856,7 @@
 
   async function leave(quit: boolean) {
     if (leaving || discardDialog.open || (textExport?.isOpen() && !textExport.close())) return;
+    projectSearch.close();
     dismissSidebarMenu(false);
     commitTitleEdit();
     endSidebarDrag();
@@ -2226,6 +2275,11 @@
     </div>
 
     <div class="sidebar-footer">
+      <button class="icon-button" type="button" aria-label={m.project_search()}
+        title={`${m.project_search()} (Ctrl+O)`} aria-keyshortcuts="Control+O Meta+O" aria-haspopup="dialog"
+        disabled={leaving} onclick={openProjectSearch}>
+        <Search size={18} aria-hidden="true" />
+      </button>
       <button class="timer-button icon-button" type="button" bind:this={timerButton} aria-label={m.writing_timer()}
         title={m.writing_timer()} aria-haspopup="dialog" disabled={leaving} onclick={() => projectTimer.open()}>
         <Clock size={18} aria-hidden="true" />
@@ -2252,7 +2306,7 @@
 
   <ProjectTrash sources={trashSources} activeItem={trashSelection} sectionIcon={sidebarSectionOptions.trash.icon}
     {sidebarCollapsed} hidden={hiddenSidebarSections.includes('trash')}
-    disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange} onRestore={revealRestoredItem}
+    disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange} onRestore={openAndRevealItem}
     onSectionMenu={(event) => showSidebarMenu(event, 'trash')}
     onFocusSidebar={() => {
       const worksHeading = !sidebarCollapsed && !hiddenSidebarSections.includes('text') ? document.getElementById('texts-heading') : null;
@@ -2434,6 +2488,7 @@
 {/if}
 
 <TextExport bind:this={textExport} projectPath={project.project.path} />
+<ProjectSearch bind:this={projectSearch} onChoose={openSearchResult} />
 
 <dialog bind:this={addTextDialog} aria-labelledby="text-dialog-title">
   <form onsubmit={addText}>

@@ -360,6 +360,8 @@
   "paragraph_style": "Стыль абзаца",
   "paragraph_style_value": "Стыль абзаца — {style}",
   "project": "Праект",
+  "project_search": "Пошук па праекце",
+  "project_search_placeholder": "Увядзіце імя або назву…",
   "previous_entity_image": "Папярэдняя выява",
   "project_actions": "Дзеянні з праектам",
   "project_actions_for": "Дзеянні з праектам «{title}»",
