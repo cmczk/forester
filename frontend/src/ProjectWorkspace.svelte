@@ -378,7 +378,7 @@
   let projectIdeas = $state<ReturnType<typeof ProjectIdeas>>();
   let projectSearch: ReturnType<typeof ProjectSearch>;
   let projectTimer: ReturnType<typeof ProjectTimer>;
-  let timerButton: HTMLButtonElement;
+  let timerButton = $state<HTMLButtonElement>();
   let projectTrash: ReturnType<typeof ProjectTrash>;
   let textExport: ReturnType<typeof TextExport>;
   let newTextTitle = $state('');
@@ -2346,15 +2346,17 @@
     </div>
 
     <div class="sidebar-footer">
-      <button class="icon-button" type="button" aria-label={m.project_search()}
-        title={`${m.project_search()} (Ctrl+O)`} aria-keyshortcuts="Control+O Meta+O" aria-haspopup="dialog"
-        disabled={leaving} onclick={openProjectSearch}>
-        <Search size={18} aria-hidden="true" />
-      </button>
-      <button class="timer-button icon-button" type="button" bind:this={timerButton} aria-label={m.writing_timer()}
-        title={m.writing_timer()} aria-haspopup="dialog" disabled={leaving} onclick={() => projectTimer.open()}>
-        <Clock size={18} aria-hidden="true" />
-      </button>
+      {#if !sidebarCollapsed}
+        <button class="icon-button" type="button" aria-label={m.project_search()}
+          title={`${m.project_search()} (Ctrl+O)`} aria-keyshortcuts="Control+O Meta+O" aria-haspopup="dialog"
+          disabled={leaving} onclick={openProjectSearch}>
+          <Search size={18} aria-hidden="true" />
+        </button>
+        <button class="timer-button icon-button" type="button" bind:this={timerButton} aria-label={m.writing_timer()}
+          title={m.writing_timer()} aria-haspopup="dialog" disabled={leaving} onclick={() => projectTimer.open()}>
+          <Clock size={18} aria-hidden="true" />
+        </button>
+      {/if}
       <button class="sidebar-toggle icon-button" type="button" bind:this={sidebarToggle} aria-label={sidebarToggleLabel}
         title={`${sidebarToggleLabel} (${sidebarShortcut})`} aria-keyshortcuts={sidebarShortcut} aria-controls="project-texts"
         aria-expanded={!sidebarCollapsed} aria-haspopup="menu" onkeydown={showSidebarMenu} onclick={toggleSidebar}>
@@ -2372,7 +2374,7 @@
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
   <ProjectTimer projectPath={project.project.path} bind:this={projectTimer} onRestoreFocus={() => {
     if (focusMode) textEditor?.focusText();
-    else timerButton.focus({ preventScroll: true });
+    else (timerButton ?? sidebarToggle).focus({ preventScroll: true });
   }} />
 
   <ProjectTrash sources={trashSources} activeItem={trashSelection} sectionIcon={sidebarSectionOptions.trash.icon}
@@ -2682,12 +2684,13 @@
   .sidebar-footer {
     display: flex;
     flex: none;
-    justify-content: space-between;
+    gap: 8px;
     margin-block: auto 10px;
     margin-inline: 16px;
   }
   .sidebar-footer button { color: var(--accent); }
-  .sidebar-collapsed .sidebar-footer { flex-direction: column; gap: 6px; margin: 0; }
+  .sidebar-footer .sidebar-toggle { margin-inline-start: auto; }
+  .sidebar-collapsed .sidebar-footer { margin: 0; }
   .sidebar-resizer {
     display: grid;
     place-items: center;
