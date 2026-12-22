@@ -58,6 +58,8 @@ type CharacterConnection struct {
 	ToSide   CharacterConnectionSide `json:"toSide"`
 	Text     string                  `json:"text"`
 	Color    IdeaNoteColor           `json:"color,omitempty"`
+	Width    int                     `json:"width,omitempty"`
+	Height   int                     `json:"height,omitempty"`
 }
 
 func (side CharacterConnectionSide) valid() bool {
@@ -99,7 +101,8 @@ func validateCharacters(characters []Character, groups []CharacterGroup) error {
 			target := connection.TargetID
 			pair := [2]string{min(character.ID, target), max(character.ID, target)}
 			if target == character.ID || !characterIDs[target] || pairs[pair] ||
-				!connection.FromSide.valid() || !connection.ToSide.valid() || !connection.Color.valid() {
+				!connection.FromSide.valid() || !connection.ToSide.valid() || !connection.Color.valid() ||
+				connection.Width < 0 || connection.Height < 0 {
 				return errors.New(i18n.Text("native_archive_character_connection_invalid"))
 			}
 			pairs[pair] = true

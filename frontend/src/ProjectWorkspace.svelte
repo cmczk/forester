@@ -40,6 +40,8 @@
     type CharacterConnection, type HistoryEvent, type IdeaNote, type Location, type LocationGroup, type Text } from '../bindings/changeme/internal/project';
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
   import CharacterCanvas from './CharacterCanvas.svelte';
+  import type { CharacterConnectionNoteChanges } from './CharacterConnectionNote.svelte';
+  import type { CanvasPositions, Point } from './canvasSelection';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import EntityDetails, { type EntityField, type EntityTextareaField, type FormVisibilityScope } from './EntityDetails.svelte';
@@ -376,6 +378,7 @@
   let addNamedItemDialog: HTMLDialogElement;
   let discardDialog: HTMLDialogElement;
   let projectIdeas = $state<ReturnType<typeof ProjectIdeas>>();
+  let characterCanvas = $state<ReturnType<typeof CharacterCanvas>>();
   let projectSearch: ReturnType<typeof ProjectSearch>;
   let projectTimer: ReturnType<typeof ProjectTimer>;
   let timerButton = $state<HTMLButtonElement>();
@@ -391,6 +394,7 @@
   let creatingGroup = $state(false);
   let newItemParentID = '';
   let newItemTitle = $state('');
+  let newCharacterPosition: Point | undefined;
   const collectionImageHidden = $derived(hiddenFormSections.collection?.includes(imageFormSection) ?? false);
   let newItemHeading = $derived(newItemKind === 'character'
     ? (creatingGroup ? m.create_character_group() : m.add_character())
@@ -493,6 +497,10 @@
     if (trashPreview) return;
     if (ideasOpen) {
       projectIdeas?.useFitShortcut(event);
+      return;
+    }
+    if (charactersCanvasOpen) {
+      characterCanvas?.useFitShortcut(event);
       return;
     }
     if (!activeText) return;
@@ -1257,11 +1265,17 @@
     titleButton?.focus({ preventScroll: true });
   }
 
-  function moveCanvasCharacter(id: string, position: NonNullable<Character['canvasPosition']>) {
-    const character = charactersByID.get(id);
-    if (!character || character.trashed || leaving) return;
-    character.canvasPosition = position;
-    recordEdit();
+  function moveCanvasCharacters(positions: CanvasPositions) {
+    if (leaving) return;
+    let changed = false;
+    for (const [id, position] of positions) {
+      const character = charactersByID.get(id);
+      if (!character || character.trashed ||
+          (character.canvasPosition?.x === position.x && character.canvasPosition.y === position.y)) continue;
+      character.canvasPosition = position;
+      changed = true;
+    }
+    if (changed) recordEdit();
   }
 
   function addCharacterConnection(sourceID: string, connection: CharacterConnection) {
@@ -1274,7 +1288,7 @@
     recordEdit();
   }
 
-  function editCharacterConnection(sourceID: string, targetID: string, changes: Partial<Pick<CharacterConnection, 'text' | 'color'>>) {
+  function editCharacterConnection(sourceID: string, targetID: string, changes: CharacterConnectionNoteChanges) {
     const connection = charactersByID.get(sourceID)?.connections?.find(({ targetId }) => targetId === targetID);
     if (leaving || !connection) return;
     Object.assign(connection, changes);
@@ -1316,6 +1330,18 @@
     if (fields.every((field) => changes[field] === note[field])) return;
     Object.assign(note, changes);
     recordEdit();
+  }
+
+  function moveIdeaNotes(positions: CanvasPositions) {
+    if (leaving) return;
+    let changed = false;
+    for (const note of activeIdeaNotes) {
+      const position = positions.get(note.id);
+      if (!position || (note.x === position.x && note.y === position.y)) continue;
+      Object.assign(note, position);
+      changed = true;
+    }
+    if (changed) recordEdit();
   }
 
   function setIdeaNoteTrashed(id: string, trashed: boolean) {
@@ -1880,11 +1906,12 @@
     if (parent) await revealActiveItem();
   }
 
-  function showAddNamedItem(kind: GroupedItemKind, group: boolean, parentID = '') {
+  function showAddNamedItem(kind: GroupedItemKind, group: boolean, parentID = '', position?: Point) {
     newItemKind = kind;
     creatingGroup = group;
     newItemParentID = parentID;
     newItemTitle = '';
+    newCharacterPosition = position;
     addNamedItemDialog.showModal();
   }
 
@@ -1901,7 +1928,7 @@
         characterGroups.push({ id, title: label, characterIds: [] });
         expandedCharacterGroups.add(id);
       } else {
-        characters.push({ id, name: label });
+        characters.push({ id, name: label, canvasPosition: newCharacterPosition });
       }
       charactersExpanded = true;
     } else {
@@ -2440,18 +2467,19 @@
 
   {#if ideasOpen}
     <main class="writing-area" class:preview-hidden={!!trashPreview} inert={!!trashPreview} aria-labelledby="ideas-title">
-      <ProjectIdeas bind:this={projectIdeas} notes={activeIdeaNotes} disabled={leaving} onCreate={createIdeaNote} onEdit={editIdeaNote}
+      <ProjectIdeas bind:this={projectIdeas} notes={activeIdeaNotes} disabled={leaving || !!trashPreview}
+        onCreate={createIdeaNote} onEdit={editIdeaNote} onMove={moveIdeaNotes}
         onDelete={(id) => void projectTrash.confirmDeletion({ kind: 'idea-note', id })}
         onMenu={showIdeaNoteMenu} messages={projectMessages} />
     </main>
   {:else if charactersCanvasOpen}
     <main class="writing-area" class:preview-hidden={!!trashPreview} inert={!!trashPreview} aria-labelledby="characters-title">
-      <CharacterCanvas path={project.project.path} disabled={leaving || !!trashPreview} messages={projectMessages}
+      <CharacterCanvas bind:this={characterCanvas} path={project.project.path} disabled={leaving || !!trashPreview} messages={projectMessages}
         characters={characters.filter((character) => !character.trashed).map((character) => ({
           id: character.id, name: character.name, position: character.canvasPosition, connections: character.connections,
           portrait: primaryImageOf(imageReferencesOf(character).primaryImageId),
         }))}
-        onOpen={openCanvasCharacter} onMove={moveCanvasCharacter}
+        onCreate={(position) => showAddNamedItem('character', false, '', position)} onOpen={openCanvasCharacter} onMove={moveCanvasCharacters}
         onConnect={addCharacterConnection} onEditConnection={editCharacterConnection} onDeleteConnection={deleteCharacterConnection} />
     </main>
   {:else if activeItem}

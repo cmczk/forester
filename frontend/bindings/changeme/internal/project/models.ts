@@ -67,6 +67,8 @@ export interface CharacterConnection {
     "toSide": CharacterConnectionSide;
     "text": string;
     "color"?: IdeaNoteColor;
+    "width"?: number;
+    "height"?: number;
 }
 
 export enum CharacterConnectionSide {

@@ -10,12 +10,11 @@ export const connectionPorts = [
 
 export type ConnectionPort = typeof connectionPorts[number];
 
-export function connectionCurve(start: Point, from: ConnectionPort, end: Point, to: ConnectionPort | undefined,
-  bounds: { width: number; height: number }) {
+export function connectionCurve(start: Point, from: ConnectionPort, end: Point, to: ConnectionPort | undefined) {
   const bend = Math.max(26, Math.min(100, Math.hypot(end.x - start.x, end.y - start.y) * .4));
   const control = (point: Point, port: ConnectionPort) => ({
-    x: Math.max(14, Math.min(point.x + port.x * bend, bounds.width - 14)),
-    y: Math.max(14, Math.min(point.y + port.y * bend, bounds.height - 14)),
+    x: point.x + port.x * bend,
+    y: point.y + port.y * bend,
   });
   const first = control(start, from);
   const second = to ? control(end, to) : end;

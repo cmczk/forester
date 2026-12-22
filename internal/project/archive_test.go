@@ -405,7 +405,7 @@ func TestSaveAndValidateCharacterConnections(t *testing.T) {
 	}
 	connection := CharacterConnection{
 		TargetID: "boris", FromSide: CharacterConnectionTop, ToSide: CharacterConnectionLeft,
-		Text: "Former colleagues", Color: IdeaNoteColorTeal,
+		Text: "Former colleagues", Color: IdeaNoteColorTeal, Width: 340, Height: 210,
 	}
 	characters := []Character{{ID: "anna", Name: "Anna", Connections: []CharacterConnection{connection}},
 		{ID: "boris", Name: "Boris", Trashed: true}}
@@ -419,6 +419,8 @@ func TestSaveAndValidateCharacterConnections(t *testing.T) {
 		"missing target":  func(items []Character) { items[0].Connections[0].TargetID = "missing" },
 		"invalid side":    func(items []Character) { items[0].Connections[0].FromSide = "middle" },
 		"invalid color":   func(items []Character) { items[0].Connections[0].Color = "unknown" },
+		"negative width":  func(items []Character) { items[0].Connections[0].Width = -1 },
+		"negative height": func(items []Character) { items[0].Connections[0].Height = -1 },
 		"reverse duplicate": func(items []Character) {
 			items[1].Connections = []CharacterConnection{{TargetID: "anna", FromSide: CharacterConnectionLeft, ToSide: CharacterConnectionTop}}
 		},
