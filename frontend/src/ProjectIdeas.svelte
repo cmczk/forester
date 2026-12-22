@@ -532,11 +532,11 @@
           {/if}
         </div>
         {#if selected === note.id && palettePosition}
-          <button type="button" class="icon-button note-palette" bind:this={paletteButton}
+          <button type="button" class="icon-button canvas-note-button note-palette" class:colored={!!noteColor} bind:this={paletteButton}
             title={m.idea_note_color()} aria-label={m.idea_note_color()} aria-haspopup="menu" aria-expanded={paletteMenu?.id === note.id}
             aria-controls={paletteMenu?.id === note.id ? 'idea-note-palette' : undefined}
             style:left={`${palettePosition.x}px`} style:top={`${palettePosition.y}px`} style:--palette-size={`${paletteButtonSize}px`}
-            style:transform={`scale(${1 / view.zoom})`} onclick={(event) => togglePalette(event, note)}>
+            style:--note-color={noteColor} style:transform={`scale(${1 / view.zoom})`} onclick={(event) => togglePalette(event, note)}>
             <Palette size={16} aria-hidden="true" />
           </button>
         {/if}
@@ -620,14 +620,8 @@
     z-index: 2;
     width: var(--palette-size);
     height: var(--palette-size);
-    border: 1px solid var(--border);
-    color: var(--accent);
-    background: var(--surface);
-    box-shadow: 0 4px 12px #0005;
-    pointer-events: auto;
     transform-origin: top left;
   }
-  .note-palette:is(:hover, [aria-expanded='true']) { border-color: var(--border-hover); background: var(--surface-hover); }
   .note:not(.editing) { touch-action: none; user-select: none; }
   .note-text { overflow: hidden; }
   textarea { resize: none; outline: none; overscroll-behavior: contain; cursor: inherit; }

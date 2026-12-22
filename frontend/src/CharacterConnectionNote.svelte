@@ -68,12 +68,14 @@
   style:left={`${left}px`} style:top={`max(8px, calc(${top}px - var(--toolbar-size) - var(--toolbar-gap)))`}
   style:width={`${width}px`} style:--note-color={color}>
   <div class="connection-toolbar">
-    <button type="button" class="icon-button" bind:this={paletteButton} title={m.idea_note_color()} aria-label={m.idea_note_color()}
+    <button type="button" class="icon-button canvas-note-button" class:colored={!!color} bind:this={paletteButton}
+      title={m.idea_note_color()} aria-label={m.idea_note_color()}
       aria-haspopup="menu" aria-expanded={!!paletteOrigin} aria-controls={paletteOrigin ? 'character-connection-palette' : undefined}
       {disabled} onclick={togglePalette}>
       <Palette size={16} aria-hidden="true" />
     </button>
-    <button type="button" class="icon-button" title={m.delete_character_connection()} aria-label={m.delete_character_connection()}
+    <button type="button" class="icon-button canvas-note-button" class:colored={!!color}
+      title={m.delete_character_connection()} aria-label={m.delete_character_connection()}
       aria-haspopup="dialog" {disabled} onclick={() => deleteDialog.showModal()}>
       <Trash2 size={16} aria-hidden="true" />
     </button>
@@ -121,15 +123,6 @@
   .connection-toolbar .icon-button {
     width: var(--toolbar-size);
     height: var(--toolbar-size);
-    border: 1px solid var(--border);
-    color: var(--note-color, var(--accent));
-    background: var(--surface);
-    box-shadow: 0 4px 12px #0005;
-    pointer-events: auto;
-  }
-  .connection-toolbar .icon-button:is(:hover:enabled, [aria-expanded='true']) {
-    border-color: var(--border-hover);
-    background: var(--surface-hover);
   }
   textarea { resize: none; outline: none; overscroll-behavior: contain; }
   textarea::placeholder { color: var(--muted); }

@@ -49,10 +49,25 @@ button:disabled { opacity: .55; cursor: default; }
     border: 1px solid var(--note-border, var(--border-hover));
     box-shadow: 0 5px 16px #0004;
 }
-.canvas-note.colored {
+.canvas-note.colored, .canvas-note-button.colored {
     --note-background: color-mix(in srgb, var(--canvas), var(--note-color) 16%);
     --note-border: color-mix(in srgb, var(--canvas), var(--note-color) 68%);
 }
+.canvas-note-button {
+    border: 1px solid var(--note-border, var(--border));
+    color: var(--note-color, var(--accent));
+    background: var(--note-background, var(--surface));
+    box-shadow: 0 4px 12px #0005;
+    pointer-events: auto;
+}
+.canvas-note-button.colored {
+    --note-button-hover: color-mix(in srgb, var(--surface-hover), var(--note-color) 20%);
+}
+.canvas-note-button:is(:hover:enabled, [aria-expanded='true']) {
+    border-color: var(--note-color, var(--border-hover));
+    background: var(--note-button-hover, var(--surface-hover));
+}
+.canvas-note-button:focus-visible { outline-color: var(--note-color, var(--accent)); }
 .canvas-note-text {
     display: block;
     width: 100%;
