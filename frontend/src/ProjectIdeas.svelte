@@ -6,11 +6,12 @@
   import Palette from '@lucide/svelte/icons/palette';
   import Plus from '@lucide/svelte/icons/plus';
   import StickyNotePlus from '@lucide/svelte/icons/sticky-note-plus';
-  import { IdeaNoteColor, type IdeaNote } from '../bindings/changeme/internal/project';
+  import type { IdeaNote, IdeaNoteColor } from '../bindings/changeme/internal/project';
   import { m } from './paraglide/messages.js';
   import { getLocale } from './paraglide/runtime.js';
   import PopupMenu from './PopupMenu.svelte';
   import { deleteShortcut, type TrashMenuEvent } from './ProjectTrash.svelte';
+  import { defaultNoteColor as defaultColor, noteColorStyle, notePalette } from './noteColors';
 
   type Point = { x: number; y: number };
   type Geometry = Point & { width: number; height: number };
@@ -39,16 +40,6 @@
   const fitShortcut = 'F';
   const wheelIdleDelay = 140;
   const paletteButtonSize = 32;
-  const paletteItems = [
-    { value: IdeaNoteColor.IdeaNoteColorDefault, label: m.idea_note_color_default, color: 'var(--accent)' },
-    { value: IdeaNoteColor.IdeaNoteColorRose, label: m.idea_note_color_rose, color: '#d48e8a' },
-    { value: IdeaNoteColor.IdeaNoteColorCopper, label: m.idea_note_color_copper, color: '#d4a080' },
-    { value: IdeaNoteColor.IdeaNoteColorAmber, label: m.idea_note_color_amber, color: '#d4b578' },
-    { value: IdeaNoteColor.IdeaNoteColorMoss, label: m.idea_note_color_moss, color: '#a8bf80' },
-    { value: IdeaNoteColor.IdeaNoteColorTeal, label: m.idea_note_color_teal, color: '#82bbb3' },
-    { value: IdeaNoteColor.IdeaNoteColorLilac, label: m.idea_note_color_lilac, color: '#b7a0ce' },
-  ];
-  const defaultColor = IdeaNoteColor.IdeaNoteColorDefault;
   const zoomFormat = new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 2 });
   let canvas: HTMLCanvasElement;
   let gridTile: HTMLCanvasElement | undefined;
@@ -521,9 +512,9 @@
     <div class="note-layer" style:zoom={wheelBaseZoom ?? view.zoom}>
       {#each notes as note (note.id)}
         {@const isEditing = editing === note.id}
-        {@const noteColor = note.color && paletteItems.find((item) => item.value === note.color)?.color}
+        {@const noteColor = noteColorStyle(note.color)}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (Only the button state is in the tab order.) -->
-        <div id={`idea-note-${note.id}`} class="note" class:selected={selected === note.id} class:editing={isEditing} class:colored={!!noteColor}
+        <div id={`idea-note-${note.id}`} class="canvas-note note" class:selected={selected === note.id} class:editing={isEditing} class:colored={!!noteColor}
           role={isEditing ? 'group' : 'button'} tabindex={isEditing || disabled ? -1 : 0} aria-disabled={disabled || undefined}
           aria-label={isEditing || !note.text.trim() ? m.idea_note() : undefined}
           aria-keyshortcuts={isEditing || disabled ? undefined : deleteShortcut}
@@ -531,13 +522,13 @@
           onclick={(event) => clickNote(event, note.id)}
           onpointerdown={(event) => startNoteGesture(event, note)} onpointermove={updateNoteCursor}
           style:left={`${note.x}px`} style:top={`${note.y}px`} style:width={`${note.width}px`} style:height={`${note.height}px`}
-          style:--note-color={noteColor || undefined}>
+            style:--note-color={noteColor}>
           {#if isEditing}
-            <textarea id={`idea-editor-${note.id}`} aria-label={m.idea_note()}
+            <textarea class="canvas-note-text" id={`idea-editor-${note.id}`} aria-label={m.idea_note()}
               value={note.text} {disabled} oninput={(event) => onEdit(note, { text: event.currentTarget.value })}
               onblur={() => { if (editing === note.id) editing = ''; }} onkeydown={(event) => finishEditing(event, note.id)}></textarea>
           {:else}
-            <div class="note-text">{note.text}</div>
+            <div class="canvas-note-text note-text">{note.text}</div>
           {/if}
         </div>
         {#if selected === note.id && palettePosition}
@@ -556,7 +547,7 @@
 
 {#if paletteMenu && palettePosition && selectedNote?.id === paletteMenu.id}
   <PopupMenu id="idea-note-palette" label={m.idea_note_color()} origin={paletteMenu.origin} anchor={paletteButton} swatches
-    items={paletteItems.map((item) => ({ ...item, label: item.label() }))} selected={selectedNote.color ?? defaultColor}
+    items={notePalette.map((item) => ({ ...item, label: item.label() }))} selected={selectedNote.color ?? defaultColor}
     onChoose={chooseNoteColor} onDismiss={dismissPalette} />
 {/if}
 
@@ -617,18 +608,11 @@
   .note-layer { position: relative; }
   .note {
     position: absolute;
-    background: var(--note-background, var(--surface));
-    border: 1px solid var(--note-border, var(--border-hover));
-    box-shadow: 0 5px 16px #0004;
     pointer-events: auto;
     cursor: var(--gesture-cursor, var(--edge-cursor, grab));
   }
   .note[aria-disabled='true'] { cursor: default; }
   .note.editing { cursor: var(--gesture-cursor, var(--edge-cursor, text)); }
-  .note.colored {
-    --note-background: color-mix(in srgb, var(--canvas), var(--note-color) 16%);
-    --note-border: color-mix(in srgb, var(--canvas), var(--note-color) 68%);
-  }
   .note.selected, .note:focus-within { z-index: 1; border-color: var(--note-color, var(--accent)); }
   .note:focus-visible { outline: 1px solid var(--note-color, var(--accent)); outline-offset: 2px; }
   .note-palette {
@@ -645,21 +629,6 @@
   }
   .note-palette:is(:hover, [aria-expanded='true']) { border-color: var(--border-hover); background: var(--surface-hover); }
   .note:not(.editing) { touch-action: none; user-select: none; }
-  .note-text, textarea {
-    display: block;
-    width: 100%;
-    height: 100%;
-    padding: 10px 13px;
-    border: 0;
-    color: inherit;
-    background: transparent;
-    font: inherit;
-    font-size: .925rem;
-    line-height: 1.5;
-    text-align: start;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
   .note-text { overflow: hidden; }
   textarea { resize: none; outline: none; overscroll-behavior: contain; cursor: inherit; }
 </style>

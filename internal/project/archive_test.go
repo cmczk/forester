@@ -398,6 +398,50 @@ func TestSaveRejectsInvalidCharacterGroupLinks(t *testing.T) {
 	}
 }
 
+func TestSaveAndValidateCharacterConnections(t *testing.T) {
+	document, err := Create("Connections", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection := CharacterConnection{
+		TargetID: "boris", FromSide: CharacterConnectionTop, ToSide: CharacterConnectionLeft,
+		Text: "Former colleagues", Color: IdeaNoteColorTeal,
+	}
+	characters := []Character{{ID: "anna", Name: "Anna", Connections: []CharacterConnection{connection}},
+		{ID: "boris", Name: "Boris", Trashed: true}}
+	path := document.Project.Path
+	revision, err := Save(path, document.Revision, nil, nil, document.RootOrder, characters, nil, nil, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, invalidate := range map[string]func([]Character){
+		"self connection": func(items []Character) { items[0].Connections[0].TargetID = "anna" },
+		"missing target":  func(items []Character) { items[0].Connections[0].TargetID = "missing" },
+		"invalid side":    func(items []Character) { items[0].Connections[0].FromSide = "middle" },
+		"invalid color":   func(items []Character) { items[0].Connections[0].Color = "unknown" },
+		"reverse duplicate": func(items []Character) {
+			items[1].Connections = []CharacterConnection{{TargetID: "anna", FromSide: CharacterConnectionLeft, ToSide: CharacterConnectionTop}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			items := []Character{characters[0], characters[1]}
+			items[0].Connections = []CharacterConnection{connection}
+			invalidate(items)
+			if _, err := Save(path, revision, nil, nil, document.RootOrder, items, nil, nil, nil, nil, nil, nil, nil); err == nil {
+				t.Fatal("saved invalid connection")
+			}
+		})
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reopened.Revision != revision || len(reopened.Characters) != 2 || !reopened.Characters[1].Trashed ||
+		len(reopened.Characters[0].Connections) != 1 || reopened.Characters[0].Connections[0] != connection {
+		t.Fatalf("connection did not survive reopening: %+v", reopened.Characters)
+	}
+}
+
 func TestSaveAndOpenTrash(t *testing.T) {
 	document, err := Create("Мир", t.TempDir(), false)
 	if err != nil {

@@ -35,11 +35,38 @@ type Character struct {
 
 	FieldHeights   map[string]int           `json:"fieldHeights,omitempty"`
 	CanvasPosition *CharacterCanvasPosition `json:"canvasPosition,omitempty"`
+	Connections    []CharacterConnection    `json:"connections,omitempty"`
 }
 
 type CharacterCanvasPosition struct {
 	X int `json:"x"`
 	Y int `json:"y"`
+}
+
+type CharacterConnectionSide string
+
+const (
+	CharacterConnectionTop    CharacterConnectionSide = "top"
+	CharacterConnectionRight  CharacterConnectionSide = "right"
+	CharacterConnectionBottom CharacterConnectionSide = "bottom"
+	CharacterConnectionLeft   CharacterConnectionSide = "left"
+)
+
+type CharacterConnection struct {
+	TargetID string                  `json:"targetId"`
+	FromSide CharacterConnectionSide `json:"fromSide"`
+	ToSide   CharacterConnectionSide `json:"toSide"`
+	Text     string                  `json:"text"`
+	Color    IdeaNoteColor           `json:"color,omitempty"`
+}
+
+func (side CharacterConnectionSide) valid() bool {
+	switch side {
+	case CharacterConnectionTop, CharacterConnectionRight, CharacterConnectionBottom, CharacterConnectionLeft:
+		return true
+	default:
+		return false
+	}
 }
 
 type CharacterGroup struct {
@@ -65,6 +92,18 @@ func validateCharacters(characters []Character, groups []CharacterGroup) error {
 			return errors.New(i18n.Text("native_character_name_required"))
 		}
 		characterIDs[character.ID] = true
+	}
+	pairs := make(map[[2]string]bool)
+	for _, character := range characters {
+		for _, connection := range character.Connections {
+			target := connection.TargetID
+			pair := [2]string{min(character.ID, target), max(character.ID, target)}
+			if target == character.ID || !characterIDs[target] || pairs[pair] ||
+				!connection.FromSide.valid() || !connection.ToSide.valid() || !connection.Color.valid() {
+				return errors.New(i18n.Text("native_archive_character_connection_invalid"))
+			}
+			pairs[pair] = true
+		}
 	}
 
 	groupIDs := make(map[string]bool, len(groups))

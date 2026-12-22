@@ -18,6 +18,15 @@ const (
 	IdeaNoteColorLilac   IdeaNoteColor = "lilac"
 )
 
+func (color IdeaNoteColor) valid() bool {
+	switch color {
+	case IdeaNoteColorDefault, IdeaNoteColorRose, IdeaNoteColorCopper, IdeaNoteColorAmber, IdeaNoteColorMoss, IdeaNoteColorTeal, IdeaNoteColorLilac:
+		return true
+	default:
+		return false
+	}
+}
+
 type IdeaNote struct {
 	ID      string        `json:"id"`
 	Text    string        `json:"text"`
@@ -42,12 +51,7 @@ func ReadIdeaNotes(path string) ([]IdeaNote, error) {
 func validateIdeaNotes(notes []IdeaNote) error {
 	ids := make(map[string]bool, len(notes))
 	for _, note := range notes {
-		if !validItemID(note.ID) || ids[note.ID] || note.Width <= 0 || note.Height <= 0 {
-			return errors.New(i18n.Text("native_archive_idea_note_invalid"))
-		}
-		switch note.Color {
-		case IdeaNoteColorDefault, IdeaNoteColorRose, IdeaNoteColorCopper, IdeaNoteColorAmber, IdeaNoteColorMoss, IdeaNoteColorTeal, IdeaNoteColorLilac:
-		default:
+		if !validItemID(note.ID) || ids[note.ID] || note.Width <= 0 || note.Height <= 0 || !note.Color.valid() {
 			return errors.New(i18n.Text("native_archive_idea_note_invalid"))
 		}
 		ids[note.ID] = true

@@ -37,7 +37,7 @@
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import { CollectionKind, TextKind, type Artifact, type Character, type CharacterGroup, type Collection,
-    type HistoryEvent, type IdeaNote, type Location, type LocationGroup, type Text } from '../bindings/changeme/internal/project';
+    type CharacterConnection, type HistoryEvent, type IdeaNote, type Location, type LocationGroup, type Text } from '../bindings/changeme/internal/project';
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
   import CharacterCanvas from './CharacterCanvas.svelte';
   import ChoiceMenu from './ChoiceMenu.svelte';
@@ -997,7 +997,7 @@
     } else if (section === 'character') {
       for (const id of branch.folders) expandedCharacterGroups.delete(id);
       characterGroups = characterGroups.filter((folder) => !branch.folders.has(folder.id));
-      characters = characters.filter((item) => !branch.items.has(item.id));
+      removeCharacters(branch.items);
     } else {
       for (const id of branch.folders) expandedTitledGroups[section].delete(id);
       const titledSection = titledSections[section];
@@ -1071,11 +1071,20 @@
     if (!charactersByID.has(id)) return;
     itemDrag.finish();
     forgetDeletedRow('character', { id, folder: false });
-    characters = characters.filter((character) => character.id !== id);
+    removeCharacters(new Set([id]));
     for (const group of characterGroups) {
       if (group.characterIds?.includes(id)) group.characterIds = group.characterIds.filter((member) => member !== id);
     }
     if (activeCharacterID === id) selectRemainingCharacterEntry();
+  }
+
+  function removeCharacters(ids: ReadonlySet<string>) {
+    characters = characters.filter((character) => !ids.has(character.id));
+    for (const character of characters) {
+      if (character.connections?.some(({ targetId }) => ids.has(targetId))) {
+        character.connections = character.connections.filter(({ targetId }) => !ids.has(targetId));
+      }
+    }
   }
 
   function selectRemainingCharacterEntry() {
@@ -1252,6 +1261,30 @@
     const character = charactersByID.get(id);
     if (!character || character.trashed || leaving) return;
     character.canvasPosition = position;
+    recordEdit();
+  }
+
+  function addCharacterConnection(sourceID: string, connection: CharacterConnection) {
+    const source = charactersByID.get(sourceID);
+    const target = charactersByID.get(connection.targetId);
+    if (leaving || !source || !target || source.trashed || target.trashed || source.id === target.id) return;
+    if (source.connections?.some(({ targetId }) => targetId === target.id) ||
+        target.connections?.some(({ targetId }) => targetId === source.id)) return;
+    source.connections = [...(source.connections ?? []), connection];
+    recordEdit();
+  }
+
+  function editCharacterConnection(sourceID: string, targetID: string, changes: Partial<Pick<CharacterConnection, 'text' | 'color'>>) {
+    const connection = charactersByID.get(sourceID)?.connections?.find(({ targetId }) => targetId === targetID);
+    if (leaving || !connection) return;
+    Object.assign(connection, changes);
+    recordEdit();
+  }
+
+  function deleteCharacterConnection(sourceID: string, targetID: string) {
+    const source = charactersByID.get(sourceID);
+    if (leaving || !source?.connections?.some(({ targetId }) => targetId === targetID)) return;
+    source.connections = source.connections.filter(({ targetId }) => targetId !== targetID);
     recordEdit();
   }
 
@@ -1686,7 +1719,7 @@
   }
 
   function copyCharacter(character: Character, name = character.name): Character {
-    return { ...character, id: newItemID(), name, trashed: false, canvasPosition: undefined };
+    return { ...character, id: newItemID(), name, trashed: false, canvasPosition: undefined, connections: undefined };
   }
 
   async function duplicateCharacter(id: string, groupID: string) {
@@ -2413,10 +2446,11 @@
     <main class="writing-area" class:preview-hidden={!!trashPreview} inert={!!trashPreview} aria-labelledby="characters-title">
       <CharacterCanvas path={project.project.path} disabled={leaving || !!trashPreview} messages={projectMessages}
         characters={characters.filter((character) => !character.trashed).map((character) => ({
-          id: character.id, name: character.name, position: character.canvasPosition,
+          id: character.id, name: character.name, position: character.canvasPosition, connections: character.connections,
           portrait: primaryImageOf(imageReferencesOf(character).primaryImageId),
         }))}
-        onOpen={openCanvasCharacter} onMove={moveCanvasCharacter} />
+        onOpen={openCanvasCharacter} onMove={moveCanvasCharacter}
+        onConnect={addCharacterConnection} onEditConnection={editCharacterConnection} onDeleteConnection={deleteCharacterConnection} />
     </main>
   {:else if activeItem}
     {@const title = itemTitle(activeItem)}

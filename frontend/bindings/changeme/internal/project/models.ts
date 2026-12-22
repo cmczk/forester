@@ -53,12 +53,33 @@ export interface Character {
     "trashedWithParent"?: boolean;
     "fieldHeights"?: { [_ in string]?: number } | null;
     "canvasPosition"?: CharacterCanvasPosition | null;
+    "connections"?: CharacterConnection[] | null;
 }
 
 export interface CharacterCanvasPosition {
     "x": number;
     "y": number;
 }
+
+export interface CharacterConnection {
+    "targetId": string;
+    "fromSide": CharacterConnectionSide;
+    "toSide": CharacterConnectionSide;
+    "text": string;
+    "color"?: IdeaNoteColor;
+}
+
+export enum CharacterConnectionSide {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    CharacterConnectionTop = "top",
+    CharacterConnectionRight = "right",
+    CharacterConnectionBottom = "bottom",
+    CharacterConnectionLeft = "left",
+};
 
 export interface CharacterGroup {
     "id": string;
