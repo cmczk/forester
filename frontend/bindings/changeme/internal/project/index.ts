@@ -11,6 +11,7 @@ export type {
     Artifact,
     ArtifactGroup,
     Character,
+    CharacterCanvasPosition,
     CharacterGroup,
     Collection,
     HistoryEvent,

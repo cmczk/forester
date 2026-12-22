@@ -52,6 +52,12 @@ export interface Character {
     "trashed"?: boolean;
     "trashedWithParent"?: boolean;
     "fieldHeights"?: { [_ in string]?: number } | null;
+    "canvasPosition"?: CharacterCanvasPosition | null;
+}
+
+export interface CharacterCanvasPosition {
+    "x": number;
+    "y": number;
 }
 
 export interface CharacterGroup {

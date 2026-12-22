@@ -33,7 +33,13 @@ type Character struct {
 	Trashed                bool     `json:"trashed,omitempty"`
 	TrashedWithParent      bool     `json:"trashedWithParent,omitempty"`
 
-	FieldHeights map[string]int `json:"fieldHeights,omitempty"`
+	FieldHeights   map[string]int           `json:"fieldHeights,omitempty"`
+	CanvasPosition *CharacterCanvasPosition `json:"canvasPosition,omitempty"`
+}
+
+type CharacterCanvasPosition struct {
+	X int `json:"x"`
+	Y int `json:"y"`
 }
 
 type CharacterGroup struct {

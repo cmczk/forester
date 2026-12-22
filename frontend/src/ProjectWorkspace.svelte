@@ -39,6 +39,7 @@
   import { CollectionKind, TextKind, type Artifact, type Character, type CharacterGroup, type Collection,
     type HistoryEvent, type IdeaNote, type Location, type LocationGroup, type Text } from '../bindings/changeme/internal/project';
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
+  import CharacterCanvas from './CharacterCanvas.svelte';
   import ChoiceMenu from './ChoiceMenu.svelte';
   import CollectionView from './CollectionView.svelte';
   import EntityDetails, { type EntityField, type EntityTextareaField, type FormVisibilityScope } from './EntityDetails.svelte';
@@ -196,6 +197,7 @@
   });
   const initialParentID = initialSelection?.parentId ?? '';
   let ideasOpen = $state(initialSelection?.kind === 'ideas');
+  let charactersCanvasOpen = $state(initialSelection?.kind === 'character' && !initialSelection.id && !initialParentID);
   let activeTextID = $state(initialSelection?.kind === 'text' ? initialSelection.id : '');
   let selectedCollectionID = $state(initialSelection?.kind === 'collection' ? initialSelection.id : '');
   let activeCollectionID = $derived(activeTextID ? textTree.parentByItem.get(activeTextID) ?? '' : selectedCollectionID);
@@ -226,6 +228,7 @@
   let trashPreview = $derived(trashSelection && getTrashPreview(trashSelection));
   let lastSelection = $derived.by((): WorkspaceSelection | null => {
     if (ideasOpen) return { kind: 'ideas', id: '' };
+    if (charactersCanvasOpen) return { kind: 'character', id: '' };
     if (activeText) return { kind: 'text', id: activeText.id, parentId: activeCollection?.id };
     if (activeCollection) return { kind: 'collection', id: activeCollection.id, parentId: parentCollection?.id };
     if (activeCharacter) return { kind: 'character', id: activeCharacter.id, parentId: activeCharacterGroup?.id };
@@ -598,6 +601,11 @@
     return primaryImageId ? [primaryImageId, ...imageIds] : imageIds;
   }
 
+  function primaryImageOf(id: string) {
+    if (!id) return;
+    return { id, preview: entityImagePreviews.get(id)?.primaryPreview };
+  }
+
   function storeEntityImage(image: EntityImageUpload) {
     entityImagePreviews.set(image.id, image);
     pendingEntityImages.add(image.id);
@@ -714,6 +722,7 @@
   function selectText(id: string, collectionID = '') {
     trashSelection = undefined;
     ideasOpen = false;
+    charactersCanvasOpen = false;
     if (!activeCharacterID && !selectedCharacterGroupID && !titledSelection && activeTextID === id && activeCollectionID === collectionID) return;
     commitTitleEdit();
     if (activeTextID !== id && panel) panel.scrollTop = 0;
@@ -728,6 +737,7 @@
   function selectCollection(id: string) {
     trashSelection = undefined;
     ideasOpen = false;
+    charactersCanvasOpen = false;
     commitTitleEdit();
     activeCharacterID = '';
     selectedCharacterGroupID = '';
@@ -741,8 +751,10 @@
     trashSelection = undefined;
     ideasOpen = false;
     const selectedGroupID = id ? '' : groupID;
-    if (activeCharacterID === id && selectedCharacterGroupID === selectedGroupID) return;
+    const openCanvas = !id && !groupID;
+    if (charactersCanvasOpen === openCanvas && activeCharacterID === id && selectedCharacterGroupID === selectedGroupID) return;
     commitTitleEdit();
+    charactersCanvasOpen = openCanvas;
     activeTextID = '';
     selectedCollectionID = '';
     titledSelection = undefined;
@@ -754,6 +766,7 @@
   function selectTitledItem(kind: TitledKind, id: string, groupID = '') {
     trashSelection = undefined;
     ideasOpen = false;
+    charactersCanvasOpen = false;
     if (titledSelection?.kind === kind && titledSelection.id === id && titledSelection.groupID === (id ? '' : groupID)) return;
     commitTitleEdit();
     activeTextID = '';
@@ -783,6 +796,7 @@
       return;
     }
     if (kind === 'character') {
+      if (!id && !parentId) return { kind, id };
       const item = id ? charactersByID.get(id) : characterTree.foldersByID.get(parentId ?? '');
       if (item && !item.trashed) return { kind, id, parentId: id ? characterTree.parentByItem.get(id) : parentId };
       return;
@@ -813,6 +827,10 @@
   }
 
   function expandActiveItemPath() {
+    if (charactersCanvasOpen) {
+      charactersExpanded = true;
+      return 'characters-heading';
+    }
     if (activeCharacter) {
       charactersExpanded = true;
       if (activeCharacterGroup) expandedCharacterGroups.add(activeCharacterGroup.id);
@@ -1219,6 +1237,24 @@
     void save();
   }
 
+  function toggleCharacters() {
+    charactersExpanded = !charactersCanvasOpen || !!trashPreview || !charactersExpanded;
+    selectCharacter('');
+  }
+
+  async function openCanvasCharacter(id: string) {
+    selectCharacter(id, characterTree.parentByItem.get(id));
+    await tick();
+    titleButton?.focus({ preventScroll: true });
+  }
+
+  function moveCanvasCharacter(id: string, position: NonNullable<Character['canvasPosition']>) {
+    const character = charactersByID.get(id);
+    if (!character || character.trashed || leaving) return;
+    character.canvasPosition = position;
+    recordEdit();
+  }
+
   function openIdeas() {
     commitTitleEdit();
     trashSelection = undefined;
@@ -1227,6 +1263,7 @@
     activeCharacterID = '';
     selectedCharacterGroupID = '';
     titledSelection = undefined;
+    charactersCanvasOpen = false;
     ideasOpen = true;
   }
 
@@ -1649,7 +1686,7 @@
   }
 
   function copyCharacter(character: Character, name = character.name): Character {
-    return { ...character, id: newItemID(), name, trashed: false };
+    return { ...character, id: newItemID(), name, trashed: false, canvasPosition: undefined };
   }
 
   async function duplicateCharacter(id: string, groupID: string) {
@@ -1908,7 +1945,7 @@
 {#snippet entityPicture(item: ItemWithImage, Icon: typeof FileText, readOnly = false)}
   {@const { primaryImageId, imageIds } = imageReferencesOf(item)}
   <EntityImage icon={Icon} title={itemTitle(item)} path={project.project.path}
-    primary={primaryImageId ? { id: primaryImageId, preview: entityImagePreviews.get(primaryImageId)?.primaryPreview } : undefined}
+    primary={primaryImageOf(primaryImageId)}
     images={imageIds.map((id) => ({ id, preview: entityImagePreviews.get(id)?.preview }))} disabled={leaving}
     onUpload={readOnly ? undefined : (uploads, target) => setEntityImages(item, target, uploads)}
     onRemove={readOnly ? undefined : (id, target) => setEntityImages(item, target, [], id)} />
@@ -2098,7 +2135,8 @@
   {@const actions = sectionCreationActions(kind)}
   <div class="texts-header">
     <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={expanded}
-      aria-controls={`${id}-list`} title={dropHint} aria-haspopup="menu"
+      aria-controls={`${id}-list`} aria-current={kind === 'character' && charactersCanvasOpen && !trashPreview ? 'page' : undefined}
+      title={dropHint} aria-haspopup="menu" disabled={leaving}
       {...itemDrag.target({ section: kind, containerID: '' }, leaving)}
       oncontextmenu={(event) => showSidebarMenu(event, kind, actions)}
       onkeydown={(event) => showSidebarMenu(event, kind, actions)} onclick={toggle}>
@@ -2133,7 +2171,7 @@
   {/snippet}
   <section class="sidebar-section" aria-labelledby="characters-heading" hidden={hiddenSidebarSections.includes('character')}>
     {@render sectionHeader('character', 'characters', charactersExpanded,
-      m.remove_character_from_group(), () => { charactersExpanded = !charactersExpanded; }, groupButtonIcon)}
+      m.remove_character_from_group(), toggleCharacters, groupButtonIcon)}
     <nav id="characters-list" aria-labelledby="characters-heading" hidden={!charactersExpanded}>
       <ul class="item-list">
         {#each rows as row (rowKey(row))}
@@ -2370,6 +2408,15 @@
       <ProjectIdeas bind:this={projectIdeas} notes={activeIdeaNotes} disabled={leaving} onCreate={createIdeaNote} onEdit={editIdeaNote}
         onDelete={(id) => void projectTrash.confirmDeletion({ kind: 'idea-note', id })}
         onMenu={showIdeaNoteMenu} messages={projectMessages} />
+    </main>
+  {:else if charactersCanvasOpen}
+    <main class="writing-area" class:preview-hidden={!!trashPreview} inert={!!trashPreview} aria-labelledby="characters-title">
+      <CharacterCanvas path={project.project.path} disabled={leaving || !!trashPreview} messages={projectMessages}
+        characters={characters.filter((character) => !character.trashed).map((character) => ({
+          id: character.id, name: character.name, position: character.canvasPosition,
+          portrait: primaryImageOf(imageReferencesOf(character).primaryImageId),
+        }))}
+        onOpen={openCanvasCharacter} onMove={moveCanvasCharacter} />
     </main>
   {:else if activeItem}
     {@const title = itemTitle(activeItem)}
@@ -2674,8 +2721,8 @@
   .sidebar :global(.texts-toggle svg) { flex-shrink: 0; color: var(--accent); }
   .sidebar :global(.texts-toggle span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sidebar-section { margin-top: 12px; }
-  .ideas-link:hover:enabled, .ideas-link[aria-current='page'] { color: var(--accent); background: var(--surface-hover); }
-  .ideas-link[aria-current='page'] { border-inline-start-color: var(--accent); }
+  .ideas-link:hover:enabled, .sidebar :global(.texts-toggle[aria-current='page']) { color: var(--accent); background: var(--surface-hover); }
+  .sidebar :global(.texts-toggle[aria-current='page']) { border-inline-start-color: var(--accent); }
   .empty-sidebar-section { margin: 0 0 0 8px; padding: 6px 10px; color: var(--muted); font-size: .8rem; }
   .sidebar :global(.texts-actions) { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
   .sidebar :global(.texts-actions button) {

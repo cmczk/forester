@@ -1,10 +1,11 @@
 function startRipple(trigger: HTMLElement, point?: PointerEvent) {
-  const surface = trigger.hasAttribute('data-ripple-parent') ? trigger.parentElement ?? trigger : trigger;
+  const innerSurface = trigger.querySelector<HTMLElement>(':scope > [data-ripple-surface]');
+  const surface = innerSurface ?? (trigger.hasAttribute('data-ripple-parent') ? trigger.parentElement ?? trigger : trigger);
   const { clientWidth: width, clientHeight: height } = surface;
   const bounds = surface.getBoundingClientRect();
-  const triggerBounds = trigger.getBoundingClientRect();
-  const clientX = point?.clientX ?? triggerBounds.left + triggerBounds.width / 2;
-  const clientY = point?.clientY ?? triggerBounds.top + triggerBounds.height / 2;
+  const originBounds = innerSurface ? bounds : trigger.getBoundingClientRect();
+  const clientX = point?.clientX ?? originBounds.left + originBounds.width / 2;
+  const clientY = point?.clientY ?? originBounds.top + originBounds.height / 2;
   const x = Math.max(0, Math.min(width, clientX - bounds.left - surface.clientLeft));
   const y = Math.max(0, Math.min(height, clientY - bounds.top - surface.clientTop));
   const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
