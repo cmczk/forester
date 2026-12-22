@@ -100,3 +100,28 @@ func TestRandomIdeaVisibilityPersistsAlongsideUserSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestTypewriterSoundPersistsAlongsideUserSettings(t *testing.T) {
+	initialLocale := i18n.Locale()
+	t.Cleanup(func() { i18n.SetLocale(initialLocale) })
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if newUserSettingsService(path).TypewriterSound() {
+		t.Fatal("typewriter sound should default to off for a new installation")
+	}
+	if err := os.WriteFile(path, []byte(`{"language":"ru","autoPairBrackets":true,"randomIdeaHidden":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	service := newUserSettingsService(path)
+	if service.TypewriterSound() {
+		t.Fatal("typewriter sound should default to off for existing settings")
+	}
+	for _, enabled := range []bool{true, false} {
+		if err := service.SetTypewriterSound(enabled); err != nil {
+			t.Fatal(err)
+		}
+		service = newUserSettingsService(path)
+		if service.TypewriterSound() != enabled || service.Language() != "ru" || !service.AutoPairBrackets() || !service.RandomIdeaHidden() {
+			t.Fatalf("typewriter sound did not persist alongside user settings: %+v", service.user)
+		}
+	}
+}

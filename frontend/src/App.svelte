@@ -53,6 +53,7 @@
   }));
   let settingsOpen = $state(false);
   let autoPairBrackets = $state(false);
+  let typewriterSound = $state(false);
   let settingsButton = $state<HTMLButtonElement>();
   let defaultDirectory = $state('');
   let recent = $state<ProjectCard[]>([]);
@@ -98,6 +99,7 @@
     const userSettings = await Promise.allSettled([
       UserSettingsService.Language().then(applyLanguage),
       UserSettingsService.AutoPairBrackets().then((enabled) => { autoPairBrackets = enabled; }),
+      UserSettingsService.TypewriterSound().then((enabled) => { typewriterSound = enabled; }),
       UserSettingsService.RandomIdeaHidden().then((hidden) => { randomIdeaHidden = hidden; }),
     ]);
     for (const result of userSettings) {
@@ -456,10 +458,12 @@
 <WindowTitleBar title={windowTitle} />
 
 {#if current}
-  <ProjectWorkspace opened={current} {autoPairBrackets} onClose={closeProject} onDirtyChange={(dirty) => { projectDirty = dirty; }} />
+  <ProjectWorkspace opened={current} {autoPairBrackets} {typewriterSound} onClose={closeProject}
+    onDirtyChange={(dirty) => { projectDirty = dirty; }} />
 {:else if settingsOpen}
-  <UserSettings onBack={closeSettings} onLanguageChange={refreshLanguage} {autoPairBrackets}
-    onAutoPairBracketsChange={(enabled) => { autoPairBrackets = enabled; }} />
+  <UserSettings onBack={closeSettings} onLanguageChange={refreshLanguage} {autoPairBrackets} {typewriterSound}
+    onAutoPairBracketsChange={(enabled) => { autoPairBrackets = enabled; }}
+    onTypewriterSoundChange={(enabled) => { typewriterSound = enabled; }} />
 {:else}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can open the start screen menu.) -->
   <main class="start-screen" bind:this={startScreen} tabindex="0" aria-labelledby="start-screen-title">

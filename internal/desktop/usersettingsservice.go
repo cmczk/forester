@@ -61,6 +61,20 @@ func (s *UserSettingsService) SetAutoPairBrackets(enabled bool) error {
 	return s.save(user)
 }
 
+func (s *UserSettingsService) TypewriterSound() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.user.TypewriterSound
+}
+
+func (s *UserSettingsService) SetTypewriterSound(enabled bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	user := s.user
+	user.TypewriterSound = enabled
+	return s.save(user)
+}
+
 func (s *UserSettingsService) RandomIdeaHidden() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

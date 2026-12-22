@@ -7,11 +7,13 @@
   import { m } from './paraglide/messages.js';
   import { getLocale, type Locale } from './paraglide/runtime.js';
 
-  let { onBack, onLanguageChange, autoPairBrackets, onAutoPairBracketsChange }: {
+  let { onBack, onLanguageChange, autoPairBrackets, onAutoPairBracketsChange, typewriterSound, onTypewriterSoundChange }: {
     onBack: () => void;
     onLanguageChange: () => void;
     autoPairBrackets: boolean;
     onAutoPairBracketsChange: (enabled: boolean) => void;
+    typewriterSound: boolean;
+    onTypewriterSoundChange: (enabled: boolean) => void;
   } = $props();
   const languages = [
     { value: 'en', label: 'English', lang: 'en' },
@@ -22,7 +24,7 @@
   let heading: HTMLHeadingElement;
   let languageMenu: { focus: () => void };
   let saving = $state(false);
-  let saveFailed = $state<'language' | 'brackets'>();
+  let saveFailed = $state<'language' | 'brackets' | 'typewriterSound'>();
 
   onMount(() => heading.focus());
 
@@ -60,6 +62,22 @@
       saving = false;
     }
   }
+
+  async function toggleTypewriterSound() {
+    if (saving) return;
+    const enabled = !typewriterSound;
+    saving = true;
+    saveFailed = undefined;
+    try {
+      await UserSettingsService.SetTypewriterSound(enabled);
+      onTypewriterSoundChange(enabled);
+    } catch (error) {
+      saveFailed = 'typewriterSound';
+      console.error(m.typewriter_sound_save_failed(), error);
+    } finally {
+      saving = false;
+    }
+  }
 </script>
 
 <main>
@@ -90,6 +108,13 @@
         onclick={toggleAutoPairBrackets}></button>
     </div>
     {#if saveFailed === 'brackets'}<p class="error" role="alert">{m.auto_pair_brackets_save_failed()}</p>{/if}
+    <div class="setting">
+      <label id="typewriter-sound-label" for="typewriter-sound">{m.typewriter_sound()}</label>
+      <button id="typewriter-sound" class="switch" type="button" role="switch"
+        aria-labelledby="typewriter-sound-label" aria-checked={typewriterSound} aria-disabled={saving}
+        onclick={toggleTypewriterSound}></button>
+    </div>
+    {#if saveFailed === 'typewriterSound'}<p class="error" role="alert">{m.typewriter_sound_save_failed()}</p>{/if}
   </section>
 </main>
 
@@ -117,6 +142,8 @@
     font-size: .875rem;
     font-weight: 650;
   }
+
+  .setting ~ .setting { margin-top: 8px; }
 
   .language-choice {
     width: min(100%, 190px);

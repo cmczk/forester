@@ -9,6 +9,7 @@ import (
 type User struct {
 	Language         string `json:"language"`
 	AutoPairBrackets bool   `json:"autoPairBrackets"`
+	TypewriterSound  bool   `json:"typewriterSound,omitempty"`
 	RandomIdeaHidden bool   `json:"randomIdeaHidden,omitempty"`
 }
 

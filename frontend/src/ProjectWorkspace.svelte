@@ -130,9 +130,10 @@
   const entityItemIcon = (kind: GroupedItemKind) => kind === 'character' ? User : titledSectionOptions[kind].itemIcon;
   const entityGroupIcon = (kind: GroupedItemKind) => kind === 'character' ? Users : titledSectionOptions[kind].groupIcon;
 
-  let { opened, autoPairBrackets, onClose, onDirtyChange }: {
+  let { opened, autoPairBrackets, typewriterSound, onClose, onDirtyChange }: {
     opened: OpenedProject;
     autoPairBrackets: boolean;
+    typewriterSound: boolean;
     onClose: (quit: boolean) => Promise<void>;
     onDirtyChange: (dirty: boolean) => void;
   } = $props();
@@ -2529,7 +2530,7 @@
           {#key activeText.id}
             {@const text = activeText}
             <TextEditor bind:this={textEditor} html={text.html} onChange={(html) => editText(text.id, html)}
-              onHeadingsChange={(headings) => updateTextHeadings(text.id, headings)} disabled={leaving} {autoPairBrackets}
+              onHeadingsChange={(headings) => updateTextHeadings(text.id, headings)} disabled={leaving} {autoPairBrackets} {typewriterSound}
               bind:zoom={() => editorZoom, changeEditorZoom} {focusMode} onFocusMode={toggleFocusMode} />
           {/key}
         </section>

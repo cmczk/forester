@@ -19,6 +19,8 @@
   "artifacts": "Artifacts",
   "auto_pair_brackets": "Auto pair brackets",
   "auto_pair_brackets_save_failed": "Could not save the auto pair brackets setting.",
+  "typewriter_sound": "Typewriter sound while typing",
+  "typewriter_sound_save_failed": "Could not save the typewriter sound setting.",
   "back_from_project": "Return to projects from “{title}”",
   "back_to_projects": "Back to projects",
   "bold": "Bold",

@@ -19,6 +19,8 @@
   "artifacts": "Артефакты",
   "auto_pair_brackets": "Автозакрытие скобок",
   "auto_pair_brackets_save_failed": "Не удалось сохранить настройку автозакрытия скобок.",
+  "typewriter_sound": "Звук печатной машинки при наборе текста",
+  "typewriter_sound_save_failed": "Не удалось сохранить настройку звука печатной машинки.",
   "back_from_project": "К проектам из «{title}»",
   "back_to_projects": "К проектам",
   "bold": "Полужирный",

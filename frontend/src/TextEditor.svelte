@@ -34,20 +34,33 @@
   import { applyParagraphSpacing, getParagraphSpacing, headingLineHeight, paragraphLineHeight,
     ParagraphSpacingExtension, type ParagraphSpacing } from './paragraphSpacing';
   import PopupMenu from './PopupMenu.svelte';
+  import { createTypewriterAudio } from './typewriterAudio';
 
   let { html, onChange, onHeadingsChange, disabled: locked = false, readOnly = false, autoPairBrackets = false,
-    focusMode = false, onFocusMode, zoom = $bindable() }: {
+    typewriterSound = false, focusMode = false, onFocusMode, zoom = $bindable() }: {
     html: string;
     onChange?: (html: string) => void;
     onHeadingsChange?: (headings: TextHeading[]) => void;
     disabled?: boolean;
     readOnly?: boolean;
     autoPairBrackets?: boolean;
+    typewriterSound?: boolean;
     focusMode?: boolean;
     onFocusMode?: () => void;
     zoom: number;
   } = $props();
   let disabled = $derived(locked || readOnly);
+  let typewriterAudio: ReturnType<typeof createTypewriterAudio> | undefined;
+
+  $effect(() => {
+    if (disabled || !typewriterSound) return;
+    const audio = createTypewriterAudio();
+    typewriterAudio = audio;
+    return () => {
+      typewriterAudio = undefined;
+      audio.destroy();
+    };
+  });
 
   let surface: HTMLDivElement;
   let toolbar: HTMLDivElement;
@@ -236,6 +249,7 @@
     if (!pairBracket(view, from, to, text)) {
       view.dispatch(view.state.tr.insertText(text).scrollIntoView());
     }
+    typewriterAudio?.play();
   }
 
   function handleUnicodeKey(view: Editor['view'], event: KeyboardEvent) {
@@ -320,6 +334,9 @@
         handleTextInput: pairBracket,
         handleDOMEvents: {
           beforeinput: (view, event) => {
+            if (view.editable && !event.isComposing && event.inputType === 'insertText' && event.data) {
+              typewriterAudio?.play();
+            }
             if (event.inputType !== 'deleteContentBackward' || event.isComposing || !event.cancelable ||
                 !deleteEmptyBracketPair(view)) return false;
             event.preventDefault();
@@ -328,6 +345,10 @@
           keyup: handleUnicodeKeyUp,
           compositionstart: () => {
             unicodeEntry = undefined;
+            return false;
+          },
+          compositionend: (view, event) => {
+            if (view.editable && event.data) typewriterAudio?.play();
             return false;
           },
         },

@@ -19,6 +19,8 @@
   "artifacts": "Артэфакты",
   "auto_pair_brackets": "Аўтазакрыццё дужак",
   "auto_pair_brackets_save_failed": "Не ўдалося захаваць наладу аўтазакрыцця дужак.",
+  "typewriter_sound": "Гук друкарскай машынкі падчас набору тэксту",
+  "typewriter_sound_save_failed": "Не ўдалося захаваць наладу гуку друкарскай машынкі.",
   "back_from_project": "Вярнуцца да праектаў з «{title}»",
   "back_to_projects": "Да праектаў",
   "bold": "Паўтлусты",

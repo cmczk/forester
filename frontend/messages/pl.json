@@ -19,6 +19,8 @@
   "artifacts": "Artefakty",
   "auto_pair_brackets": "Automatyczne domykanie nawiasów",
   "auto_pair_brackets_save_failed": "Nie udało się zapisać ustawienia automatycznego domykania nawiasów.",
+  "typewriter_sound": "Dźwięk maszyny do pisania podczas pisania",
+  "typewriter_sound_save_failed": "Nie udało się zapisać ustawienia dźwięku maszyny do pisania.",
   "back_from_project": "Wróć do listy projektów z projektu „{title}”",
   "back_to_projects": "Wróć do projektów",
   "bold": "Pogrubienie",

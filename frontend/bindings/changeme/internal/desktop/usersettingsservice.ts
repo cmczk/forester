@@ -28,3 +28,11 @@ export function SetLanguage(language: string): $CancellablePromise<void> {
 export function SetRandomIdeaHidden(hidden: boolean): $CancellablePromise<void> {
     return $Call.ByID(2508665871, hidden);
 }
+
+export function SetTypewriterSound(enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2593664651, enabled);
+}
+
+export function TypewriterSound(): $CancellablePromise<boolean> {
+    return $Call.ByID(826108841);
+}
