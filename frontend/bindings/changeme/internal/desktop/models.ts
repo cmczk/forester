@@ -24,6 +24,8 @@ export interface OpenedProject {
     "characterGroups": project$0.CharacterGroup[] | null;
     "locations": project$0.Location[] | null;
     "locationGroups": project$0.LocationGroup[] | null;
+    "culturalPhenomena": project$0.CulturalPhenomenon[] | null;
+    "culturalPhenomenonGroups": project$0.CulturalPhenomenonGroup[] | null;
     "artifacts": project$0.Artifact[] | null;
     "artifactGroups": project$0.ArtifactGroup[] | null;
     "historyEvents": project$0.HistoryEvent[] | null;

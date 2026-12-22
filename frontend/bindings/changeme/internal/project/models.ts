@@ -119,6 +119,32 @@ export enum CollectionKind {
     CollectionKindCycle = "cycle",
 };
 
+export interface CulturalPhenomenon {
+    "id": string;
+    "title": string;
+    "shortDescription"?: string;
+    "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
+    "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
+}
+
+export interface CulturalPhenomenonGroup {
+    "id": string;
+    "title": string;
+    "shortDescription"?: string;
+    "description"?: string;
+    "imageId"?: string;
+    "imageIds"?: string[] | null;
+    "primaryImageId"?: string | null;
+    "phenomenonIds": string[] | null;
+    "parentId"?: string;
+    "trashed"?: boolean;
+    "trashedWithParent"?: boolean;
+}
+
 export interface HistoryEvent {
     "id": string;
     "title": string;

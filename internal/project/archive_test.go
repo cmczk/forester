@@ -49,6 +49,9 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 	if len(old.Locations) != 0 || len(old.LocationGroups) != 0 {
 		t.Fatalf("legacy project opened with locations or groups: %+v", old)
 	}
+	if len(old.CulturalPhenomena) != 0 || len(old.CulturalPhenomenonGroups) != 0 {
+		t.Fatalf("legacy project opened with cultural phenomena or groups: %+v", old)
+	}
 	if len(old.Artifacts) != 0 || len(old.ArtifactGroups) != 0 {
 		t.Fatalf("legacy project opened with artifacts or groups: %+v", old)
 	}

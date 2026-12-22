@@ -60,7 +60,8 @@ func TestRenameUpdatesRecentsAndPreservesTextContents(t *testing.T) {
 	}
 	first.Texts = []project.Text{{ID: "text1", Title: "История", Kind: project.TextKindNovel, HTML: "<p>Текст романа</p>"}}
 	first.RootOrder = []project.RootItem{{ID: "text1"}}
-	revision, err := service.Save(first.Project.Path, first.Revision, first.Texts, first.Collections, first.RootOrder, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	revision, err := service.Save(first.Project.Path, first.Revision, first.Texts, first.Collections, first.RootOrder,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,8 @@ func TestRenameUpdatesRecentsAndPreservesTextContents(t *testing.T) {
 		!reflect.DeepEqual(reopened.Texts, first.Texts) {
 		t.Fatalf("reopened project: %+v, %v", reopened, err)
 	}
-	if _, err := service.Save(expected.Path, revision, first.Texts, first.Collections, first.RootOrder, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); !errors.Is(err, project.ErrChanged) {
+	if _, err := service.Save(expected.Path, revision, first.Texts, first.Collections, first.RootOrder,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); !errors.Is(err, project.ErrChanged) {
 		t.Fatalf("save with the revision from before the rename returned %v", err)
 	}
 }
@@ -240,6 +242,42 @@ func TestRecentProjectsTrackMissingArchives(t *testing.T) {
 	}
 }
 
+func TestSaveAndOpenCulturalPhenomena(t *testing.T) {
+	directory := t.TempDir()
+	service := newProjectService(directory, filepath.Join(directory, "recent.json"))
+	opened, err := service.Create("Culture", directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := opened.Project.Path
+	phenomena := []project.CulturalPhenomenon{
+		{ID: "chess", Title: "Tower Chess", ShortDescription: "A local board game", Description: "Rules and variants", Trashed: true, TrashedWithParent: true},
+	}
+	groups := []project.CulturalPhenomenonGroup{
+		{ID: "games", Title: "Games", PhenomenonIDs: []string{}, Trashed: true},
+		{ID: "boardgames", Title: "Board Games", Description: "Played indoors", PhenomenonIDs: []string{"chess"},
+			ParentID: "games", Trashed: true, TrashedWithParent: true},
+	}
+	order := map[string][]string{"cultural-phenomenon/games": {"folder:boardgames"}}
+	save := func(phenomena []project.CulturalPhenomenon, groups []project.CulturalPhenomenonGroup, order map[string][]string) {
+		t.Helper()
+		if _, err := service.Save(path, opened.Revision, opened.Texts, opened.Collections, opened.RootOrder,
+			nil, nil, nil, nil, nil, nil, nil, nil, order, nil, nil, phenomena, groups); err != nil {
+			t.Fatal(err)
+		}
+		opened, err = service.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(opened.CulturalPhenomena, phenomena) || !reflect.DeepEqual(opened.CulturalPhenomenonGroups, groups) ||
+			!reflect.DeepEqual(opened.WorkspaceOrder, order) {
+			t.Fatalf("reopened culture: phenomena %+v, groups %+v, order %+v", opened.CulturalPhenomena, opened.CulturalPhenomenonGroups, opened.WorkspaceOrder)
+		}
+	}
+	save(phenomena, groups, order)
+	save(nil, nil, nil)
+}
+
 func TestRandomRecentIdeaSkipsUnavailableProjectsAndHiddenNotes(t *testing.T) {
 	directory := t.TempDir()
 	recentPath := filepath.Join(directory, "recent.json")
@@ -251,7 +289,7 @@ func TestRandomRecentIdeaSkipsUnavailableProjectsAndHiddenNotes(t *testing.T) {
 			t.Fatal(err)
 		}
 		opened.Revision, err = service.Save(opened.Project.Path, opened.Revision, opened.Texts, opened.Collections,
-			opened.RootOrder, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, notes)
+			opened.RootOrder, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, notes, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -361,7 +399,8 @@ func TestRecentProjectModificationTimeFollowsArchiveSaves(t *testing.T) {
 
 	opened.Texts = []project.Text{{ID: "text1", Title: "История", Kind: project.TextKindNovella, HTML: "<p>Продолжение истории</p>"}}
 	opened.RootOrder = []project.RootItem{{ID: "text1"}}
-	if _, err := service.Save(opened.Project.Path, opened.Revision, opened.Texts, opened.Collections, opened.RootOrder, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); err != nil {
+	if _, err := service.Save(opened.Project.Path, opened.Revision, opened.Texts, opened.Collections, opened.RootOrder,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	updated, err := service.RecentProjects()

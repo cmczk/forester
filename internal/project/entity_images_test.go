@@ -43,11 +43,15 @@ func TestEntityImageAssetsFollowReferences(t *testing.T) {
 	locations := []Location{{ID: "town", Title: "Town", ImageID: "portrait"}}
 	characterGroups := []CharacterGroup{{ID: "cast", Title: "Cast", ImageID: "castart"}}
 	locationGroups := []LocationGroup{{ID: "region", Title: "Region", ImageID: "regionart"}}
+	phenomena := []CulturalPhenomenon{{ID: "chess", Title: "Tower Chess", ImageID: "board"}}
+	phenomenonGroups := []CulturalPhenomenonGroup{{ID: "games", Title: "Games", PhenomenonIDs: []string{"chess"}, ImageID: "gamesart"}}
 	artifactGroups := []ArtifactGroup{{ID: "relics", Title: "Relics", ImageID: "relicart"}}
 	historyGroups := []HistoryEventGroup{{ID: "timeline", Title: "Timeline", ImageID: "timelineart"}}
 	save := func(uploads map[string]PreparedEntityImage) error {
 		next, err := Save(path, revision, document.Texts, collections, rootOrder,
-			characters, characterGroups, locations, locationGroups, nil, artifactGroups, nil, historyGroups, SaveOptions{EntityImages: uploads})
+			characters, characterGroups, locations, locationGroups, nil, artifactGroups, nil, historyGroups, SaveOptions{
+				EntityImages: uploads, CulturalPhenomena: &phenomena, CulturalPhenomenonGroups: &phenomenonGroups,
+			})
 		if err == nil {
 			revision = next
 		}
@@ -56,6 +60,7 @@ func TestEntityImageAssetsFollowReferences(t *testing.T) {
 
 	if err := save(map[string]PreparedEntityImage{
 		"portrait": cropped, "bookart": prepared, "castart": prepared, "regionart": prepared, "relicart": prepared, "timelineart": prepared,
+		"board": prepared, "gamesart": prepared,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +70,9 @@ func TestEntityImageAssetsFollowReferences(t *testing.T) {
 	}
 	if reopened.Characters[0].ImageID != "portrait" || reopened.Locations[0].ImageID != "portrait" {
 		t.Fatal("image references did not survive reopening")
+	}
+	if reopened.CulturalPhenomena[0].ImageID != "board" || reopened.CulturalPhenomenonGroups[0].ImageID != "gamesart" {
+		t.Fatal("culture image references did not survive reopening")
 	}
 	if got, err := EntityPrimaryImagePreview(path, "portrait"); err != nil || got != "data:image/png;base64,"+cropEncoded {
 		t.Fatalf("primary crop did not survive reopening: %v", err)

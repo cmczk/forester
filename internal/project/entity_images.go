@@ -149,6 +149,12 @@ func (metadata projectManifest) imageIDs() map[string]bool {
 	for _, group := range metadata.LocationGroups {
 		add(group.ImageID, group.ImageIDs, group.PrimaryImageID)
 	}
+	for _, phenomenon := range metadata.CulturalPhenomena {
+		add(phenomenon.ImageID, phenomenon.ImageIDs, phenomenon.PrimaryImageID)
+	}
+	for _, group := range metadata.CulturalPhenomenonGroups {
+		add(group.ImageID, group.ImageIDs, group.PrimaryImageID)
+	}
 	for _, artifact := range metadata.Artifacts {
 		add(artifact.ImageID, artifact.ImageIDs, artifact.PrimaryImageID)
 	}

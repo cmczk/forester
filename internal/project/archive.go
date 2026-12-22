@@ -74,21 +74,23 @@ type RootItem struct {
 }
 
 type Document struct {
-	Project            Project
-	Texts              []Text
-	Collections        []Collection
-	RootOrder          []RootItem
-	WorkspaceOrder     map[string][]string
-	Characters         []Character
-	CharacterGroups    []CharacterGroup
-	Locations          []Location
-	LocationGroups     []LocationGroup
-	Artifacts          []Artifact
-	ArtifactGroups     []ArtifactGroup
-	HistoryEvents      []HistoryEvent
-	HistoryEventGroups []HistoryEventGroup
-	IdeaNotes          []IdeaNote
-	Revision           string
+	Project                  Project
+	Texts                    []Text
+	Collections              []Collection
+	RootOrder                []RootItem
+	WorkspaceOrder           map[string][]string
+	Characters               []Character
+	CharacterGroups          []CharacterGroup
+	Locations                []Location
+	LocationGroups           []LocationGroup
+	CulturalPhenomena        []CulturalPhenomenon
+	CulturalPhenomenonGroups []CulturalPhenomenonGroup
+	Artifacts                []Artifact
+	ArtifactGroups           []ArtifactGroup
+	HistoryEvents            []HistoryEvent
+	HistoryEventGroups       []HistoryEventGroup
+	IdeaNotes                []IdeaNote
+	Revision                 string
 }
 
 type textEntry struct {
@@ -105,21 +107,23 @@ func (text textEntry) filename() string {
 }
 
 type projectManifest struct {
-	Title              string              `json:"title"`
-	Revision           string              `json:"revision"`
-	Texts              []textEntry         `json:"texts"`
-	Collections        []Collection        `json:"collections"`
-	RootOrder          []RootItem          `json:"rootOrder"`
-	WorkspaceOrder     map[string][]string `json:"workspaceOrder,omitempty"`
-	Characters         []Character         `json:"characters,omitempty"`
-	CharacterGroups    []CharacterGroup    `json:"characterGroups,omitempty"`
-	Locations          []Location          `json:"locations,omitempty"`
-	LocationGroups     []LocationGroup     `json:"locationGroups,omitempty"`
-	Artifacts          []Artifact          `json:"artifacts,omitempty"`
-	ArtifactGroups     []ArtifactGroup     `json:"artifactGroups,omitempty"`
-	HistoryEvents      []HistoryEvent      `json:"historyEvents,omitempty"`
-	HistoryEventGroups []HistoryEventGroup `json:"historyEventGroups,omitempty"`
-	IdeaNotes          []IdeaNote          `json:"ideaNotes,omitempty"`
+	Title                    string                    `json:"title"`
+	Revision                 string                    `json:"revision"`
+	Texts                    []textEntry               `json:"texts"`
+	Collections              []Collection              `json:"collections"`
+	RootOrder                []RootItem                `json:"rootOrder"`
+	WorkspaceOrder           map[string][]string       `json:"workspaceOrder,omitempty"`
+	Characters               []Character               `json:"characters,omitempty"`
+	CharacterGroups          []CharacterGroup          `json:"characterGroups,omitempty"`
+	Locations                []Location                `json:"locations,omitempty"`
+	LocationGroups           []LocationGroup           `json:"locationGroups,omitempty"`
+	CulturalPhenomena        []CulturalPhenomenon      `json:"culturalPhenomena,omitempty"`
+	CulturalPhenomenonGroups []CulturalPhenomenonGroup `json:"culturalPhenomenonGroups,omitempty"`
+	Artifacts                []Artifact                `json:"artifacts,omitempty"`
+	ArtifactGroups           []ArtifactGroup           `json:"artifactGroups,omitempty"`
+	HistoryEvents            []HistoryEvent            `json:"historyEvents,omitempty"`
+	HistoryEventGroups       []HistoryEventGroup       `json:"historyEventGroups,omitempty"`
+	IdeaNotes                []IdeaNote                `json:"ideaNotes,omitempty"`
 }
 
 func Create(title, directory string, createDirectory bool) (Document, error) {
@@ -139,7 +143,7 @@ func Create(title, directory string, createDirectory bool) (Document, error) {
 
 	texts := []Text{}
 	collections := []Collection{}
-	metadata, err := makeManifest(title, texts, collections, []RootItem{}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	metadata, err := makeManifest(title, texts, collections, []RootItem{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		return Document{}, err
 	}
@@ -221,23 +225,25 @@ func Filename(title, extension, fallback string) string {
 func makeManifest(title string, texts []Text, collections []Collection, rootOrder []RootItem,
 	characters []Character, characterGroups []CharacterGroup, locations []Location, locationGroups []LocationGroup,
 	artifacts []Artifact, artifactGroups []ArtifactGroup, historyEvents []HistoryEvent, historyEventGroups []HistoryEventGroup,
-	ideaNotes []IdeaNote,
+	ideaNotes []IdeaNote, culturalPhenomena []CulturalPhenomenon, culturalPhenomenonGroups []CulturalPhenomenonGroup,
 ) (projectManifest, error) {
 	metadata := projectManifest{
-		Title:              title,
-		Revision:           rand.Text(),
-		Texts:              make([]textEntry, 0, len(texts)),
-		Collections:        make([]Collection, 0, len(collections)),
-		RootOrder:          rootOrder,
-		Characters:         make([]Character, 0, len(characters)),
-		CharacterGroups:    make([]CharacterGroup, 0, len(characterGroups)),
-		Locations:          make([]Location, 0, len(locations)),
-		LocationGroups:     make([]LocationGroup, 0, len(locationGroups)),
-		Artifacts:          make([]Artifact, 0, len(artifacts)),
-		ArtifactGroups:     make([]ArtifactGroup, 0, len(artifactGroups)),
-		HistoryEvents:      make([]HistoryEvent, 0, len(historyEvents)),
-		HistoryEventGroups: make([]HistoryEventGroup, 0, len(historyEventGroups)),
-		IdeaNotes:          ideaNotes,
+		Title:                    title,
+		Revision:                 rand.Text(),
+		Texts:                    make([]textEntry, 0, len(texts)),
+		Collections:              make([]Collection, 0, len(collections)),
+		RootOrder:                rootOrder,
+		Characters:               make([]Character, 0, len(characters)),
+		CharacterGroups:          make([]CharacterGroup, 0, len(characterGroups)),
+		Locations:                make([]Location, 0, len(locations)),
+		LocationGroups:           make([]LocationGroup, 0, len(locationGroups)),
+		CulturalPhenomena:        make([]CulturalPhenomenon, 0, len(culturalPhenomena)),
+		CulturalPhenomenonGroups: make([]CulturalPhenomenonGroup, 0, len(culturalPhenomenonGroups)),
+		Artifacts:                make([]Artifact, 0, len(artifacts)),
+		ArtifactGroups:           make([]ArtifactGroup, 0, len(artifactGroups)),
+		HistoryEvents:            make([]HistoryEvent, 0, len(historyEvents)),
+		HistoryEventGroups:       make([]HistoryEventGroup, 0, len(historyEventGroups)),
+		IdeaNotes:                ideaNotes,
 	}
 	for _, text := range texts {
 		if len(text.HTML) > maxTextSize {
@@ -276,6 +282,17 @@ func makeManifest(title string, texts []Text, collections []Collection, rootOrde
 			group.LocationIDs = []string{}
 		}
 		metadata.LocationGroups = append(metadata.LocationGroups, group)
+	}
+	for _, phenomenon := range culturalPhenomena {
+		phenomenon.Title = strings.TrimSpace(phenomenon.Title)
+		metadata.CulturalPhenomena = append(metadata.CulturalPhenomena, phenomenon)
+	}
+	for _, group := range culturalPhenomenonGroups {
+		group.Title = strings.TrimSpace(group.Title)
+		if group.PhenomenonIDs == nil {
+			group.PhenomenonIDs = []string{}
+		}
+		metadata.CulturalPhenomenonGroups = append(metadata.CulturalPhenomenonGroups, group)
 	}
 	for _, artifact := range artifacts {
 		artifact.Title = strings.TrimSpace(artifact.Title)
@@ -395,6 +412,9 @@ func (metadata projectManifest) validateContents() error {
 		return err
 	}
 	if err := validateLocations(metadata.Locations, metadata.LocationGroups); err != nil {
+		return err
+	}
+	if err := validateCulture(metadata.CulturalPhenomena, metadata.CulturalPhenomenonGroups); err != nil {
 		return err
 	}
 	if err := validateArtifacts(metadata.Artifacts, metadata.ArtifactGroups); err != nil {
@@ -521,21 +541,23 @@ func Open(path string) (Document, error) {
 		})
 	}
 	return Document{
-		Project:            Project{Title: metadata.Title, Path: path},
-		Texts:              texts,
-		Collections:        metadata.Collections,
-		RootOrder:          metadata.RootOrder,
-		WorkspaceOrder:     metadata.WorkspaceOrder,
-		Characters:         metadata.Characters,
-		CharacterGroups:    metadata.CharacterGroups,
-		Locations:          metadata.Locations,
-		LocationGroups:     metadata.LocationGroups,
-		Artifacts:          metadata.Artifacts,
-		ArtifactGroups:     metadata.ArtifactGroups,
-		HistoryEvents:      metadata.HistoryEvents,
-		HistoryEventGroups: metadata.HistoryEventGroups,
-		IdeaNotes:          metadata.IdeaNotes,
-		Revision:           metadata.Revision,
+		Project:                  Project{Title: metadata.Title, Path: path},
+		Texts:                    texts,
+		Collections:              metadata.Collections,
+		RootOrder:                metadata.RootOrder,
+		WorkspaceOrder:           metadata.WorkspaceOrder,
+		Characters:               metadata.Characters,
+		CharacterGroups:          metadata.CharacterGroups,
+		Locations:                metadata.Locations,
+		LocationGroups:           metadata.LocationGroups,
+		CulturalPhenomena:        metadata.CulturalPhenomena,
+		CulturalPhenomenonGroups: metadata.CulturalPhenomenonGroups,
+		Artifacts:                metadata.Artifacts,
+		ArtifactGroups:           metadata.ArtifactGroups,
+		HistoryEvents:            metadata.HistoryEvents,
+		HistoryEventGroups:       metadata.HistoryEventGroups,
+		IdeaNotes:                metadata.IdeaNotes,
+		Revision:                 metadata.Revision,
 	}, nil
 }
 

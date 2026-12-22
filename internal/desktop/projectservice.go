@@ -38,28 +38,30 @@ type ProjectService struct {
 }
 
 type OpenedProject struct {
-	Project               project.Project             `json:"project"`
-	Texts                 []project.Text              `json:"texts"`
-	Collections           []project.Collection        `json:"collections"`
-	RootOrder             []project.RootItem          `json:"rootOrder"`
-	WorkspaceOrder        map[string][]string         `json:"workspaceOrder,omitempty"`
-	Characters            []project.Character         `json:"characters"`
-	CharacterGroups       []project.CharacterGroup    `json:"characterGroups"`
-	Locations             []project.Location          `json:"locations"`
-	LocationGroups        []project.LocationGroup     `json:"locationGroups"`
-	Artifacts             []project.Artifact          `json:"artifacts"`
-	ArtifactGroups        []project.ArtifactGroup     `json:"artifactGroups"`
-	HistoryEvents         []project.HistoryEvent      `json:"historyEvents"`
-	HistoryEventGroups    []project.HistoryEventGroup `json:"historyEventGroups"`
-	IdeaNotes             []project.IdeaNote          `json:"ideaNotes"`
-	Revision              string                      `json:"revision"`
-	EditorZoom            int                         `json:"editorZoom"`
-	SidebarWidth          int                         `json:"sidebarWidth"`
-	HiddenSidebarSections []string                    `json:"hiddenSidebarSections,omitempty"`
-	HiddenFormSections    map[string][]string         `json:"hiddenFormSections,omitempty"`
-	HiddenFormFields      map[string][]string         `json:"hiddenFormFields,omitempty"`
-	LastSelection         *settings.ProjectSelection  `json:"lastSelection,omitempty"`
-	Warning               string                      `json:"warning"`
+	Project                  project.Project                   `json:"project"`
+	Texts                    []project.Text                    `json:"texts"`
+	Collections              []project.Collection              `json:"collections"`
+	RootOrder                []project.RootItem                `json:"rootOrder"`
+	WorkspaceOrder           map[string][]string               `json:"workspaceOrder,omitempty"`
+	Characters               []project.Character               `json:"characters"`
+	CharacterGroups          []project.CharacterGroup          `json:"characterGroups"`
+	Locations                []project.Location                `json:"locations"`
+	LocationGroups           []project.LocationGroup           `json:"locationGroups"`
+	CulturalPhenomena        []project.CulturalPhenomenon      `json:"culturalPhenomena"`
+	CulturalPhenomenonGroups []project.CulturalPhenomenonGroup `json:"culturalPhenomenonGroups"`
+	Artifacts                []project.Artifact                `json:"artifacts"`
+	ArtifactGroups           []project.ArtifactGroup           `json:"artifactGroups"`
+	HistoryEvents            []project.HistoryEvent            `json:"historyEvents"`
+	HistoryEventGroups       []project.HistoryEventGroup       `json:"historyEventGroups"`
+	IdeaNotes                []project.IdeaNote                `json:"ideaNotes"`
+	Revision                 string                            `json:"revision"`
+	EditorZoom               int                               `json:"editorZoom"`
+	SidebarWidth             int                               `json:"sidebarWidth"`
+	HiddenSidebarSections    []string                          `json:"hiddenSidebarSections,omitempty"`
+	HiddenFormSections       map[string][]string               `json:"hiddenFormSections,omitempty"`
+	HiddenFormFields         map[string][]string               `json:"hiddenFormFields,omitempty"`
+	LastSelection            *settings.ProjectSelection        `json:"lastSelection,omitempty"`
+	Warning                  string                            `json:"warning"`
 }
 
 type RecentProject struct {
@@ -401,6 +403,7 @@ func (s *ProjectService) Save(path, revision string, texts []project.Text, colle
 	artifacts []project.Artifact, artifactGroups []project.ArtifactGroup,
 	historyEvents []project.HistoryEvent, historyEventGroups []project.HistoryEventGroup, workspaceOrder map[string][]string,
 	imageIDs []string, ideaNotes []project.IdeaNote,
+	culturalPhenomena []project.CulturalPhenomenon, culturalPhenomenonGroups []project.CulturalPhenomenonGroup,
 ) (string, error) {
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
@@ -412,9 +415,11 @@ func (s *ProjectService) Save(path, revision string, texts []project.Text, colle
 	}
 	updated, err := project.Save(path, revision, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups,
 		artifacts, artifactGroups, historyEvents, historyEventGroups, project.SaveOptions{
-			WorkspaceOrder: workspaceOrder,
-			EntityImages:   entityImages,
-			IdeaNotes:      &ideaNotes,
+			WorkspaceOrder:           workspaceOrder,
+			EntityImages:             entityImages,
+			IdeaNotes:                &ideaNotes,
+			CulturalPhenomena:        &culturalPhenomena,
+			CulturalPhenomenonGroups: &culturalPhenomenonGroups,
 		})
 	if err != nil {
 		return "", i18n.Errorf("native_project_save_failed", err)
@@ -579,6 +584,7 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 		WorkspaceOrder: document.WorkspaceOrder,
 		Characters:     document.Characters, CharacterGroups: document.CharacterGroups,
 		Locations: document.Locations, LocationGroups: document.LocationGroups,
+		CulturalPhenomena: document.CulturalPhenomena, CulturalPhenomenonGroups: document.CulturalPhenomenonGroups,
 		Artifacts: document.Artifacts, ArtifactGroups: document.ArtifactGroups,
 		HistoryEvents: document.HistoryEvents, HistoryEventGroups: document.HistoryEventGroups,
 		IdeaNotes: document.IdeaNotes,

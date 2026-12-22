@@ -16,6 +16,8 @@ export type {
     CharacterConnection,
     CharacterGroup,
     Collection,
+    CulturalPhenomenon,
+    CulturalPhenomenonGroup,
     HistoryEvent,
     HistoryEventGroup,
     IdeaNote,

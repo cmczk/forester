@@ -13,6 +13,7 @@
   import Crosshair from '@lucide/svelte/icons/crosshair';
   import Diamond from '@lucide/svelte/icons/diamond';
   import DiamondPlus from '@lucide/svelte/icons/diamond-plus';
+  import Drama from '@lucide/svelte/icons/drama';
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileText from '@lucide/svelte/icons/file-text';
@@ -30,6 +31,8 @@
   import Plus from '@lucide/svelte/icons/plus';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Search from '@lucide/svelte/icons/search';
+  import Sparkle from '@lucide/svelte/icons/sparkle';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import User from '@lucide/svelte/icons/user';
   import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -37,7 +40,8 @@
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
   import { CollectionKind, TextKind, type Artifact, type Character, type CharacterGroup, type Collection,
-    type CharacterConnection, type HistoryEvent, type IdeaNote, type Location, type LocationGroup, type Text } from '../bindings/changeme/internal/project';
+    type CharacterConnection, type CulturalPhenomenon, type HistoryEvent, type IdeaNote, type Location, type LocationGroup,
+    type Text } from '../bindings/changeme/internal/project';
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
   import CharacterCanvas from './CharacterCanvas.svelte';
   import type { CharacterConnectionNoteChanges } from './CharacterConnectionNote.svelte';
@@ -58,7 +62,7 @@
     type DropPosition, type DropTarget, type ItemLocation, type SectionKind, type TreeRow, type WorkspaceOrder } from './workspaceTree';
   import { nextSidebarRow } from './sidebarNavigation';
 
-  type TitledItem = Location | Artifact | HistoryEvent;
+  type TitledItem = Location | CulturalPhenomenon | Artifact | HistoryEvent;
   type TitledGroup = Omit<LocationGroup, 'locationIds'> & { memberIds: string[] };
   type TitledSection = { items: TitledItem[]; groups: TitledGroup[]; expanded: boolean };
   type ItemWithImage = Collection | Character | CharacterGroup | TitledItem | TitledGroup;
@@ -71,7 +75,7 @@
     entity?: { kind: GroupedItemKind; item: Character | TitledItem };
     list?: { item: Collection | CharacterGroup | TitledGroup; icon: typeof FileText; items: string[]; emptyLabel: string };
   };
-  const titledKinds = ['location', 'artifact', 'history-event'] as const;
+  const titledKinds = ['location', 'cultural-phenomenon', 'artifact', 'history-event'] as const;
   const sidebarSections = ['text', 'character', ...titledKinds, 'ideas', 'trash'] as const;
   type TitledKind = typeof titledKinds[number];
   type SidebarSection = typeof sidebarSections[number];
@@ -96,6 +100,17 @@
       itemActions: m.location_actions, groupActions: m.location_group_actions,
       deleteItem: m.delete_location_confirm, deleteGroup: m.delete_location_group_confirm,
       deleteItemDescription: m.delete_location_description, deleteGroupDescription: m.delete_location_group_description,
+    },
+    'cultural-phenomenon': {
+      id: 'culture', label: m.culture, icon: Drama, itemIcon: Sparkle, groupIcon: Sparkles, addIcon: FilePlus,
+      emptyMessage: m.no_cultural_phenomena, rootDropHint: m.remove_cultural_phenomenon_from_group,
+      addItem: m.add_cultural_phenomenon, addGroup: m.create_cultural_phenomenon_group,
+      itemTitle: m.cultural_phenomenon_title, groupTitle: m.cultural_phenomenon_group_title,
+      editItem: m.edit_cultural_phenomenon_title, editGroup: m.edit_cultural_phenomenon_group_title,
+      revealItem: m.reveal_cultural_phenomenon, revealGroup: m.reveal_cultural_phenomenon_group,
+      itemActions: m.cultural_phenomenon_actions, groupActions: m.cultural_phenomenon_group_actions,
+      deleteItem: m.delete_cultural_phenomenon_confirm, deleteGroup: m.delete_cultural_phenomenon_group_confirm,
+      deleteItemDescription: m.delete_cultural_phenomenon_description, deleteGroupDescription: m.delete_cultural_phenomenon_group_description,
     },
     artifact: {
       id: 'artifacts', label: m.artifacts, icon: Gem, itemIcon: Diamond, groupIcon: Gem, addIcon: DiamondPlus,
@@ -164,6 +179,12 @@
       groups: withUniqueMembers((project.locationGroups ?? []).map(({ locationIds, ...group }) => ({ ...group, memberIds: locationIds ?? [] }))),
       expanded: false,
     },
+    'cultural-phenomenon': {
+      items: project.culturalPhenomena ?? [],
+      groups: withUniqueMembers((project.culturalPhenomenonGroups ?? []).map(({ phenomenonIds, ...group }) =>
+        ({ ...group, memberIds: phenomenonIds ?? [] }))),
+      expanded: false,
+    },
     artifact: {
       items: project.artifacts ?? [],
       groups: withUniqueMembers((project.artifactGroups ?? []).map(({ artifactIds, ...group }) => ({ ...group, memberIds: artifactIds ?? [] }))),
@@ -182,11 +203,14 @@
   let characterTree = $derived(buildTree(characters, characterGroups, (folder) => folder.characterIds, workspaceOrder, 'character'));
   let locationTree = $derived(buildTree(titledSections.location.items, titledSections.location.groups,
     (folder) => folder.memberIds, workspaceOrder, 'location'));
+  let cultureTree = $derived(buildTree(titledSections['cultural-phenomenon'].items, titledSections['cultural-phenomenon'].groups,
+    (folder) => folder.memberIds, workspaceOrder, 'cultural-phenomenon'));
   let artifactTree = $derived(buildTree(titledSections.artifact.items, titledSections.artifact.groups,
     (folder) => folder.memberIds, workspaceOrder, 'artifact'));
   let historyTree = $derived(buildTree(titledSections['history-event'].items, titledSections['history-event'].groups,
     (folder) => folder.memberIds, workspaceOrder, 'history-event'));
-  let trees = $derived({ text: textTree, character: characterTree, location: locationTree, artifact: artifactTree, 'history-event': historyTree });
+  let trees = $derived({ text: textTree, character: characterTree, location: locationTree, 'cultural-phenomenon': cultureTree,
+    artifact: artifactTree, 'history-event': historyTree });
   let textsByID = $derived(textTree.itemsByID);
   let collectionsByID = $derived(textTree.foldersByID);
   let charactersByID = $derived(characterTree.itemsByID);
@@ -311,6 +335,7 @@
   const expandedCharacterGroups = new SvelteSet<string>();
   const expandedTitledGroups = {
     location: new SvelteSet<string>(),
+    'cultural-phenomenon': new SvelteSet<string>(),
     artifact: new SvelteSet<string>(),
     'history-event': new SvelteSet<string>(),
   };
@@ -397,6 +422,7 @@
   let newItemTitle = $state('');
   let newCharacterPosition: Point | undefined;
   const collectionImageHidden = $derived(hiddenFormSections.collection?.includes(imageFormSection) ?? false);
+  const isCultureGroupForm = $derived(creatingGroup && newItemKind === 'cultural-phenomenon');
   let newItemHeading = $derived(newItemKind === 'character'
     ? (creatingGroup ? m.create_character_group() : m.add_character())
     : (creatingGroup ? titledSectionOptions[newItemKind].addGroup() : titledSectionOptions[newItemKind].addItem()));
@@ -715,7 +741,10 @@
           $state.snapshot(titledSections.artifact.groups).map(({ memberIds, ...group }) => ({ ...group, artifactIds: memberIds })),
           $state.snapshot(titledSections['history-event'].items),
           $state.snapshot(titledSections['history-event'].groups).map(({ memberIds, ...group }) => ({ ...group, eventIds: memberIds })),
-          $state.snapshot(workspaceOrder), uploads, $state.snapshot(ideaNotes));
+          $state.snapshot(workspaceOrder), uploads, $state.snapshot(ideaNotes),
+          $state.snapshot(titledSections['cultural-phenomenon'].items),
+          $state.snapshot(titledSections['cultural-phenomenon'].groups).map(({ memberIds, ...group }) =>
+            ({ ...group, phenomenonIds: memberIds })));
         for (const id of uploads) pendingEntityImages.delete(id);
         savedEdits = savingEdits;
       }
@@ -817,8 +846,8 @@
     if (item && !item.trashed) return { kind: titledKind, id, parentId: id ? tree.parentByItem.get(id) : parentId };
   }
 
-  function expandFolderPath(section: 'text' | 'location', folderID: string) {
-    const expanded = section === 'text' ? expandedCollections : expandedTitledGroups.location;
+  function expandFolderPath(section: 'text' | 'location' | 'cultural-phenomenon', folderID: string) {
+    const expanded = section === 'text' ? expandedCollections : expandedTitledGroups[section];
     const { parentByFolder } = trees[section];
     for (let id = folderID; id; id = parentByFolder.get(id) ?? '') {
       expanded.add(id);
@@ -853,8 +882,8 @@
       const { kind } = titledSelection;
       titledSections[kind].expanded = true;
       if (activeTitledGroup) {
-        if (kind === 'location') {
-          expandFolderPath('location', activeTitledItem ? activeTitledGroup.id : locationTree.parentByFolder.get(activeTitledGroup.id) ?? '');
+        if (supportsNestedFolders(kind)) {
+          expandFolderPath(kind, activeTitledItem ? activeTitledGroup.id : trees[kind].parentByFolder.get(activeTitledGroup.id) ?? '');
         } else if (activeTitledItem) {
           expandedTitledGroups[kind].add(activeTitledGroup.id);
         }
@@ -1158,7 +1187,7 @@
     if (trashed) selectAfterTitledGroupRemoval(kind, branch, parentID);
     else {
       titledSections[kind].expanded = true;
-      if (kind === 'location') expandFolderPath(kind, locationTree.parentByFolder.get(id) ?? '');
+      if (supportsNestedFolders(kind)) expandFolderPath(kind, trees[kind].parentByFolder.get(id) ?? '');
     }
   }
 
@@ -1857,9 +1886,9 @@
       extraActions: [
         { value: 'add-item', label: options.addItem(), icon: options.addIcon, opensDialog: true,
           run: () => showAddNamedItem(kind, false, id) },
-        ...(kind === 'location' ? [
-          { value: 'add-location-group', label: options.addGroup(), icon: options.groupIcon, opensDialog: true,
-            run: () => showAddNamedItem('location', true, id) },
+        ...(supportsNestedFolders(kind) ? [
+          { value: 'add-subgroup', label: options.addGroup(), icon: options.groupIcon, opensDialog: true,
+            run: () => showAddNamedItem(kind, true, id) },
         ] : []),
         sortGroupAction(kind, id),
       ],
@@ -2191,7 +2220,7 @@
 {/snippet}
 
 {#snippet sectionHeader(kind: SectionKind, id: string, expanded: boolean,
-  dropHint: string, toggle: () => void, groupButtonIcon?: Snippet)}
+  dropHint: string, toggle: () => void, groupButtonIcon?: Snippet, itemButtonIcon?: Snippet)}
   {@const { label, icon: Icon } = sidebarSectionOptions[kind]}
   {@const actions = sectionCreationActions(kind)}
   <div class="texts-header">
@@ -2206,10 +2235,11 @@
     </button>
     <div class="texts-actions">
       {#each actions as action (action.value)}
+        {@const buttonIcon = action.value === 'group' ? groupButtonIcon : itemButtonIcon}
         <button class="icon-button" type="button" aria-label={action.label} title={action.label}
           onclick={action.run} disabled={leaving}>
-          {#if action.value === 'group' && groupButtonIcon}
-            {@render groupButtonIcon()}
+          {#if buttonIcon}
+            {@render buttonIcon()}
           {:else}
             <action.icon size={20} aria-hidden="true" />
           {/if}
@@ -2303,11 +2333,15 @@
   {@const { id, itemIcon: ItemIcon } = options}
   {@const rows = treeRows(kind)}
   {#snippet groupButtonIcon()}
-    {@render addGroupIcon(ItemIcon, `${id}-group-icon-mask`)}
+    {@render addEntityIcon(ItemIcon, `${id}-group-icon-mask`)}
+  {/snippet}
+  {#snippet itemButtonIcon()}
+    {@render addEntityIcon(ItemIcon)}
   {/snippet}
   <section class="sidebar-section" aria-labelledby={`${id}-heading`} hidden={hiddenSidebarSections.includes(kind)}>
     {@render sectionHeader(kind, id, section.expanded,
-      options.rootDropHint(), () => { section.expanded = !section.expanded; }, groupButtonIcon)}
+      options.rootDropHint(), () => { section.expanded = !section.expanded; },
+      groupButtonIcon, kind === 'cultural-phenomenon' ? itemButtonIcon : undefined)}
     <nav id={`${id}-list`} aria-labelledby={`${id}-heading`} hidden={!section.expanded}>
       <ul class="item-list">
         {@render titledRows(kind, rows)}
@@ -2319,17 +2353,19 @@
   </section>
 {/snippet}
 
-{#snippet addGroupIcon(Icon: typeof FileText, maskID: string)}
+{#snippet addEntityIcon(Icon: typeof FileText, maskID?: string)}
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <mask id={maskID}>
-      <rect width="24" height="24" fill="white" stroke="none" />
-      <Icon y={7} size={16} color="black" fill="black" strokeWidth={4.5} absoluteStrokeWidth overflow="visible" />
-    </mask>
-    <g mask={`url(#${maskID})`}>
-      <Icon x={5} size={16} strokeWidth={1.75} absoluteStrokeWidth />
-    </g>
-    <Icon y={7} size={16} strokeWidth={1.75} absoluteStrokeWidth />
+    {#if maskID}
+      <mask id={maskID}>
+        <rect width="24" height="24" fill="white" stroke="none" />
+        <Icon y={7} size={16} color="black" fill="black" strokeWidth={4.5} absoluteStrokeWidth overflow="visible" />
+      </mask>
+      <g mask={`url(#${maskID})`}>
+        <Icon x={5} size={16} strokeWidth={1.75} absoluteStrokeWidth />
+      </g>
+    {/if}
+    <Icon y={maskID ? 7 : 4} size={16} strokeWidth={1.75} absoluteStrokeWidth />
     <path d="M20 15v6m-3-3h6" />
   </svg>
 {/snippet}
@@ -2638,9 +2674,13 @@
   </form>
 </dialog>
 
-<dialog bind:this={addNamedItemDialog} aria-labelledby="named-item-dialog-title">
+<dialog bind:this={addNamedItemDialog} aria-labelledby="named-item-dialog-title"
+  aria-describedby={isCultureGroupForm ? 'named-item-dialog-hint' : undefined}>
   <form onsubmit={addNamedItem}>
-    <h2 id="named-item-dialog-title">{newItemHeading}</h2>
+    <h2 id="named-item-dialog-title" class:with-hint={isCultureGroupForm}>{newItemHeading}</h2>
+    {#if isCultureGroupForm}
+      <p class="named-item-dialog-hint" id="named-item-dialog-hint">{m.cultural_phenomenon_group_hint()}</p>
+    {/if}
     <div class="floating-field">
       <input class="floating-control" id="new-item-title" type="text" placeholder=" " bind:value={newItemTitle} autocomplete="off" required />
       <label class="floating-label" for="new-item-title">{newItemField}</label>
@@ -2662,6 +2702,9 @@
 </dialog>
 
 <style>
+  #named-item-dialog-title.with-hint { margin-bottom: 6px; }
+  .named-item-dialog-hint { margin: 0 0 24px; color: var(--muted); font-size: .875rem; }
+
   .workspace {
     --sidebar-resizer-width: 10px;
     position: relative;

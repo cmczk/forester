@@ -58,9 +58,11 @@ func openEditableProjectArchive(path string) (_ *editableProjectArchive, err err
 }
 
 type SaveOptions struct {
-	WorkspaceOrder map[string][]string
-	EntityImages   map[string]PreparedEntityImage
-	IdeaNotes      *[]IdeaNote // nil preserves the existing notes
+	WorkspaceOrder           map[string][]string
+	EntityImages             map[string]PreparedEntityImage
+	IdeaNotes                *[]IdeaNote                // nil preserves the existing notes
+	CulturalPhenomena        *[]CulturalPhenomenon      // nil preserves the existing phenomena
+	CulturalPhenomenonGroups *[]CulturalPhenomenonGroup // nil preserves the existing groups
 }
 
 func Save(path, revision string, texts []Text, collections []Collection, rootOrder []RootItem,
@@ -79,6 +81,8 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 	}
 	workspaceOrder := previous.WorkspaceOrder
 	ideaNotes := previous.IdeaNotes
+	culturalPhenomena := previous.CulturalPhenomena
+	culturalPhenomenonGroups := previous.CulturalPhenomenonGroups
 	var images map[string]PreparedEntityImage
 	if len(options) > 0 {
 		workspaceOrder = options[0].WorkspaceOrder
@@ -86,9 +90,15 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 		if options[0].IdeaNotes != nil {
 			ideaNotes = *options[0].IdeaNotes
 		}
+		if options[0].CulturalPhenomena != nil {
+			culturalPhenomena = *options[0].CulturalPhenomena
+		}
+		if options[0].CulturalPhenomenonGroups != nil {
+			culturalPhenomenonGroups = *options[0].CulturalPhenomenonGroups
+		}
 	}
 	metadata, err := makeManifest(previous.Title, texts, collections, rootOrder, characters, characterGroups, locations, locationGroups,
-		artifacts, artifactGroups, historyEvents, historyEventGroups, ideaNotes)
+		artifacts, artifactGroups, historyEvents, historyEventGroups, ideaNotes, culturalPhenomena, culturalPhenomenonGroups)
 	if err != nil {
 		return "", err
 	}

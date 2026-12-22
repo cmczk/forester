@@ -1,6 +1,6 @@
 import { getLocale } from './paraglide/runtime.js';
 
-export type SectionKind = 'text' | 'character' | 'location' | 'artifact' | 'history-event';
+export type SectionKind = 'text' | 'character' | 'location' | 'cultural-phenomenon' | 'artifact' | 'history-event';
 export type TreeItem = { id: string; trashed?: boolean; trashedWithParent?: boolean } & ({ title: string } | { name: string });
 export type TreeRow = { id: string; folder: boolean };
 export type ItemLocation = TreeRow & { section: SectionKind; parentID: string };
@@ -8,8 +8,8 @@ export type DropTarget = ItemLocation | { section: SectionKind; containerID: str
 export type DropPosition = 'before' | 'after' | 'inside';
 export type WorkspaceOrder = Record<string, string[]>;
 
-export function supportsNestedFolders(section: SectionKind): section is 'text' | 'location' {
-  return section === 'text' || section === 'location';
+export function supportsNestedFolders(section: SectionKind): section is 'text' | 'location' | 'cultural-phenomenon' {
+  return section === 'text' || section === 'location' || section === 'cultural-phenomenon';
 }
 
 export function itemTitle(item: TreeItem) {
