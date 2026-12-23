@@ -132,8 +132,10 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 			ID: "key", Title: "Ключ",
 			ShortDescription: "Запасной ключ от городских ворот.",
 			Description:      "Ключ выковал городской кузнец.\nНа бородке видна метка мастера.",
+			Owner:            &ArtifactOwner{Kind: ArtifactOwnerCharacter, ID: "anna"},
 		},
-		{ID: "ring", Title: "Кольцо", Trashed: true},
+		{ID: "ring", Title: "Кольцо", Owner: &ArtifactOwner{Kind: ArtifactOwnerCharacterGroup, ID: "friends"}, Trashed: true},
+		{ID: "coin", Title: "Монета"},
 	}
 	artifactGroups := []ArtifactGroup{
 		{
@@ -178,6 +180,20 @@ func TestEmptyProjectAcceptsTextsAndKeepsSharedFiles(t *testing.T) {
 		reopened.Project.Title != old.Project.Title || reopened.Revision != revision {
 		t.Fatalf("unexpected project after reopening: %+v", reopened)
 	}
+
+	artifacts[0].Owner = nil
+	if _, err := Save(path, reopened.Revision, texts, collections, order, characters, groups,
+		worldLocations, locationGroups, artifacts, artifactGroups, events, eventGroups); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(reopened.Artifacts, artifacts) {
+		t.Fatalf("unexpected artifacts after clearing owner: %+v", reopened.Artifacts)
+	}
+
 	updated, err := zip.OpenReader(path)
 	if err != nil {
 		t.Fatal(err)

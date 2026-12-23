@@ -6,6 +6,7 @@ export interface Artifact {
     "title": string;
     "shortDescription"?: string;
     "description"?: string;
+    "owner"?: ArtifactOwner | null;
     "imageId"?: string;
     "imageIds"?: string[] | null;
     "primaryImageId"?: string | null;
@@ -25,6 +26,21 @@ export interface ArtifactGroup {
     "trashed"?: boolean;
     "trashedWithParent"?: boolean;
 }
+
+export interface ArtifactOwner {
+    "kind": ArtifactOwnerKind;
+    "id": string;
+}
+
+export enum ArtifactOwnerKind {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    ArtifactOwnerCharacter = "character",
+    ArtifactOwnerCharacterGroup = "character-group",
+};
 
 export interface Character {
     "id": string;

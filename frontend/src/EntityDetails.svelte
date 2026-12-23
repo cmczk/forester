@@ -57,10 +57,12 @@
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import type { Snippet } from 'svelte';
   import type { Character } from '../bindings/changeme/internal/project';
+  import ChoiceMenu from './ChoiceMenu.svelte';
   import { imageFormSection } from './EntityImage.svelte';
   import PopupMenu from './PopupMenu.svelte';
 
-  let { entity, disabled = false, readOnly = false, hiddenSections = [], hiddenFields = [], image, hasPrimary = false, onVisibilityChange, onEdit, onResize }: {
+  let { entity, disabled = false, readOnly = false, hiddenSections = [], hiddenFields = [], image, hasPrimary = false, owner,
+    onVisibilityChange, onEdit, onResize }: {
     entity: Character | { title: string; shortDescription?: string; description?: string };
     disabled?: boolean;
     readOnly?: boolean;
@@ -68,6 +70,7 @@
     hiddenFields?: readonly string[];
     image?: Snippet;
     hasPrimary?: boolean;
+    owner?: { value: string; items: readonly { value: string; label: string }[]; onChoose: (value: string) => void };
     onVisibilityChange: (scope: FormVisibilityScope, hidden: string[]) => void;
     onEdit?: (field: EntityField, value: string) => void;
     onResize?: (field: EntityTextareaField, height: number) => void;
@@ -80,6 +83,8 @@
   let menu = $state.raw<{ x: number; y: number; trigger: HTMLElement; form: HTMLElement; section?: EntitySection }>();
   const menuID = $derived(`${fieldPrefix}-${menu?.section ? `${menu.section.id}-fields` : 'form-sections'}-menu`);
   const menuItems = $derived(menu?.section ? [
+    ...(owner && menu.section === generalSection
+      ? [{ value: 'owner', label: m.artifact_owner(), checked: !hiddenFields.includes('owner') }] : []),
     ...menu.section.fields.map(({ field, label }) => ({ value: field, label: label(), checked: !hiddenFields.includes(field) })),
     { value: 'hide', label: m.hide_section(), icon: EyeOff, separatorBefore: true },
   ] : [
@@ -166,6 +171,13 @@
       <h2 id={headingID}>{section.title()}<ChevronRight class="section-caret" size={18} aria-hidden="true" /></h2>
     </summary>
     <div class="entity-fields">
+      {#if owner && section === generalSection}
+        <div hidden={hiddenFields.includes('owner')}>
+          <ChoiceMenu id={`${fieldPrefix}-owner`} label={m.artifact_owner()} placeholder={m.artifact_owner_unspecified()}
+            items={owner.items} value={owner.value} disabled={disabled || readOnly} fullWidth
+            searchLabel={m.search_owners()} onChoose={owner.onChoose} />
+        </div>
+      {/if}
       {#each section.fields as { field, label } (field)}
         {@const id = `${fieldPrefix}-${field === 'shortDescription' ? 'short-description' : field}`}
         <div class="floating-field" hidden={hiddenFields.includes(field)}>

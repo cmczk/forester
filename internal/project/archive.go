@@ -417,7 +417,7 @@ func (metadata projectManifest) validateContents() error {
 	if err := validateCulture(metadata.CulturalPhenomena, metadata.CulturalPhenomenonGroups); err != nil {
 		return err
 	}
-	if err := validateArtifacts(metadata.Artifacts, metadata.ArtifactGroups); err != nil {
+	if err := validateArtifacts(metadata.Artifacts, metadata.ArtifactGroups, metadata.Characters, metadata.CharacterGroups); err != nil {
 		return err
 	}
 	if err := validateIdeaNotes(metadata.IdeaNotes); err != nil {

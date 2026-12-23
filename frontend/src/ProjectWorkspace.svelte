@@ -1,5 +1,6 @@
 <script lang="ts">
   import { m } from './paraglide/messages.js';
+  import { getLocale } from './paraglide/runtime.js';
   import { flushSync, onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import ArrowDownAZ from '@lucide/svelte/icons/arrow-down-a-z';
@@ -39,7 +40,7 @@
   import Users from '@lucide/svelte/icons/users';
   import { Events } from '@wailsio/runtime';
   import { ProjectService, type OpenedProject } from '../bindings/changeme/internal/desktop';
-  import { CollectionKind, TextKind, type Artifact, type Character, type CharacterGroup, type Collection,
+  import { ArtifactOwnerKind, CollectionKind, TextKind, type Artifact, type ArtifactOwner, type Character, type CharacterGroup, type Collection,
     type CharacterConnection, type CulturalPhenomenon, type HistoryEvent, type IdeaNote, type Location, type LocationGroup,
     type Text } from '../bindings/changeme/internal/project';
   import type { ProjectSelection } from '../bindings/changeme/internal/settings';
@@ -64,7 +65,7 @@
 
   type TitledItem = Location | CulturalPhenomenon | Artifact | HistoryEvent;
   type TitledGroup = Omit<LocationGroup, 'locationIds'> & { memberIds: string[] };
-  type TitledSection = { items: TitledItem[]; groups: TitledGroup[]; expanded: boolean };
+  type TitledSection<Item extends TitledItem = TitledItem> = { items: Item[]; groups: TitledGroup[]; expanded: boolean };
   type ItemWithImage = Collection | Character | CharacterGroup | TitledItem | TitledGroup;
   type WorkspaceItem = Text | ItemWithImage;
   type ImageReferences = { primaryImageId: string; imageIds: string[] };
@@ -171,9 +172,18 @@
   let characters = $state<Character[]>(project.characters ?? []);
   let characterGroups = $state<CharacterGroup[]>(uniqueMembers(project.characterGroups ?? [],
     (folder) => folder.characterIds, (folder, characterIds) => ({ ...folder, characterIds })));
+  const artifactOwners = $derived([
+    ...characters.map(({ id, name, trashed }) => ({
+      owner: { kind: ArtifactOwnerKind.ArtifactOwnerCharacter, id }, label: name, trashed,
+    })),
+    ...characterGroups.map(({ id, title, trashed }) => ({
+      owner: { kind: ArtifactOwnerKind.ArtifactOwnerCharacterGroup, id }, label: m.artifact_owner_group({ title }), trashed,
+    })),
+  ].map((item) => ({ ...item, value: artifactOwnerValue(item.owner) }))
+    .sort((a, b) => a.label.localeCompare(b.label, getLocale())));
   const withUniqueMembers = (groups: TitledGroup[]) =>
     uniqueMembers(groups, (group) => group.memberIds, (group, memberIds) => ({ ...group, memberIds }));
-  let titledSections = $state<Record<TitledKind, TitledSection>>({
+  let titledSections = $state<Record<TitledKind, TitledSection> & { artifact: TitledSection<Artifact> }>({
     location: {
       items: project.locations ?? [],
       groups: withUniqueMembers((project.locationGroups ?? []).map(({ locationIds, ...group }) => ({ ...group, memberIds: locationIds ?? [] }))),
@@ -626,6 +636,24 @@
     recordEdit();
   }
 
+  function artifactOwnerValue(owner: ArtifactOwner | null | undefined) {
+    return owner ? `${owner.kind}:${owner.id}` : '';
+  }
+
+  function artifactOwnerField(artifact: Artifact) {
+    const current = artifactOwnerValue(artifact.owner);
+    const owners = artifactOwners.filter(({ trashed, value }) => !trashed || value === current);
+    return {
+      value: current,
+      items: [{ value: '', label: m.artifact_owner_unspecified() }, ...owners],
+      onChoose(value: string) {
+        if (value === artifactOwnerValue(artifact.owner)) return;
+        artifact.owner = owners.find((item) => item.value === value)?.owner;
+        recordEdit();
+      },
+    };
+  }
+
   function imageReferencesOf(item: ItemWithImage): ImageReferences {
     const gallery = item.imageIds?.length ? item.imageIds : item.primaryImageId == null && item.imageId ? [item.imageId] : [];
     return { primaryImageId: item.primaryImageId ?? gallery[0] ?? '', imageIds: [...new Set(gallery)] };
@@ -1035,6 +1063,7 @@
     } else if (section === 'character') {
       for (const id of branch.folders) expandedCharacterGroups.delete(id);
       characterGroups = characterGroups.filter((folder) => !branch.folders.has(folder.id));
+      clearArtifactOwners(ArtifactOwnerKind.ArtifactOwnerCharacterGroup, branch.folders);
       removeCharacters(branch.items);
     } else {
       for (const id of branch.folders) expandedTitledGroups[section].delete(id);
@@ -1118,10 +1147,17 @@
 
   function removeCharacters(ids: ReadonlySet<string>) {
     characters = characters.filter((character) => !ids.has(character.id));
+    clearArtifactOwners(ArtifactOwnerKind.ArtifactOwnerCharacter, ids);
     for (const character of characters) {
       if (character.connections?.some(({ targetId }) => ids.has(targetId))) {
         character.connections = character.connections.filter(({ targetId }) => !ids.has(targetId));
       }
+    }
+  }
+
+  function clearArtifactOwners(kind: ArtifactOwnerKind, ids: ReadonlySet<string>) {
+    for (const artifact of titledSections.artifact.items) {
+      if (artifact.owner?.kind === kind && ids.has(artifact.owner.id)) artifact.owner = undefined;
     }
   }
 
@@ -2479,6 +2515,7 @@
           {#snippet formImage()}{@render entityPicture(item, entityItemIcon(kind), true)}{/snippet}
           <EntityDetails entity={item} readOnly disabled={leaving} hiddenSections={hiddenFormSections[kind] ?? undefined}
             hiddenFields={hiddenFormFields[kind] ?? undefined}
+            owner={kind === 'artifact' && 'title' in item ? artifactOwnerField(item) : undefined}
             image={imageIDsOf(item).length ? formImage : undefined} hasPrimary={!!imageReferencesOf(item).primaryImageId}
             onVisibilityChange={(scope, hidden) => changeFormVisibility(kind, scope, hidden)} />
         {/key}
@@ -2598,6 +2635,7 @@
           {#snippet formImage()}{@render entityPicture(entity, item ? entityItemIcon(entityKind) : entityGroupIcon(entityKind))}{/snippet}
           <EntityDetails {entity} disabled={leaving} hiddenSections={hiddenFormSections[formKind] ?? undefined}
             hiddenFields={hiddenFormFields[formKind] ?? undefined} image={formImage}
+            owner={entityKind === 'artifact' && activeTitledItem ? artifactOwnerField(activeTitledItem) : undefined}
             onVisibilityChange={(scope, hidden) => changeFormVisibility(formKind, scope, hidden)}
             onEdit={(field, value) => editEntityField(entity, field, value)}
             onResize={character && ((field, height) => resizeCharacterField(character, field, height))} />
