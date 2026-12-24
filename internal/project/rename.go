@@ -1,7 +1,6 @@
 package project
 
 import (
-	"archive/zip"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -41,27 +40,10 @@ func Rename(path, title string) (Project, error) {
 }
 
 func (source *editableProjectArchive) writeWithTitle(out io.Writer, title string) error {
-	data, err := readArchiveEntry(source.entries, manifestName, maxManifestSize)
-	if err != nil {
-		return err
-	}
-	var manifest map[string]json.RawMessage
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		return err
-	}
-	manifest["title"], _ = json.Marshal(title)
-	manifest["revision"], _ = json.Marshal(rand.Text())
-	updated, err := json.MarshalIndent(manifest, "", "  ")
-	if err != nil {
-		return err
-	}
-	var retained []*zip.File
-	for _, entry := range source.archive.File {
-		if entry.Name != manifestName {
-			retained = append(retained, entry)
-		}
-	}
-	return writeArchiveContents(out, updated, nil, retained, nil)
+	return source.writeWithManifest(out, func(manifest map[string]json.RawMessage) {
+		manifest["title"], _ = json.Marshal(title)
+		manifest["revision"], _ = json.Marshal(rand.Text())
+	})
 }
 
 func (source *editableProjectArchive) renameTo(destination string, write func(io.Writer) error) error {

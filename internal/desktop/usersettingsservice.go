@@ -47,6 +47,20 @@ func (s *UserSettingsService) SetLanguage(language string) error {
 	return nil
 }
 
+func (s *UserSettingsService) DefaultSidebarOnRight() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.user.DefaultSidebarOnRight
+}
+
+func (s *UserSettingsService) SetDefaultSidebarOnRight(onRight bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	user := s.user
+	user.DefaultSidebarOnRight = onRight
+	return s.save(user)
+}
+
 func (s *UserSettingsService) AutoPairBrackets() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

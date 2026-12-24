@@ -79,6 +79,7 @@ type Document struct {
 	Collections              []Collection
 	RootOrder                []RootItem
 	WorkspaceOrder           map[string][]string
+	SidebarOnRight           *bool
 	Characters               []Character
 	CharacterGroups          []CharacterGroup
 	Locations                []Location
@@ -113,6 +114,7 @@ type projectManifest struct {
 	Collections              []Collection              `json:"collections"`
 	RootOrder                []RootItem                `json:"rootOrder"`
 	WorkspaceOrder           map[string][]string       `json:"workspaceOrder,omitempty"`
+	SidebarOnRight           *bool                     `json:"sidebarOnRight,omitempty"`
 	Characters               []Character               `json:"characters,omitempty"`
 	CharacterGroups          []CharacterGroup          `json:"characterGroups,omitempty"`
 	Locations                []Location                `json:"locations,omitempty"`
@@ -546,6 +548,7 @@ func Open(path string) (Document, error) {
 		Collections:              metadata.Collections,
 		RootOrder:                metadata.RootOrder,
 		WorkspaceOrder:           metadata.WorkspaceOrder,
+		SidebarOnRight:           metadata.SidebarOnRight,
 		Characters:               metadata.Characters,
 		CharacterGroups:          metadata.CharacterGroups,
 		Locations:                metadata.Locations,

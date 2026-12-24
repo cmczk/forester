@@ -5,6 +5,7 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import ArrowDownAZ from '@lucide/svelte/icons/arrow-down-a-z';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Calendar from '@lucide/svelte/icons/calendar';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
@@ -30,6 +31,8 @@
   import MapPinned from '@lucide/svelte/icons/map-pinned';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
+  import PanelRightClose from '@lucide/svelte/icons/panel-right-close';
+  import PanelRightOpen from '@lucide/svelte/icons/panel-right-open';
   import Plus from '@lucide/svelte/icons/plus';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Search from '@lucide/svelte/icons/search';
@@ -90,7 +93,7 @@
     icon: typeof FileText;
     run: () => void;
   };
-  type SidebarMenuAction = SectionAction['value'] | SidebarSection | 'sort' | 'hide' | 'reset-order';
+  type SidebarMenuAction = SectionAction['value'] | SidebarSection | 'sort' | 'hide' | 'reset-order' | 'move-sidebar';
   type WorkspaceSelection = ProjectSelection & { kind: 'text' | 'collection' | GroupedItemKind | 'ideas' };
   const titledSectionOptions = {
     location: {
@@ -148,8 +151,9 @@
   const entityItemIcon = (kind: GroupedItemKind) => kind === 'character' ? User : titledSectionOptions[kind].itemIcon;
   const entityGroupIcon = (kind: GroupedItemKind) => kind === 'character' ? Users : titledSectionOptions[kind].groupIcon;
 
-  let { opened, autoPairBrackets, typewriterSound, onClose, onDirtyChange }: {
+  let { opened, defaultSidebarOnRight, autoPairBrackets, typewriterSound, onClose, onDirtyChange }: {
     opened: OpenedProject;
+    defaultSidebarOnRight: boolean;
     autoPairBrackets: boolean;
     typewriterSound: boolean;
     onClose: (quit: boolean) => Promise<void>;
@@ -371,6 +375,9 @@
   let workspaceWidth = $state(window.innerWidth);
   let sidebarWidth = $state(initialSidebarWidth);
   let savedSidebarWidth = initialSidebarWidth;
+  const initialSidebarOnRight = project.sidebarOnRight ?? untrack(() => defaultSidebarOnRight);
+  let sidebarOnRight = $state(initialSidebarOnRight);
+  let savedSidebarOnRight = initialSidebarOnRight;
   const initialHiddenSidebarSections = project.hiddenSidebarSections ?? [];
   let hiddenSidebarSections = $state.raw(initialHiddenSidebarSections);
   let savedHiddenSidebarSections = initialHiddenSidebarSections;
@@ -401,6 +408,10 @@
     return { value: section, label: label(), icon, checked: !hiddenSidebarSections.includes(section) };
   }));
   let sidebarToggleLabel = $derived(sidebarCollapsed ? m.expand_sidebar() : m.collapse_sidebar());
+  let SidebarToggleIcon = $derived(sidebarOnRight
+    ? (sidebarCollapsed ? PanelRightOpen : PanelRightClose)
+    : (sidebarCollapsed ? PanelLeftOpen : PanelLeftClose));
+  let sidebarResizeDirection = $derived(sidebarOnRight ? -1 : 1);
   let maxSidebarWidth = $derived(Math.min(560, Math.max(minSidebarWidth, workspaceWidth - 360)));
   let visibleSidebarWidth = $derived(Math.min(sidebarWidth, maxSidebarWidth));
   let sidebarDrag = $state.raw<{ handle: HTMLElement; pointerId: number; startX: number; startWidth: number }>();
@@ -487,7 +498,7 @@
       endSidebarDrag(event);
       return;
     }
-    resizeSidebar(sidebarDrag.startWidth + event.clientX - sidebarDrag.startX);
+    resizeSidebar(sidebarDrag.startWidth + sidebarResizeDirection * (event.clientX - sidebarDrag.startX));
   }
 
   function endSidebarDrag(event?: PointerEvent) {
@@ -564,8 +575,8 @@
   function resizeSidebarWithKey(event: KeyboardEvent) {
     let width: number;
     switch (event.key) {
-      case 'ArrowLeft': width = visibleSidebarWidth - 16; break;
-      case 'ArrowRight': width = visibleSidebarWidth + 16; break;
+      case 'ArrowLeft': width = visibleSidebarWidth - sidebarResizeDirection * 16; break;
+      case 'ArrowRight': width = visibleSidebarWidth + sidebarResizeDirection * 16; break;
       case 'Home': width = minSidebarWidth; break;
       case 'End': width = maxSidebarWidth; break;
       default: return;
@@ -588,7 +599,7 @@
   }
 
   function saveProjectSettings() {
-    if (editorZoom === savedEditorZoom && (sidebarDrag || sidebarWidth === savedSidebarWidth) &&
+    if (sidebarOnRight === savedSidebarOnRight && editorZoom === savedEditorZoom && (sidebarDrag || sidebarWidth === savedSidebarWidth) &&
         hiddenSidebarSections === savedHiddenSidebarSections && hiddenFormSections === savedHiddenFormSections &&
         hiddenFormFields === savedHiddenFormFields && sameSelection(lastSelection, savedSelection)) return settingsSave;
     settingsSave ??= writeProjectSettings().finally(() => { settingsSave = undefined; });
@@ -599,7 +610,11 @@
     settingsSaveError = '';
     try {
       while (true) {
-        if (editorZoom !== savedEditorZoom) {
+        if (sidebarOnRight !== savedSidebarOnRight) {
+          const onRight = sidebarOnRight;
+          await ProjectService.SetSidebarOnRight(project.project.path, onRight);
+          savedSidebarOnRight = onRight;
+        } else if (editorZoom !== savedEditorZoom) {
           const zoom = editorZoom;
           await ProjectService.SetEditorZoom(project.project.path, zoom);
           savedEditorZoom = zoom;
@@ -1704,6 +1719,10 @@
       sidebarToggle.focus({ preventScroll: true });
     } else if (value === 'sort') {
       if (section && section !== 'trash' && section !== 'ideas') sortContainer(section);
+    } else if (value === 'move-sidebar') {
+      endSidebarDrag();
+      sidebarOnRight = !sidebarOnRight;
+      void saveProjectSettings();
     } else if (value === 'reset-order') {
       if (workspaceOrder[sidebarOrderKey]) {
         delete workspaceOrder[sidebarOrderKey];
@@ -2506,17 +2525,14 @@
       <button class="sidebar-toggle icon-button" type="button" bind:this={sidebarToggle} aria-label={sidebarToggleLabel}
         title={`${sidebarToggleLabel} (${sidebarShortcut})`} aria-keyshortcuts={sidebarShortcut} aria-controls="project-texts"
         aria-expanded={!sidebarCollapsed} aria-haspopup="menu" onkeydown={showSidebarMenu} onclick={toggleSidebar}>
-        {#if sidebarCollapsed}
-          <PanelLeftOpen size={18} aria-hidden="true" />
-        {:else}
-          <PanelLeftClose size={18} aria-hidden="true" />
-        {/if}
+        <SidebarToggleIcon size={18} aria-hidden="true" />
       </button>
     </div>
   </aside>
 {/snippet}
 
-<div class="workspace" class:sidebar-collapsed={sidebarCollapsed} class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
+<div class="workspace" class:sidebar-on-right={sidebarOnRight} class:sidebar-collapsed={sidebarCollapsed}
+  class:resizing={sidebarDrag !== undefined} class:focus-mode={focusMode}
   bind:clientWidth={workspaceWidth} style:--sidebar-width={`${visibleSidebarWidth}px`}>
   <ProjectTimer projectPath={project.project.path} bind:this={projectTimer} onRestoreFocus={() => {
     if (focusMode) textEditor?.focusText();
@@ -2717,6 +2733,8 @@
       ] : [
         ...sidebarVisibilityActions,
         { value: 'reset-order', label: m.sort_sidebar_sections_default(), icon: ListRestart, separatorBefore: true },
+        { value: 'move-sidebar', label: sidebarOnRight ? m.move_sidebar_left() : m.move_sidebar_right(),
+          icon: sidebarOnRight ? ArrowLeft : ArrowRight, separatorBefore: true },
       ]}
       origin={sidebarMenu} onChoose={chooseSidebarAction} onDismiss={dismissSidebarMenu} />
   {/key}
@@ -2794,20 +2812,33 @@
 
   .workspace {
     --sidebar-resizer-width: 10px;
+    --sidebar-panel-width: calc(var(--sidebar-width) - var(--sidebar-resizer-width));
+    --sidebar-footer-bottom-inset: 10px;
     position: relative;
     display: grid;
-    grid-template-columns: calc(var(--sidebar-width) - var(--sidebar-resizer-width)) var(--sidebar-resizer-width) minmax(0, 1fr);
+    grid-template-areas: "timer timer timer" "sidebar divider content";
+    grid-template-columns: var(--sidebar-panel-width) var(--sidebar-resizer-width) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     height: calc(100dvh - var(--window-titlebar-height));
   }
-  .workspace > main { grid-area: -2 / -2 / -1 / -1; }
+  .sidebar-on-right {
+    grid-template-areas: "timer timer timer" "content divider sidebar";
+    grid-template-columns: minmax(0, 1fr) var(--sidebar-resizer-width) var(--sidebar-panel-width);
+  }
+  .workspace > main { grid-area: content; }
   .preview-hidden { visibility: hidden; }
-  .sidebar-collapsed, .focus-mode { grid-template-columns: minmax(0, 1fr); }
+  .sidebar-collapsed, .focus-mode {
+    grid-template-areas: "timer" "content";
+    grid-template-columns: minmax(0, 1fr);
+  }
   .sidebar-collapsed {
     --collapsed-sidebar-inset: 10px;
-    --workspace-form-inset: calc(var(--collapsed-sidebar-inset) + var(--control-height) + 10px);
+    --collapsed-sidebar-clearance: calc(var(--collapsed-sidebar-inset) + var(--control-height) + 10px);
   }
+  .sidebar-collapsed:not(.sidebar-on-right, .focus-mode) { --workspace-form-inset-start: var(--collapsed-sidebar-clearance); }
+  .sidebar-collapsed.sidebar-on-right:not(.focus-mode) { --workspace-form-inset-end: var(--collapsed-sidebar-clearance); }
   .sidebar {
+    grid-area: sidebar;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -2817,10 +2848,15 @@
   .sidebar[hidden], .item-header[hidden] { display: none; }
   .sidebar-collapsed .sidebar {
     position: absolute;
+    grid-area: auto;
     z-index: 2;
     inset-inline-start: var(--collapsed-sidebar-inset);
-    inset-block-end: 20px;
+    inset-block-end: var(--sidebar-footer-bottom-inset);
     background: transparent;
+  }
+  .sidebar-collapsed.sidebar-on-right .sidebar {
+    inset-inline-start: auto;
+    inset-inline-end: var(--collapsed-sidebar-inset);
   }
   .back {
     display: flex;
@@ -2844,13 +2880,16 @@
     display: flex;
     flex: none;
     gap: 8px;
-    margin-block: auto 10px;
+    margin-block: auto var(--sidebar-footer-bottom-inset);
     margin-inline: 16px;
   }
   .sidebar-footer button { color: var(--accent); }
   .sidebar-footer .sidebar-toggle { margin-inline-start: auto; }
+  .sidebar-on-right .sidebar-footer { flex-direction: row-reverse; }
+  .sidebar-on-right .sidebar-footer .sidebar-toggle { margin-inline: 0 auto; }
   .sidebar-collapsed .sidebar-footer { margin: 0; }
   .sidebar-resizer {
+    grid-area: divider;
     display: grid;
     place-items: center;
     background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat var(--inset);
@@ -3090,8 +3129,7 @@
   }
 
   @media (max-width: 680px) {
-    .workspace:not(.sidebar-collapsed, .focus-mode) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
-    .workspace:not(.sidebar-collapsed, .focus-mode) .sidebar { max-height: 36vh; border-bottom: 1px solid var(--border); }
+    .workspace { --sidebar-resizer-width: 0px; }
     .sidebar-resizer { display: none; }
     .back { margin-top: 10px; }
     .sidebar-texts { padding-block: 10px; }

@@ -7,9 +7,12 @@
   import { m } from './paraglide/messages.js';
   import { getLocale, type Locale } from './paraglide/runtime.js';
 
-  let { onBack, onLanguageChange, autoPairBrackets, onAutoPairBracketsChange, typewriterSound, onTypewriterSoundChange }: {
+  let { onBack, onLanguageChange, defaultSidebarOnRight, onDefaultSidebarOnRightChange,
+    autoPairBrackets, onAutoPairBracketsChange, typewriterSound, onTypewriterSoundChange }: {
     onBack: () => void;
     onLanguageChange: () => void;
+    defaultSidebarOnRight: boolean;
+    onDefaultSidebarOnRightChange: (onRight: boolean) => void;
     autoPairBrackets: boolean;
     onAutoPairBracketsChange: (enabled: boolean) => void;
     typewriterSound: boolean;
@@ -21,10 +24,16 @@
     { value: 'be', label: 'Беларуская', lang: 'be' },
     { value: 'pl', label: 'Polski', lang: 'pl' },
   ] as const;
+  type SidebarPosition = 'left' | 'right';
+  const sidebarPositions = $derived([
+    { value: 'left', label: m.sidebar_position_left() },
+    { value: 'right', label: m.sidebar_position_right() },
+  ] as const);
   let heading: HTMLHeadingElement;
   let languageMenu: { focus: () => void };
+  let sidebarPositionMenu: { focus: () => void };
   let saving = $state(false);
-  let saveFailed = $state<'language' | 'brackets' | 'typewriterSound'>();
+  let saveFailed = $state<'language' | 'sidebarPosition' | 'brackets' | 'typewriterSound'>();
 
   onMount(() => heading.focus());
 
@@ -44,6 +53,25 @@
       saving = false;
       await tick();
       languageMenu.focus();
+    }
+  }
+
+  async function changeDefaultSidebarPosition(position: SidebarPosition) {
+    const onRight = position === 'right';
+    if (saving || onRight === defaultSidebarOnRight) return;
+
+    saving = true;
+    saveFailed = undefined;
+    try {
+      await UserSettingsService.SetDefaultSidebarOnRight(onRight);
+      onDefaultSidebarOnRightChange(onRight);
+    } catch (error) {
+      saveFailed = 'sidebarPosition';
+      console.error(m.default_sidebar_position_save_failed(), error);
+    } finally {
+      saving = false;
+      await tick();
+      sidebarPositionMenu.focus();
     }
   }
 
@@ -92,12 +120,24 @@
     <h2 id="general-settings-title">{m.general_settings()}</h2>
     <div class="setting">
       <label for="interface-language">{m.language()}</label>
-      <div class="language-choice">
+      <div class="setting-choice">
         <ChoiceMenu bind:this={languageMenu} id="interface-language" label={m.language()} placeholder={m.language()}
           items={languages} value={getLocale()} disabled={saving} floatingLabel={false} fullWidth alignRight onChoose={changeLanguage} />
       </div>
     </div>
     {#if saveFailed === 'language'}<p class="error" role="alert">{m.language_save_failed()}</p>{/if}
+  </section>
+  <section aria-labelledby="project-settings-title">
+    <h2 id="project-settings-title">{m.projects()}</h2>
+    <div class="setting">
+      <label for="default-sidebar-position">{m.default_sidebar_position()}</label>
+      <div class="setting-choice">
+        <ChoiceMenu bind:this={sidebarPositionMenu} id="default-sidebar-position" label={m.default_sidebar_position()}
+          placeholder={m.default_sidebar_position()} items={sidebarPositions} value={defaultSidebarOnRight ? 'right' : 'left'}
+          disabled={saving} floatingLabel={false} fullWidth alignRight onChoose={changeDefaultSidebarPosition} />
+      </div>
+    </div>
+    {#if saveFailed === 'sidebarPosition'}<p class="error" role="alert">{m.default_sidebar_position_save_failed()}</p>{/if}
   </section>
   <section aria-labelledby="editor-settings-title">
     <h2 id="editor-settings-title">{m.editor_settings()}</h2>
@@ -145,7 +185,7 @@
 
   .setting ~ .setting { margin-top: 8px; }
 
-  .language-choice {
+  .setting-choice {
     width: min(100%, 190px);
   }
 

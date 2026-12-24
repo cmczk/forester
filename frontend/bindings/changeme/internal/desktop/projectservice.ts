@@ -143,6 +143,10 @@ export function SetLastSelection(path: string, selection: settings$0.ProjectSele
     return $Call.ByID(909617192, path, selection);
 }
 
+export function SetSidebarOnRight(path: string, onRight: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1638131611, path, onRight);
+}
+
 export function SetSidebarWidth(path: string, width: number): $CancellablePromise<void> {
     return $Call.ByID(4156599330, path, width);
 }

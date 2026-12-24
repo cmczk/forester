@@ -212,7 +212,8 @@
     min-height: 0;
     overflow: auto;
     padding: 20px clamp(16px, 3vw, 36px) 28px;
-    padding-inline-start: var(--workspace-form-inset, clamp(16px, 3vw, 36px));
+    padding-inline-start: var(--workspace-form-inset-start, clamp(16px, 3vw, 36px));
+    padding-inline-end: var(--workspace-form-inset-end, clamp(16px, 3vw, 36px));
   }
   .entity-form {
     display: grid;

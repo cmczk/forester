@@ -79,6 +79,28 @@ func TestAutoPairBracketsPersistsAlongsideLanguage(t *testing.T) {
 	}
 }
 
+func TestDefaultSidebarPositionPersists(t *testing.T) {
+	initialLocale := i18n.Locale()
+	t.Cleanup(func() { i18n.SetLocale(initialLocale) })
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"language":"ru","autoPairBrackets":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	service := newUserSettingsService(path)
+	if service.DefaultSidebarOnRight() {
+		t.Fatal("sidebar should default to the left for older settings")
+	}
+	for _, onRight := range []bool{true, false} {
+		if err := service.SetDefaultSidebarOnRight(onRight); err != nil {
+			t.Fatal(err)
+		}
+		service = newUserSettingsService(path)
+		if service.DefaultSidebarOnRight() != onRight || service.Language() != "ru" || !service.AutoPairBrackets() {
+			t.Fatalf("sidebar position did not persist alongside user settings: %+v", service.user)
+		}
+	}
+}
+
 func TestRandomIdeaVisibilityPersistsAlongsideUserSettings(t *testing.T) {
 	initialLocale := i18n.Locale()
 	t.Cleanup(func() { i18n.SetLocale(initialLocale) })

@@ -57,6 +57,7 @@ type OpenedProject struct {
 	Revision                 string                            `json:"revision"`
 	EditorZoom               int                               `json:"editorZoom"`
 	SidebarWidth             int                               `json:"sidebarWidth"`
+	SidebarOnRight           *bool                             `json:"sidebarOnRight,omitempty"`
 	HiddenSidebarSections    []string                          `json:"hiddenSidebarSections,omitempty"`
 	HiddenFormSections       map[string][]string               `json:"hiddenFormSections,omitempty"`
 	HiddenFormFields         map[string][]string               `json:"hiddenFormFields,omitempty"`
@@ -359,6 +360,12 @@ func validSidebarWidth(width int) bool {
 	return width >= minSidebarWidth && width <= maxSidebarWidth
 }
 
+func (s *ProjectService) SetSidebarOnRight(path string, onRight bool) error {
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
+	return project.SetSidebarOnRight(path, onRight)
+}
+
 func (s *ProjectService) SetHiddenSidebarSections(path string, sections []string) error {
 	return s.updateProjectSettings(path, func(preferences *settings.Project) {
 		preferences.HiddenSidebarSections = sections
@@ -589,6 +596,7 @@ func (s *ProjectService) remember(document project.Document, isNew bool) OpenedP
 		HistoryEvents: document.HistoryEvents, HistoryEventGroups: document.HistoryEventGroups,
 		IdeaNotes: document.IdeaNotes,
 		Revision:  document.Revision, EditorZoom: defaultEditorZoom, SidebarWidth: defaultSidebarWidth,
+		SidebarOnRight: document.SidebarOnRight,
 	}
 	var warnings []string
 	if isNew {

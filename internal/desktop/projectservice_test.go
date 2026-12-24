@@ -409,6 +409,55 @@ func TestRecentProjectModificationTimeFollowsArchiveSaves(t *testing.T) {
 	}
 }
 
+func TestSidebarPlacementTravelsWithProjectArchive(t *testing.T) {
+	directory := t.TempDir()
+	service := newProjectService(directory, filepath.Join(directory, "recent.json"))
+	opened, err := service.Create("World", directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened.SidebarOnRight != nil {
+		t.Fatal("new project has a sidebar position override")
+	}
+	path := opened.Project.Path
+	if err := service.SetSidebarOnRight(path, true); err != nil {
+		t.Fatal(err)
+	}
+	texts := []project.Text{{ID: "story", Title: "Story", Kind: project.TextKindShortStory, HTML: "<p>Story</p>"}}
+	revision, err := service.Save(path, opened.Revision, texts, opened.Collections, []project.RootItem{{ID: "story"}},
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	copiedDirectory := t.TempDir()
+	copiedPath := filepath.Join(copiedDirectory, filepath.Base(path))
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(copiedPath, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	restarted := newProjectService(copiedDirectory, filepath.Join(copiedDirectory, "recent.json"))
+	copied, err := restarted.Open(copiedPath)
+	if err != nil || copied.SidebarOnRight == nil || !*copied.SidebarOnRight {
+		t.Fatalf("copied project did not keep its right sidebar: %+v, %v", copied, err)
+	}
+	if err := restarted.SetSidebarOnRight(copiedPath, false); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := restarted.Open(copiedPath)
+	if err != nil || reopened.SidebarOnRight == nil || *reopened.SidebarOnRight ||
+		reopened.Revision != revision || !reflect.DeepEqual(reopened.Texts, texts) {
+		t.Fatalf("reopened project after switching to the left: %+v, %v", reopened, err)
+	}
+	original, err := restarted.Open(path)
+	if err != nil || original.SidebarOnRight == nil || !*original.SidebarOnRight {
+		t.Fatalf("original project did not keep its right sidebar: %+v, %v", original, err)
+	}
+}
+
 func TestProjectSettingsPersistPerProjectAcrossSessions(t *testing.T) {
 	directory := t.TempDir()
 	recentPath := filepath.Join(directory, "recent.json")

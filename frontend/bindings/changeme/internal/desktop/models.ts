@@ -34,6 +34,7 @@ export interface OpenedProject {
     "revision": string;
     "editorZoom": number;
     "sidebarWidth": number;
+    "sidebarOnRight"?: boolean | null;
     "hiddenSidebarSections"?: string[] | null;
     "hiddenFormSections"?: { [_ in string]?: string[] | null } | null;
     "hiddenFormFields"?: { [_ in string]?: string[] | null } | null;

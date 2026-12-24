@@ -2,6 +2,7 @@ package project
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -103,6 +104,7 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 		return "", err
 	}
 	metadata.WorkspaceOrder = workspaceOrder
+	metadata.SidebarOnRight = previous.SidebarOnRight
 	added, err := source.prepareEntityImages(metadata, images)
 	if err != nil {
 		return "", err
@@ -128,6 +130,46 @@ func Save(path, revision string, texts []Text, collections []Collection, rootOrd
 		return "", err
 	}
 	return metadata.Revision, nil
+}
+
+func SetSidebarOnRight(path string, onRight bool) error {
+	source, err := openEditableProjectArchive(path)
+	if err != nil {
+		return err
+	}
+	defer source.file.Close()
+	if saved := source.manifest.SidebarOnRight; saved != nil && *saved == onRight {
+		return nil
+	}
+	// Sidebar placement is independent of the content revision.
+	return source.replace(func(out io.Writer) error {
+		return source.writeWithManifest(out, func(manifest map[string]json.RawMessage) {
+			manifest["sidebarOnRight"], _ = json.Marshal(onRight)
+		})
+	})
+}
+
+func (source *editableProjectArchive) writeWithManifest(out io.Writer, update func(map[string]json.RawMessage)) error {
+	data, err := readArchiveEntry(source.entries, manifestName, maxManifestSize)
+	if err != nil {
+		return err
+	}
+	var manifest map[string]json.RawMessage
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return err
+	}
+	update(manifest)
+	updated, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return err
+	}
+	var retained []*zip.File
+	for _, entry := range source.archive.File {
+		if entry.Name != manifestName {
+			retained = append(retained, entry)
+		}
+	}
+	return writeArchiveContents(out, updated, nil, retained, nil)
 }
 
 func (source *editableProjectArchive) replace(write func(io.Writer) error) error {

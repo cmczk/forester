@@ -9,6 +9,10 @@ export function AutoPairBrackets(): $CancellablePromise<boolean> {
     return $Call.ByID(1204023199);
 }
 
+export function DefaultSidebarOnRight(): $CancellablePromise<boolean> {
+    return $Call.ByID(1768244639);
+}
+
 export function Language(): $CancellablePromise<string> {
     return $Call.ByID(194018907);
 }
@@ -19,6 +23,10 @@ export function RandomIdeaHidden(): $CancellablePromise<boolean> {
 
 export function SetAutoPairBrackets(enabled: boolean): $CancellablePromise<void> {
     return $Call.ByID(200607769, enabled);
+}
+
+export function SetDefaultSidebarOnRight(onRight: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2727690065, onRight);
 }
 
 export function SetLanguage(language: string): $CancellablePromise<void> {

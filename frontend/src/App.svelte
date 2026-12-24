@@ -52,6 +52,7 @@
     timeStyle: 'short',
   }));
   let settingsOpen = $state(false);
+  let defaultSidebarOnRight = $state(false);
   let autoPairBrackets = $state(false);
   let typewriterSound = $state(false);
   let settingsButton = $state<HTMLButtonElement>();
@@ -98,6 +99,7 @@
   onMount(async () => {
     const userSettings = await Promise.allSettled([
       UserSettingsService.Language().then(applyLanguage),
+      UserSettingsService.DefaultSidebarOnRight().then((onRight) => { defaultSidebarOnRight = onRight; }),
       UserSettingsService.AutoPairBrackets().then((enabled) => { autoPairBrackets = enabled; }),
       UserSettingsService.TypewriterSound().then((enabled) => { typewriterSound = enabled; }),
       UserSettingsService.RandomIdeaHidden().then((hidden) => { randomIdeaHidden = hidden; }),
@@ -458,10 +460,11 @@
 <WindowTitleBar title={windowTitle} />
 
 {#if current}
-  <ProjectWorkspace opened={current} {autoPairBrackets} {typewriterSound} onClose={closeProject}
+  <ProjectWorkspace opened={current} {defaultSidebarOnRight} {autoPairBrackets} {typewriterSound} onClose={closeProject}
     onDirtyChange={(dirty) => { projectDirty = dirty; }} />
 {:else if settingsOpen}
-  <UserSettings onBack={closeSettings} onLanguageChange={refreshLanguage} {autoPairBrackets} {typewriterSound}
+  <UserSettings onBack={closeSettings} onLanguageChange={refreshLanguage} {defaultSidebarOnRight} {autoPairBrackets} {typewriterSound}
+    onDefaultSidebarOnRightChange={(onRight) => { defaultSidebarOnRight = onRight; }}
     onAutoPairBracketsChange={(enabled) => { autoPairBrackets = enabled; }}
     onTypewriterSoundChange={(enabled) => { typewriterSound = enabled; }} />
 {:else}

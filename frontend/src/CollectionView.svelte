@@ -99,7 +99,8 @@
     min-height: 0;
     overflow: auto;
     padding: 18px clamp(16px, 3vw, 36px);
-    padding-inline-start: var(--workspace-form-inset, clamp(16px, 3vw, 36px));
+    padding-inline-start: var(--workspace-form-inset-start, clamp(16px, 3vw, 36px));
+    padding-inline-end: var(--workspace-form-inset-end, clamp(16px, 3vw, 36px));
   }
   .collection-view[data-item-drop='inside'] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface-hover); }
   .collection-body:not(.item-with-image) { max-width: 56rem; }
