@@ -44,18 +44,21 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
+  import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import Pencil from '@lucide/svelte/icons/pencil';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Trash from '@lucide/svelte/icons/trash';
   import PopupMenu from './PopupMenu.svelte';
+  import type { createSectionDrag } from './itemDrag';
   import { nextSidebarRow } from './sidebarNavigation';
 
-  let { sources, activeItem, sectionIcon: SectionIcon, sidebarCollapsed, hidden, disabled, onOpen, onChange, onRestore,
+  let { sources, activeItem, sectionIcon: SectionIcon, sidebarCollapsed, sectionDrag, hidden, disabled, onOpen, onChange, onRestore,
     onFocusSidebar, onSectionMenu, children }: {
     sources: readonly TrashSource[];
     activeItem?: TrashItemRef;
     sectionIcon: typeof FileText;
     sidebarCollapsed: boolean;
+    sectionDrag: ReturnType<typeof createSectionDrag<'trash'>>;
     hidden: boolean;
     disabled: boolean;
     onOpen: (target: TrashItemRef) => void;
@@ -269,13 +272,15 @@
 {/snippet}
 
 {#snippet section()}
-  <section class="sidebar-trash" aria-labelledby="trash-heading" {hidden}>
-    <div class="texts-header">
+  <section aria-labelledby="trash-heading" {hidden}>
+    <div class="texts-header" {...sectionDrag.target('trash', disabled)}>
       <button class="texts-toggle" id="trash-heading" type="button" data-ripple-parent aria-expanded={expanded} bind:this={heading}
         aria-controls="trash-list" aria-haspopup="menu" oncontextmenu={onSectionMenu} onkeydown={onSectionMenu}
+        {...sectionDrag.source('trash', disabled)}
         onclick={() => { expanded = !expanded; }}>
         <SectionIcon size={16} aria-hidden="true" />
         <span>{m.trash()}</span>
+        <GripVertical class="item-grip" size={14} aria-hidden="true" />
       </button>
       <div class="texts-actions">
         <button class="icon-button" type="button" title={m.restore_all()} aria-label={m.restore_all()}
@@ -328,7 +333,6 @@
 </dialog>
 
 <style>
-  .sidebar-trash { margin-top: 12px; }
   .trash-row { display: flex; align-items: center; gap: 2px; }
   .trash-row .item-button { flex: 1; padding-inline-end: 4px; }
   .trash-row .item-button[aria-current='true'] {

@@ -1,8 +1,8 @@
 import { createAttachmentKey } from 'svelte/attachments';
 import { dropParent, rowKey, supportsNestedFolders, type DropPosition, type DropTarget, type ItemLocation } from './workspaceTree';
 
-type PointerDrag = {
-  item: ItemLocation;
+type PointerDrag<Source> = {
+  item: Source;
   row: HTMLElement;
   pointerID: number;
   startX: number;
@@ -16,8 +16,53 @@ export function createItemDrag(
   canMove: (source: ItemLocation, target: DropTarget, position: DropPosition) => boolean,
   onMove: (source: ItemLocation, target: DropTarget, position: DropPosition) => void,
 ) {
-  const targets = new WeakMap<HTMLElement, DropTarget>();
-  let drag: PointerDrag | undefined;
+  const drag = createPointerDrag<ItemLocation, DropTarget>('item', (source, row, target, element, y) => {
+    if (source.section !== target.section) return;
+    let position: DropPosition;
+    if ('containerID' in target) {
+      position = 'inside';
+    } else {
+      if (rowKey(source) === rowKey(target)) return;
+      const bounds = element.getBoundingClientRect();
+      const fraction = (y - bounds.top) / bounds.height;
+      position = fraction < 0.5 ? 'before' : 'after';
+      if (fraction >= 0.3 && fraction <= 0.7) {
+        if (target.folder && (!source.folder || supportsNestedFolders(source.section))) position = 'inside';
+        // At the center of a sibling row, move it past that sibling in the direction of the drag.
+        else if (element.closest('ul') === row.closest('ul')) position = bounds.top < row.getBoundingClientRect().top ? 'before' : 'after';
+      }
+    }
+    if (position === 'inside' && dropParent(target, position) === source.parentID) return;
+    if (canMove(source, target, position)) return position;
+  }, onMove);
+
+  function row(location: ItemLocation, disabled: boolean) {
+    return { ...drag.target(location, disabled), ...drag.source(location, disabled) };
+  }
+
+  return { ...drag, row };
+}
+
+export function createSectionDrag<Section extends string>(
+  onMove: (source: Section, target: Section, position: 'before' | 'after') => void,
+) {
+  return createPointerDrag<Section, Section, 'before' | 'after'>('section', (source, row, target, element, y) => {
+    if (source === target) return;
+    const bounds = element.getBoundingClientRect();
+    const fraction = (y - bounds.top) / bounds.height;
+    if (fraction >= 0.3 && fraction <= 0.7) return bounds.top < row.getBoundingClientRect().top ? 'before' : 'after';
+    return fraction < 0.5 ? 'before' : 'after';
+  }, onMove);
+}
+
+function createPointerDrag<Source, Target, Position extends DropPosition = DropPosition>(
+  kind: 'item' | 'section',
+  positionAt: (source: Source, row: HTMLElement, target: Target, element: HTMLElement, y: number) => Position | undefined,
+  onMove: (source: Source, target: Target, position: Position) => void,
+) {
+  const targets = new WeakMap<HTMLElement, Target>();
+  const targetSelector = `[data-item-target="${kind}"]`;
+  let drag: PointerDrag<Source> | undefined;
   let highlighted: HTMLElement | undefined;
   let scrollFrame = 0;
   let suppressClick = false;
@@ -37,38 +82,21 @@ export function createItemDrag(
     if (previous.row.hasPointerCapture(previous.pointerID)) previous.row.releasePointerCapture(previous.pointerID);
   }
 
-  function positionAt(element: HTMLElement, target: DropTarget, active: PointerDrag, y: number): DropPosition | undefined {
-    if (active.item.section !== target.section) return;
-    if ('containerID' in target) return 'inside';
-    if (rowKey(active.item) === rowKey(target)) return;
-
-    const bounds = element.getBoundingClientRect();
-    const fraction = (y - bounds.top) / bounds.height;
-    if (fraction >= 0.3 && fraction <= 0.7) {
-      if (target.folder && (!active.item.folder || supportsNestedFolders(active.item.section))) return 'inside';
-      // At the center of a sibling row, move it past that sibling in the direction of the drag.
-      if (element.closest('ul') === active.row.closest('ul')) {
-        return bounds.top < active.row.getBoundingClientRect().top ? 'before' : 'after';
-      }
-    }
-    return fraction < 0.5 ? 'before' : 'after';
-  }
-
   function targetAt(x: number, y: number) {
-    return document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-item-target]');
+    return document.elementFromPoint(x, y)?.closest<HTMLElement>(targetSelector);
   }
 
-  function dropAt(active: PointerDrag, x: number, y: number) {
+  function dropAt(active: PointerDrag<Source>, x: number, y: number) {
     // The gaps between rows belong to their nearest drop edge.
     const element = targetAt(x, y) ?? targetAt(x, y - 4) ?? targetAt(x, y + 4);
-    const target = element && targets.get(element);
-    if (!element || !target) return;
-    const position = positionAt(element, target, active, y);
-    if (!position || (position === 'inside' && dropParent(target, position) === active.item.parentID)) return;
-    if (canMove(active.item, target, position)) return { element, target, position };
+    if (!element) return;
+    const target = targets.get(element);
+    if (target === undefined) return;
+    const position = positionAt(active.item, active.row, target, element, y);
+    if (position) return { element, target, position };
   }
 
-  function preview(active: PointerDrag, x: number, y: number) {
+  function preview(active: PointerDrag<Source>, x: number, y: number) {
     const next = dropAt(active, x, y);
     if (next?.element !== highlighted) clearHighlight();
     if (next) {
@@ -90,9 +118,9 @@ export function createItemDrag(
     });
   }
 
-  function target(location: DropTarget, disabled: boolean) {
+  function target(location: Target, disabled: boolean) {
     return {
-      'data-item-target': disabled ? undefined : '',
+      'data-item-target': disabled ? undefined : kind,
       [attachTarget]: (element: HTMLElement) => {
         if (disabled) return;
         targets.set(element, location);
@@ -101,9 +129,8 @@ export function createItemDrag(
     };
   }
 
-  function row(location: ItemLocation, disabled: boolean) {
+  function source(location: Source, disabled: boolean) {
     return {
-      ...target(location, disabled),
       'data-item-draggable': disabled ? undefined : '',
       onpointerdown(event: PointerEvent & { currentTarget: HTMLElement }) {
         if (disabled || drag || event.button !== 0 || !event.isPrimary) return;
@@ -163,5 +190,5 @@ export function createItemDrag(
     event.stopPropagation();
   }
 
-  return { finish, move, release, cancel, escape, resetClick, preventDragClick, row, target };
+  return { finish, move, release, cancel, escape, resetClick, preventDragClick, source, target };
 }

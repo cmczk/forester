@@ -24,6 +24,7 @@
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LibraryBig from '@lucide/svelte/icons/library-big';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
+  import ListRestart from '@lucide/svelte/icons/list-restart';
   import MapPin from '@lucide/svelte/icons/map-pin';
   import MapPinPlus from '@lucide/svelte/icons/map-pin-plus';
   import MapPinned from '@lucide/svelte/icons/map-pinned';
@@ -58,7 +59,7 @@
   import TextExport from './TextExport.svelte';
   import ProjectTrash, { renameShortcut, type TrashItemRef, type TrashMenuEvent, type TrashSource } from './ProjectTrash.svelte';
   import TextEditor, { type TextHeading } from './TextEditor.svelte';
-  import { createItemDrag } from './itemDrag';
+  import { createItemDrag, createSectionDrag } from './itemDrag';
   import { buildTree, containerKey, dropParent, folderBranch, itemTitle, rowKey, supportsNestedFolders, uniqueMembers,
     type DropPosition, type DropTarget, type ItemLocation, type SectionKind, type TreeRow, type WorkspaceOrder } from './workspaceTree';
   import { nextSidebarRow } from './sidebarNavigation';
@@ -78,6 +79,7 @@
   };
   const titledKinds = ['location', 'cultural-phenomenon', 'artifact', 'history-event'] as const;
   const sidebarSections = ['text', 'character', ...titledKinds, 'ideas', 'trash'] as const;
+  const sidebarOrderKey = 'sidebar';
   type TitledKind = typeof titledKinds[number];
   type SidebarSection = typeof sidebarSections[number];
   type GroupedItemKind = 'character' | TitledKind;
@@ -88,7 +90,7 @@
     icon: typeof FileText;
     run: () => void;
   };
-  type SidebarMenuAction = SectionAction['value'] | SidebarSection | 'sort' | 'hide';
+  type SidebarMenuAction = SectionAction['value'] | SidebarSection | 'sort' | 'hide' | 'reset-order';
   type WorkspaceSelection = ProjectSelection & { kind: 'text' | 'collection' | GroupedItemKind | 'ideas' };
   const titledSectionOptions = {
     location: {
@@ -342,6 +344,7 @@
   const expandedTexts = new SvelteSet<string>();
   const textHeadings = new SvelteMap<string, TextHeading[]>();
   const itemDrag = createItemDrag(canDropItem, dropItem);
+  const sectionDrag = createSectionDrag<SidebarSection>(moveSidebarSection);
   const expandedCharacterGroups = new SvelteSet<string>();
   const expandedTitledGroups = {
     location: new SvelteSet<string>(),
@@ -371,6 +374,10 @@
   const initialHiddenSidebarSections = project.hiddenSidebarSections ?? [];
   let hiddenSidebarSections = $state.raw(initialHiddenSidebarSections);
   let savedHiddenSidebarSections = initialHiddenSidebarSections;
+  const sidebarOrder = $derived.by(() => {
+    const ranks = new Map([...new Set(workspaceOrder[sidebarOrderKey])].map((section, index) => [section, index]));
+    return [...sidebarSections].sort((a, b) => (ranks.get(a) ?? ranks.size) - (ranks.get(b) ?? ranks.size));
+  });
   const initialHiddenFormSections = project.hiddenFormSections ?? {};
   let hiddenFormSections = $state.raw(initialHiddenFormSections);
   let savedHiddenFormSections = initialHiddenFormSections;
@@ -389,7 +396,7 @@
     x: number;
     y: number;
   }>();
-  let sidebarVisibilityActions = $derived(sidebarSections.map((section) => {
+  let sidebarVisibilityActions = $derived(sidebarOrder.map((section) => {
     const { label, icon } = sidebarSectionOptions[section];
     return { value: section, label: label(), icon, checked: !hiddenSidebarSections.includes(section) };
   }));
@@ -455,6 +462,7 @@
     return () => {
       unsubscribe();
       itemDrag.finish();
+      sectionDrag.finish();
       clearTimeout(saveTimer);
       clearTimeout(focusHintTimer);
     };
@@ -493,6 +501,7 @@
   function toggleSidebar() {
     endSidebarDrag();
     itemDrag.finish();
+    sectionDrag.finish();
     if (!sidebarCollapsed) {
       if (sidebarToggle.closest('aside')?.contains(document.activeElement)) sidebarToggle.focus({ preventScroll: true });
       if (titleEdit?.rowID) commitTitleEdit();
@@ -506,6 +515,7 @@
     commitTitleEdit();
     endSidebarDrag();
     itemDrag.finish();
+    sectionDrag.finish();
     textEditor?.focusText();
     focusMode = !focusMode;
     showFocusHint = focusMode;
@@ -514,7 +524,7 @@
   }
 
   function useWorkspaceShortcut(event: KeyboardEvent) {
-    if (itemDrag.escape(event)) return;
+    if (itemDrag.escape(event) || sectionDrag.escape(event)) return;
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !event.isComposing && event.code === 'KeyO') {
       event.preventDefault();
       event.stopPropagation();
@@ -1470,6 +1480,7 @@
     commitTitleEdit();
     endSidebarDrag();
     itemDrag.finish();
+    sectionDrag.finish();
 
     const results: ProjectSearchResult[] = [];
     for (const section of ['text', 'character', ...titledKinds] as const) {
@@ -1607,6 +1618,7 @@
 
   function commitOnOutsidePointer(event: PointerEvent) {
     itemDrag.resetClick();
+    sectionDrag.resetClick();
     if (titleEdit && event.target !== titleInput) commitTitleEdit();
   }
 
@@ -1645,6 +1657,24 @@
     void saveProjectSettings();
   }
 
+  function moveSidebarSection(source: SidebarSection, target: SidebarSection, position: 'before' | 'after') {
+    if (leaving) return;
+    const visible = sidebarOrder.filter((section) => !hiddenSidebarSections.includes(section));
+    if (!visible.includes(source)) return;
+    const next = visible.filter((section) => section !== source);
+    const index = next.indexOf(target);
+    if (index < 0) return;
+    next.splice(index + (position === 'after' ? 1 : 0), 0, source);
+    if (next.every((section, index) => section === visible[index])) return;
+
+    // Keep hidden sections in their slots so they return to the same place when shown.
+    let visibleIndex = 0;
+    const order = sidebarOrder.map((section) => hiddenSidebarSections.includes(section) ? section : next[visibleIndex++]);
+    if (order.every((section, index) => section === sidebarSections[index])) delete workspaceOrder[sidebarOrderKey];
+    else workspaceOrder[sidebarOrderKey] = order;
+    saveItemChange();
+  }
+
   function showSidebarMenu(event: (MouseEvent | KeyboardEvent) & { currentTarget: HTMLElement },
     section?: SidebarSection, actions: SectionAction[] = []) {
     if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]'))) return;
@@ -1674,6 +1704,11 @@
       sidebarToggle.focus({ preventScroll: true });
     } else if (value === 'sort') {
       if (section && section !== 'trash' && section !== 'ideas') sortContainer(section);
+    } else if (value === 'reset-order') {
+      if (workspaceOrder[sidebarOrderKey]) {
+        delete workspaceOrder[sidebarOrderKey];
+        saveItemChange();
+      }
     } else if (value === 'item' || value === 'group') {
       actions.find((action) => action.value === value)?.run();
     } else if (value !== 'hide') {
@@ -2024,6 +2059,7 @@
     commitTitleEdit();
     endSidebarDrag();
     itemDrag.finish();
+    sectionDrag.finish();
     leaving = true;
     try {
       if (await save()) {
@@ -2062,11 +2098,11 @@
 </script>
 
 <svelte:window onkeydowncapture={useWorkspaceShortcut} onkeydown={useSaveShortcut} onpointerdowncapture={commitOnOutsidePointer}
-  onclickcapture={itemDrag.preventDragClick}
-  onpointermovecapture={(event) => { itemDrag.move(event); moveSidebarDrag(event); }}
-  onpointerupcapture={(event) => { itemDrag.release(event); endSidebarDrag(event); }}
-  onpointercancelcapture={(event) => { itemDrag.cancel(event); endSidebarDrag(event); }}
-  onblur={() => { endSidebarDrag(); itemDrag.finish(); }} onresize={() => endSidebarDrag()} />
+  onclickcapture={(event) => { itemDrag.preventDragClick(event); sectionDrag.preventDragClick(event); }}
+  onpointermovecapture={(event) => { itemDrag.move(event); sectionDrag.move(event); moveSidebarDrag(event); }}
+  onpointerupcapture={(event) => { itemDrag.release(event); sectionDrag.release(event); endSidebarDrag(event); }}
+  onpointercancelcapture={(event) => { itemDrag.cancel(event); sectionDrag.cancel(event); endSidebarDrag(event); }}
+  onblur={() => { endSidebarDrag(); itemDrag.finish(); sectionDrag.finish(); }} onresize={() => endSidebarDrag()} />
 
 {#snippet entityPicture(item: ItemWithImage, Icon: typeof FileText, readOnly = false)}
   {@const { primaryImageId, imageIds } = imageReferencesOf(item)}
@@ -2259,15 +2295,17 @@
   dropHint: string, toggle: () => void, groupButtonIcon?: Snippet, itemButtonIcon?: Snippet)}
   {@const { label, icon: Icon } = sidebarSectionOptions[kind]}
   {@const actions = sectionCreationActions(kind)}
-  <div class="texts-header">
+  <div class="texts-header" {...sectionDrag.target(kind, leaving)}>
     <button class="texts-toggle" id={`${id}-heading`} type="button" data-ripple-parent aria-expanded={expanded}
       aria-controls={`${id}-list`} aria-current={kind === 'character' && charactersCanvasOpen && !trashPreview ? 'page' : undefined}
       title={dropHint} aria-haspopup="menu" disabled={leaving}
       {...itemDrag.target({ section: kind, containerID: '' }, leaving)}
+      {...sectionDrag.source(kind, leaving)}
       oncontextmenu={(event) => showSidebarMenu(event, kind, actions)}
       onkeydown={(event) => showSidebarMenu(event, kind, actions)} onclick={toggle}>
       <Icon size={16} aria-hidden="true" />
       <span>{label()}</span>
+      <GripVertical class="item-grip" size={14} aria-hidden="true" />
     </button>
     <div class="texts-actions">
       {#each actions as action (action.value)}
@@ -2296,7 +2334,7 @@
       <path d="M20 10v6m-3-3h6" />
     </svg>
   {/snippet}
-  <section class="sidebar-section" aria-labelledby="characters-heading" hidden={hiddenSidebarSections.includes('character')}>
+  <section aria-labelledby="characters-heading" hidden={hiddenSidebarSections.includes('character')}>
     {@render sectionHeader('character', 'characters', charactersExpanded,
       m.remove_character_from_group(), toggleCharacters, groupButtonIcon)}
     <nav id="characters-list" aria-labelledby="characters-heading" hidden={!charactersExpanded}>
@@ -2374,7 +2412,7 @@
   {#snippet itemButtonIcon()}
     {@render addEntityIcon(ItemIcon)}
   {/snippet}
-  <section class="sidebar-section" aria-labelledby={`${id}-heading`} hidden={hiddenSidebarSections.includes(kind)}>
+  <section aria-labelledby={`${id}-heading`} hidden={hiddenSidebarSections.includes(kind)}>
     {@render sectionHeader(kind, id, section.expanded,
       options.rootDropHint(), () => { section.expanded = !section.expanded; },
       groupButtonIcon, kind === 'cultural-phenomenon' ? itemButtonIcon : undefined)}
@@ -2417,32 +2455,40 @@
     {/if}
 
     <div class="sidebar-texts" id="project-texts" data-item-scroll hidden={sidebarCollapsed}>
-      <section aria-labelledby="texts-heading" hidden={hiddenSidebarSections.includes('text')}>
-        {@render sectionHeader('text', 'texts', textsExpanded,
-          m.move_work_to_root(), () => { textsExpanded = !textsExpanded; })}
-        <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
-          <ul class="item-list">
-            {@render workRows(visibleRootOrder)}
-          </ul>
-          {#if !visibleRootOrder.length}
-            <p class="empty-sidebar-section">{m.no_works()}</p>
-          {/if}
-        </nav>
-      </section>
-      {@render charactersSection()}
-      {#each titledKinds as kind (kind)}
-        {@render titledSidebarSection(kind)}
+      {#each sidebarOrder as section (section)}
+        {#if section === 'text'}
+          <section aria-labelledby="texts-heading" hidden={hiddenSidebarSections.includes('text')}>
+            {@render sectionHeader('text', 'texts', textsExpanded,
+              m.move_work_to_root(), () => { textsExpanded = !textsExpanded; })}
+            <nav id="texts-list" aria-labelledby="texts-heading" hidden={!textsExpanded}>
+              <ul class="item-list">
+                {@render workRows(visibleRootOrder)}
+              </ul>
+              {#if !visibleRootOrder.length}
+                <p class="empty-sidebar-section">{m.no_works()}</p>
+              {/if}
+            </nav>
+          </section>
+        {:else if section === 'character'}
+          {@render charactersSection()}
+        {:else if section === 'ideas'}
+          <section aria-labelledby="ideas-heading" hidden={hiddenSidebarSections.includes('ideas')}>
+            <div class="texts-header" {...sectionDrag.target('ideas', leaving)}>
+              <button type="button" id="ideas-heading" class="texts-toggle ideas-link" data-ripple-parent
+                aria-current={ideasOpen && !trashPreview ? 'page' : undefined} disabled={leaving} onclick={openIdeas}
+                {...sectionDrag.source('ideas', leaving)}
+                oncontextmenu={(event) => showSidebarMenu(event, 'ideas')} onkeydown={(event) => showSidebarMenu(event, 'ideas')}>
+                <Lightbulb size={16} aria-hidden="true" /><span>{m.ideas()}</span>
+                <GripVertical class="item-grip" size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+        {:else if section === 'trash'}
+          {@render trashSection()}
+        {:else}
+          {@render titledSidebarSection(section)}
+        {/if}
       {/each}
-      <section class="sidebar-section" aria-labelledby="ideas-heading" hidden={hiddenSidebarSections.includes('ideas')}>
-        <div class="texts-header">
-          <button type="button" id="ideas-heading" class="texts-toggle ideas-link" data-ripple-parent
-            aria-current={ideasOpen && !trashPreview ? 'page' : undefined} disabled={leaving} onclick={openIdeas}
-            oncontextmenu={(event) => showSidebarMenu(event, 'ideas')} onkeydown={(event) => showSidebarMenu(event, 'ideas')}>
-            <Lightbulb size={16} aria-hidden="true" /><span>{m.ideas()}</span>
-          </button>
-        </div>
-      </section>
-      {@render trashSection()}
     </div>
 
     <div class="sidebar-footer">
@@ -2478,7 +2524,7 @@
   }} />
 
   <ProjectTrash sources={trashSources} activeItem={trashSelection} sectionIcon={sidebarSectionOptions.trash.icon}
-    {sidebarCollapsed} hidden={hiddenSidebarSections.includes('trash')}
+    {sidebarCollapsed} {sectionDrag} hidden={hiddenSidebarSections.includes('trash')}
     disabled={leaving} onOpen={openTrashItem} onChange={saveItemChange} onRestore={openAndRevealItem}
     onSectionMenu={(event) => showSidebarMenu(event, 'trash')}
     onFocusSidebar={() => {
@@ -2668,7 +2714,10 @@
           { value: 'sort' as const, label: m.sort_alphabetically(), icon: ArrowDownAZ, separatorBefore: true },
         ]),
         { value: 'hide', label: m.hide_section(), icon: EyeOff, separatorBefore: true },
-      ] : sidebarVisibilityActions}
+      ] : [
+        ...sidebarVisibilityActions,
+        { value: 'reset-order', label: m.sort_sidebar_sections_default(), icon: ListRestart, separatorBefore: true },
+      ]}
       origin={sidebarMenu} onChoose={chooseSidebarAction} onDismiss={dismissSidebarMenu} />
   {/key}
 {/if}
@@ -2867,7 +2916,12 @@
   }
   .sidebar :global(.texts-toggle svg) { flex-shrink: 0; color: var(--accent); }
   .sidebar :global(.texts-toggle span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sidebar-section { margin-top: 12px; }
+  .sidebar-texts > :global(section:not([hidden]) ~ section:not([hidden])) { margin-top: 12px; }
+  .sidebar :global(.texts-toggle[data-item-draggable]) { cursor: grab; user-select: none; }
+  .sidebar :global(.texts-toggle[data-item-dragging]) { opacity: .6; cursor: grabbing; }
+  .sidebar :global(.texts-toggle .item-grip) { color: var(--muted); margin-inline-start: auto; touch-action: none; }
+  .sidebar :global(.texts-header[data-item-drop='before']) { box-shadow: inset 0 2px var(--accent); }
+  .sidebar :global(.texts-header[data-item-drop='after']) { box-shadow: inset 0 -2px var(--accent); }
   .ideas-link:hover:enabled, .sidebar :global(.texts-toggle[aria-current='page']) { color: var(--accent); background: var(--surface-hover); }
   .sidebar :global(.texts-toggle[aria-current='page']) { border-inline-start-color: var(--accent); }
   .empty-sidebar-section { margin: 0 0 0 8px; padding: 6px 10px; color: var(--muted); font-size: .8rem; }
